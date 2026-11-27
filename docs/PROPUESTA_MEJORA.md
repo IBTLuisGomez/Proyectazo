@@ -246,7 +246,7 @@ Lo que quedó fuera a propósito:
 1. **Probar en un navegador y en un teléfono** lo marcado 🟡. Es lo único que separa buena parte de lo hecho de estar terminado. La lista está en [GUIA_PENDIENTES.md](GUIA_PENDIENTES.md).
 2. **Compilar la app Android** en Android Studio e instalar los widgets.
 3. **Activar HTTPS** en el servidor (`COMPOSE_PROFILES=https`): sin él, el móvil no permite push ni micrófono.
-4. **Recuperar el CI**: el workflow de GitHub Actions está retirado por el límite de facturación de la cuenta. Sin CI no hay E2E, y sin E2E no conviene terminar la Fase 4.
+4. ~~Recuperar el CI~~ **Se prueba en local, sin CI**: tras varios PRs se levanta Docker, se pasan los tests y, si salen bien, se sube el PR; después se borra el Docker de pruebas. El E2E de la Fase 4 se hará igual, en local.
 5. **Fase 5** cuando tengas el *Client ID* de Google: OAuth sustituye a la contraseña de aplicación de Gmail y trae el calendario.
 6. ~~Retirar `backend/` y el perfil `legacy`~~ ✅ hecho el 2026-11-27.
 7. **Lo que quedó fuera de las fases 17 a 26** (lista en 7.3): medicación, editar hábitos y personas, un solo nombre, menos botones sobre el orbe.
