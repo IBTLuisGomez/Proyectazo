@@ -1,4 +1,4 @@
-el de# Propuesta de mejora integral — Nexus Orb / Proyectazo
+# Propuesta de mejora integral — Nexus Orb / Proyectazo
 
 Fecha: 2026-11-19 · Rama revisada: `dev`
 
@@ -213,7 +213,7 @@ Leyenda: ✅ hecho y probado con tests · 🟡 hecho, falta una comprobación qu
 Qué significa 🟡 en cada caso:
 - **11 a 14**: la lógica y la interfaz pasan sus tests sin navegador; falta verlas en uno real.
 - **15**: sin compilar, porque el equipo de desarrollo no tiene Android SDK.
-- **16**: el script de restauración tiene la sintaxis comprobada, pero no se ha ejecutado contra un servidor en marcha.
+- **16**: el script de restauración se ejecutó con éxito en Docker el 2026-11-29; falta probar HTTPS con un dominio.
 
 ### 7.3 Fases 17 a 26: energía y módulos
 
@@ -236,7 +236,7 @@ Además hay un test nuevo (`tests/js/carga.test.mjs`) que carga todos los script
 
 ### 7.3b Fases 27 a 36: completar lo que quedó fuera
 
-Con tests sobre un DOM simulado; **sin ver en un navegador real ni probar en Docker**, por eso van en 🟡.
+Con tests sobre un DOM simulado; probadas en Docker el 2026-11-29; **sin ver en un navegador real** ([GUIA_PRUEBAS.md](GUIA_PRUEBAS.md)), por eso van en 🟡.
 
 | Fase | Estado | Qué hace | Dónde |
 |---|---|---|---|
@@ -259,9 +259,9 @@ Las herramientas de Jarvis añadidas desde la Fase 20 no se han probado contra l
 2. **Compilar la app Android** en Android Studio e instalar los widgets.
 3. **Activar HTTPS** en el servidor (`COMPOSE_PROFILES=https`): sin él, el móvil no permite push ni micrófono.
 4. ~~Recuperar el CI~~ **Se prueba en local, sin CI**: tras varios PRs se levanta Docker, se pasan los tests y, si salen bien, se sube el PR; después se borra el Docker de pruebas. El E2E de la Fase 4 se hará igual, en local.
-5. **Fase 5** cuando tengas el *Client ID* de Google: OAuth sustituye a la contraseña de aplicación de Gmail y trae el calendario.
+5. **Fase 5** cuando tengas el *Client ID* de Google ([GUIA_GOOGLE.md](GUIA_GOOGLE.md)): OAuth sustituye a la contraseña de aplicación de Gmail y trae el calendario.
 6. ~~Retirar `backend/` y el perfil `legacy`~~ ✅ hecho el 2026-11-27.
-7. ~~Lo que quedó fuera de las fases 17 a 26~~ 🟡 hecho en las fases 27 a 36; falta la ronda de pruebas en Docker y, si sale bien, el PR a `main`.
+7. ~~Lo que quedó fuera de las fases 17 a 26~~ 🟡 hecho en las fases 27 a 36; pruebas en Docker superadas el 2026-11-29.
 8. Más adelante: Whisper, Capacitor, recordatorios por lugar y terminar la Fase 4.
 
 ---
