@@ -13,6 +13,8 @@ from .secretbox import SecretBox
 
 KEY_PUBLIC = "vapid.public"
 KEY_PRIVATE = "vapid.private"
+HABIT_PREFIX = "habito:"      # avisos de hábitos: habito:<id>:<AAAA-MM-DD>:<n>
+MAX_REPLACE = 500
 
 
 def _b64url(data):
@@ -142,6 +144,42 @@ class Push:
             rid = cur.lastrowid
         return self._reminder_out(self.db.one("SELECT * FROM push_reminders WHERE id = ?", (rid,)))
 
+    def replace(self, user_id, prefix, reminders):
+        """Sustituye de una vez los avisos pendientes cuyo task_id empieza por el prefijo. Todo o nada."""
+        if prefix != HABIT_PREFIX:
+            raise ValueError("Prefijo de avisos no válido.")
+        if not isinstance(reminders, list) or len(reminders) > MAX_REPLACE:
+            raise ValueError(f"Se esperaba una lista de avisos (máx. {MAX_REPLACE}).")
+        rows = []
+        for r in reminders:
+            task_id = r.get("taskId") if isinstance(r, dict) else None
+            title = r.get("title") if isinstance(r, dict) else None
+            send_at = parse_dt(r.get("sendAt")) if isinstance(r, dict) and r.get("sendAt") is not None else None
+            if not isinstance(task_id, str) or not task_id.startswith(prefix) or len(task_id) > 160 \
+                    or not isinstance(title, str) or not title.strip() or send_at is None \
+                    or send_at > now() + timedelta(days=31):
+                raise ValueError("Aviso no válido.")
+            rows.append((user_id, title[:255], str(r.get("body") or "")[:500], task_id, iso(send_at), iso(now())))
+        with self.db.transaction() as conn:
+            conn.execute("DELETE FROM push_reminders WHERE user_id = ? AND sent_at IS NULL AND substr(task_id, 1, ?) = ?",
+                         (user_id, len(prefix), prefix))
+            conn.executemany("INSERT INTO push_reminders(user_id, title, body, task_id, send_at, created_at) "
+                             "VALUES (?, ?, ?, ?, ?, ?)", rows)
+        return len(rows)
+
+    def _habit_reminder_stale(self, reminder):
+        """True si el aviso es de un hábito ya confirmado ese día (en cualquier dispositivo) o borrado."""
+        parts = (reminder["task_id"] or "").split(":")
+        if len(parts) != 4 or parts[0] + ":" != HABIT_PREFIX:
+            return False
+        row = self.db.one("SELECT doc FROM modulos WHERE owner_id = ? AND kind = 'habits' AND id = ?",
+                          (reminder["user_id"], parts[1]))
+        if not row:
+            return False  # aún no sincronizado: mejor avisar de más que de menos
+        doc = json.loads(row["doc"])
+        mark = (doc.get("marks") or {}).get(parts[2])
+        return doc.get("deleted") is True or (isinstance(mark, dict) and mark.get("done") is True)
+
     @staticmethod
     def _reminder_out(row):
         return {"id": row["id"], "title": row["title"], "taskId": row["task_id"] or "",
@@ -160,8 +198,12 @@ class Push:
         """Envía los recordatorios vencidos. Se marcan como enviados aunque no haya dispositivos, para no repetir."""
         due = self.db.query("SELECT * FROM push_reminders WHERE sent_at IS NULL AND send_at <= ?", (iso(now()),))
         for r in due:
+            if self._habit_reminder_stale(r):
+                self.db.execute("UPDATE push_reminders SET sent_at = ? WHERE id = ?", (iso(now()), r["id"]))
+                continue
+            view = "ahora" if (r["task_id"] or "").startswith(HABIT_PREFIX) else "hacer"
             body = r["body"] if r["body"] and r["body"].strip() else "Es el momento de tu micro-paso."
-            self.send_to_user(r["user_id"], "⏰ " + r["title"], body, "./index.html#hacer")
+            self.send_to_user(r["user_id"], "⏰ " + r["title"], body, f"./index.html#{view}")
             self.db.execute("UPDATE push_reminders SET sent_at = ? WHERE id = ?", (iso(now()), r["id"]))
         return len(due)
 

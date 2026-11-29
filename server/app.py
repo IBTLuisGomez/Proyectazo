@@ -251,7 +251,7 @@ def push_unsubscribe(h, user, body, **_):
 
 @route("POST", "/api/push/test")
 def push_test(h, user, **_):
-    delivered = h.ctx.push.send_to_user(user["id"], "🔔 Nexus Orb",
+    delivered = h.ctx.push.send_to_user(user["id"], "🔔 Hive Brain",
                                         "Los avisos con la app cerrada funcionan en este dispositivo.", "./index.html")
     return 200, {"delivered": delivered}
 
@@ -260,6 +260,14 @@ def push_test(h, user, **_):
 def push_schedule(h, user, body, **_):
     try:
         return 201, h.ctx.push.schedule(user["id"], body.get("title"), body.get("body"), body.get("taskId"), body.get("sendAt"))
+    except ValueError as e:
+        return 400, {"error": str(e)}
+
+
+@route("POST", "/api/push/reminders/replace")
+def push_replace(h, user, body, **_):
+    try:
+        return 200, {"scheduled": h.ctx.push.replace(user["id"], body.get("prefix"), body.get("reminders"))}
     except ValueError as e:
         return 400, {"error": str(e)}
 

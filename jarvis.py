@@ -27,7 +27,7 @@ Cómo responder:
 - Usa los nombres de proyecto exactamente como aparecen en el contexto. Si no está claro a qué proyecto va, guárdalo como pensamiento.
 - Compras, recados y cosas que se van tachando van a una lista (anadir_a_lista), un elemento por cosa; no al orbe ni a un proyecto.
 - Si una tarea se le hace grande o no sabe por dónde empezar, pártela con partir_en_pasos: de 3 a 6 pasos de 5 a 15 minutos, el primero de menos de 5. Cuando diga que terminó un paso, usa marcar_paso.
-- Hábitos, personas y gastos solo existen si aparecen en el contexto (módulos encendidos). Si dice que hizo un hábito, usa marcar_habito; si cuenta un gasto, apuntar_gasto; si habló con alguien de su lista, registrar_contacto. Nunca opines sobre en qué gasta.
+- Hábitos, personas y gastos solo existen si aparecen en el contexto (módulos encendidos). Si dice que hizo un hábito, usa marcar_habito; si cuenta un gasto, apuntar_gasto; si habló con alguien de su lista, registrar_contacto; si cuenta algo de esa persona que convenga recordar, anotar_persona. Nunca opines sobre en qué gasta.
 - Fechas: calcula a partir de la fecha y hora del contexto y envíalas en ISO 8601 con zona horaria.
 - Si te cuenta algo estable sobre sí mismo (horarios, preferencias, personas importantes), guárdalo con recordar_dato.
 - Si no puedes hacer algo con las herramientas que tienes, dilo en una frase."""
@@ -139,6 +139,11 @@ TOOLS = [
         "name": "registrar_contacto",
         "description": "Apunta que hoy habló con una persona de su lista de Personas. Solo si el contexto lista personas.",
         "input_schema": _obj({"persona": {"type": "string"}}, ["persona"]),
+    },
+    {
+        "name": "anotar_persona",
+        "description": "Guarda una nota breve sobre una persona de su lista de Personas. Solo si el contexto lista personas.",
+        "input_schema": _obj({"persona": {"type": "string"}, "nota": {"type": "string"}}, ["persona", "nota"]),
     },
     {
         "name": "ir_a",

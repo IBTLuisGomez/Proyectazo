@@ -42,6 +42,7 @@ defineAppMethods({
   mezclarModulosRemotos(data) {
     if (!data || !data.modulos || typeof data.modulos !== 'object') return;
     this.state.modulos = ModulosCore.mezclarEstado(this.state.modulos, data.modulos);
+    if (this.moduloActivo('habitos')) this.programarAvisosHabitos();
   },
 
   cambiosDeModulos(desdeMs) {
@@ -59,6 +60,10 @@ defineAppMethods({
     if (!this.state.settings) this.state.settings = {};
     this.state.settings.modulos = { ...(this.state.settings.modulos || {}), [id]: !!on };
     this.saveState();
+    if (id === 'habitos') {
+      if (!on) this._avisosFirma = this._avisosFirma || 'apagar';
+      this.programarAvisosHabitos();
+    }
     // Apagar un módulo no borra sus datos: solo deja de verse
     if (!on && this.currentView === modulo.vista) { this.navigate('mas'); return; }
     this.render();

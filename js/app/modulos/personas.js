@@ -3,7 +3,7 @@
 // Para no perder de vista a la gente importante: cada cuánto quieres hablar con alguien y su
 // cumpleaños. Nunca una lista de «deudas»: como mucho, una sugerencia en «Ahora».
 // Documento (colección «people»): { id, name, birthday: 'MM-DD' | '', everyDays: 0|7|14|30|90,
-//   lastContactAt, note, createdAt, updatedAt, deleted? }
+//   lastContactAt, note, marks: { idNota: { text, at, deleted? } }, createdAt, updatedAt, deleted? }
 const PersonasCore = (() => {
   const DIA = 24 * 60 * 60000;
   const CADA = [0, 7, 14, 30, 90];
@@ -35,6 +35,28 @@ const PersonasCore = (() => {
       lastContactAt: datos.lastContactAt || null, note: String(datos.note || '').trim().slice(0, 300), createdAt: ahoraIso, updatedAt: ahoraIso
     };
   }
+
+  // Cambia los datos sin perder el último contacto ni las notas
+  function editar(persona, datos = {}, ahoraIso = new Date().toISOString()) {
+    const nueva = crear({ ...persona, ...datos }, ahoraIso);
+    return nueva && { ...persona, ...nueva, createdAt: persona.createdAt };
+  }
+
+  // Las notas van en `marks`, que ya se mezcla una a una entre dispositivos (modulos-core.js y store.py)
+  const MAX_NOTAS = 60;
+  const notas = persona => Object.entries((persona && persona.marks) || {}).filter(([, n]) => n && !n.deleted && n.text)
+    .map(([id, n]) => ({ id, text: n.text, at: n.at })).sort((a, b) => tiempo(b.at) - tiempo(a.at));
+
+  function anotar(persona, texto, ahoraIso = new Date().toISOString()) {
+    const text = String(texto || '').trim().slice(0, 300);
+    if (!text) return null;
+    const marks = { ...(persona.marks || {}), [nuevoId()]: { text, at: ahoraIso } };
+    // Al pasar del tope se suelta la más antigua
+    notas({ marks }).slice(MAX_NOTAS).forEach(n => { marks[n.id] = { deleted: true, at: ahoraIso }; });
+    return { ...persona, marks, updatedAt: ahoraIso };
+  }
+
+  const quitarNota = (persona, id, ahoraIso = new Date().toISOString()) => ({ ...persona, marks: { ...(persona.marks || {}), [id]: { deleted: true, at: ahoraIso } }, updatedAt: ahoraIso });
 
   // Días desde el último contacto (o desde que se añadió, si aún no hay ninguno)
   function diasSinContacto(persona, ahoraMs) {
@@ -82,7 +104,7 @@ const PersonasCore = (() => {
     return vivas.find(p => p.name.toLowerCase() === n) || vivas.find(p => p.name.toLowerCase().includes(n) || n.includes(p.name.toLowerCase())) || null;
   }
 
-  return { CADA, AVISO_CUMPLE_DIAS, crear, limpiarCumple, diasSinContacto, tocaContactar, diasParaCumple, registrarContacto, sugerencias, buscar };
+  return { CADA, AVISO_CUMPLE_DIAS, crear, editar, notas, anotar, quitarNota, limpiarCumple, diasSinContacto, tocaContactar, diasParaCumple, registrarContacto, sugerencias, buscar };
 })();
 
 if (typeof module !== 'undefined' && module.exports) {
@@ -107,6 +129,7 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
   renderViewPersonas(container) {
     const ahora = Date.now();
     const personas = this.modVivos('people').slice().sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    const editando = personas.find(p => p.id === this._personaEditando) || null;
     const avisos = new Map(PersonasCore.sugerencias(personas, ahora).map(s => [s.id, s]));
     const ordenadas = [...personas.filter(p => avisos.has(p.id)).sort((a, b) => avisos.get(a.id).orden - avisos.get(b.id).orden), ...personas.filter(p => !avisos.has(p.id))];
     const tarjeta = p => {
@@ -121,10 +144,21 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
               <p class="text-[11px] theme-text-muted">${p.lastContactAt ? `Último contacto: hace ${dias} ${dias === 1 ? 'día' : 'días'}` : 'Sin contacto apuntado'}${p.everyDays ? ` · cada ${p.everyDays} días` : ''}${cumple ? ` · ${cumple}` : ''}</p>
             </div>
             <button type="button" data-on-click="${accion('registrarContactoPersona', p.id)}" class="min-h-[40px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shrink-0">Hablamos hoy</button>
+            <button type="button" data-on-click="${accion('editarPersona', p.id)}" class="w-9 h-9 shrink-0 rounded-xl theme-text-muted hover:brightness-125 text-xs" aria-label="Editar a ${p.name}" title="Editar">✏️</button>
             <button type="button" data-on-click="${accion('borrarPersona', p.id)}" class="w-9 h-9 shrink-0 rounded-xl theme-text-muted hover:text-rose-400 text-xs" aria-label="Quitar a ${p.name}" title="Quitar">✕</button>
           </div>
           ${aviso ? html`<p class="text-xs text-amber-300">${aviso.tipo === 'cumple' ? '🎂' : '💬'} ${aviso.texto}</p>` : ''}
           ${p.note ? html`<p class="text-xs theme-text-muted">${p.note}</p>` : ''}
+          <details>
+            <summary class="text-[11px] theme-text-muted cursor-pointer">Notas (${PersonasCore.notas(p).length})</summary>
+            <form data-on-submit="${accion('anotarPersona', p.id, '$event')}" class="flex gap-2 mt-2">
+              <input id="nota-${p.id}" type="text" maxlength="300" required placeholder="De qué hablasteis…" aria-label="Nueva nota sobre ${p.name}" class="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-transparent border theme-border text-xs outline-none focus:border-emerald-500" />
+              <button type="submit" class="min-h-[36px] px-3 rounded-xl border theme-border text-xs font-semibold">Anotar</button>
+            </form>
+            <ul class="mt-2 space-y-1">${PersonasCore.notas(p).map(n => html`
+              <li class="flex items-start gap-2 text-xs"><span class="theme-text-muted shrink-0">${new Date(n.at).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}</span><span class="min-w-0 flex-1">${n.text}</span>
+                <button type="button" data-on-click="${accion('quitarNotaPersona', p.id, n.id)}" class="theme-text-muted hover:text-rose-400" aria-label="Quitar nota">✕</button></li>`)}</ul>
+          </details>
         </article>`;
     };
     container.innerHTML = html`
@@ -136,19 +170,22 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
         ${ordenadas.length ? html`<div class="space-y-2.5">${ordenadas.map(tarjeta)}</div>`
           : html`<p class="p-4 rounded-2xl theme-card-subtle border theme-border text-sm theme-text-muted">Añade a alguien con quien quieras hablar más a menudo.</p>`}
         <form data-on-submit="${accion('crearPersona', '$event')}" class="p-3.5 rounded-2xl theme-card-subtle border theme-border space-y-3">
-          <input id="persona-nombre" type="text" maxlength="80" required placeholder="Nombre" aria-label="Nombre" class="w-full px-3 py-2 rounded-xl bg-transparent border theme-border text-sm outline-none focus:border-emerald-500" />
+          <input id="persona-nombre" type="text" maxlength="80" required value="${editando ? editando.name : ''}" placeholder="Nombre" aria-label="Nombre" class="w-full px-3 py-2 rounded-xl bg-transparent border theme-border text-sm outline-none focus:border-emerald-500" />
           <div class="grid grid-cols-2 gap-2">
             <label class="block text-[11px] theme-text-muted">Hablar cada
               <select id="persona-cada" class="mt-1 w-full px-2 py-2 rounded-xl bg-transparent border theme-border text-sm">
-                <option value="0">Sin recordatorio</option><option value="7">Semana</option><option value="14">Dos semanas</option><option value="30" selected>Mes</option><option value="90">Tres meses</option>
+                ${[[0, 'Sin recordatorio'], [7, 'Semana'], [14, 'Dos semanas'], [30, 'Mes'], [90, 'Tres meses']].map(([v, t]) => html`<option value="${v}" ${v === (editando ? editando.everyDays : 30) ? raw('selected') : ''}>${t}</option>`)}
               </select>
             </label>
             <label class="block text-[11px] theme-text-muted">Cumpleaños (opcional)
-              <input id="persona-cumple" type="date" class="mt-1 w-full px-2 py-2 rounded-xl bg-transparent border theme-border text-sm" />
+              <input id="persona-cumple" type="date" value="${editando && editando.birthday ? `2000-${editando.birthday}` : ''}" class="mt-1 w-full px-2 py-2 rounded-xl bg-transparent border theme-border text-sm" />
             </label>
           </div>
-          <input id="persona-nota" type="text" maxlength="300" placeholder="Nota (opcional): de qué hablasteis, qué le gusta…" aria-label="Nota" class="w-full px-3 py-2 rounded-xl bg-transparent border theme-border text-sm outline-none focus:border-emerald-500" />
-          <button type="submit" class="min-h-[44px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold">Añadir persona</button>
+          <input id="persona-nota" type="text" maxlength="300" value="${editando ? editando.note : ''}" placeholder="Nota (opcional): de qué hablasteis, qué le gusta…" aria-label="Nota" class="w-full px-3 py-2 rounded-xl bg-transparent border theme-border text-sm outline-none focus:border-emerald-500" />
+          <div class="flex gap-2">
+            <button type="submit" class="min-h-[44px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold">${editando ? 'Guardar cambios' : 'Añadir persona'}</button>
+            ${editando ? html`<button type="button" data-on-click="${accion('editarPersona', null)}" class="min-h-[44px] px-4 rounded-xl border theme-border text-sm">Cancelar</button>` : ''}
+          </div>
         </form>
       </div>`;
   },
@@ -156,11 +193,47 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
   crearPersona(ev) {
     if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
     const valor = id => String(/** @type {HTMLInputElement|null} */ (document.getElementById(id))?.value || '');
-    const persona = PersonasCore.crear({ name: valor('persona-nombre'), everyDays: valor('persona-cada'), birthday: valor('persona-cumple'), note: valor('persona-nota') });
+    const previa = this._personaEditando ? this.modVivos('people').find(p => p.id === this._personaEditando) : null;
+    const datos = { name: valor('persona-nombre'), everyDays: valor('persona-cada'), birthday: valor('persona-cumple'), note: valor('persona-nota') };
+    const persona = previa ? PersonasCore.editar(previa, datos) : PersonasCore.crear(datos);
     if (!persona) return;
+    this._personaEditando = null;
     this.modGuardar('people', persona);
     this.render();
-    this.showToast(`🫂 Añadido: ${persona.name}`);
+    this.showToast(previa ? `✓ Guardado: ${persona.name}` : `🫂 Añadido: ${persona.name}`);
+  },
+
+  // Carga a la persona en el formulario (null = cancelar)
+  editarPersona(id) {
+    this._personaEditando = id || null;
+    this.render();
+    if (id) document.getElementById('persona-nombre')?.focus();
+  },
+
+  anotarPersona(id, ev) {
+    if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+    const persona = this.modVivos('people').find(p => p.id === id);
+    const campo = /** @type {HTMLInputElement|null} */ (document.getElementById(`nota-${id}`));
+    const nueva = persona && PersonasCore.anotar(persona, campo?.value);
+    if (!nueva) return;
+    this.modGuardar('people', nueva);
+    this.render();
+    this.showToast(`📝 Anotado sobre ${persona.name}`);
+  },
+
+  quitarNotaPersona(id, notaId) {
+    const persona = this.modVivos('people').find(p => p.id === id);
+    const nota = persona && PersonasCore.notas(persona).find(n => n.id === notaId);
+    if (!nota) return;
+    this.modGuardar('people', PersonasCore.quitarNota(persona, notaId));
+    this.render();
+    this.showToast('Nota quitada', () => {
+      const actual = this.modVivos('people').find(p => p.id === id);
+      if (!actual) return;
+      const at = new Date().toISOString();
+      this.modGuardar('people', { ...actual, marks: { ...actual.marks, [notaId]: { text: nota.text, at } } });
+      this.render();
+    }, 'Deshacer');
   },
 
   registrarContactoPersona(id) {

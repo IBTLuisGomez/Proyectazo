@@ -415,6 +415,7 @@ defineAppMethods({
           const hecho = input.hecho !== false;
           const nuevo = HabitosCore.marcar(habito, HabitosCore.claveDia(Date.now()), hecho);
           this.modGuardar('habits', nuevo);
+          if (this.programarAvisosHabitos) this.programarAvisosHabitos();
           const racha = HabitosCore.racha(nuevo, Date.now());
           return ok(hecho ? `Hecho hoy: ${habito.name}${racha > 1 ? ` (racha de ${racha})` : ''}` : `Desmarcado hoy: ${habito.name}`);
         }
@@ -431,6 +432,15 @@ defineAppMethods({
           if (!persona) return fail(`No tengo a "${str(input.persona)}" en Personas. Están: ${this.modVivos('people').map(p => p.name).join(', ') || 'nadie'}`);
           this.modGuardar('people', PersonasCore.registrarContacto(persona));
           return ok(`Apuntado: hoy hablaste con ${persona.name}.`);
+        }
+        case 'anotar_persona': {
+          if (!this.moduloActivo('personas')) return fail('El módulo Personas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
+          const persona = PersonasCore.buscar(this.modVivos('people'), input.persona);
+          if (!persona) return fail(`No tengo a "${str(input.persona)}" en Personas.`);
+          const nueva = PersonasCore.anotar(persona, str(input.nota, 300));
+          if (!nueva) return fail('Falta la nota.');
+          this.modGuardar('people', nueva);
+          return ok(`Anotado sobre ${persona.name}.`);
         }
         case 'ir_a': {
           if (!['soltar', 'ahora', 'repasar'].includes(input.seccion)) return fail('Sección no válida.');
