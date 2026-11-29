@@ -1,4 +1,4 @@
-# Propuesta de mejora integral — Nexus Orb / Proyectazo
+el de# Propuesta de mejora integral — Nexus Orb / Proyectazo
 
 Fecha: 2026-11-19 · Rama revisada: `dev`
 
