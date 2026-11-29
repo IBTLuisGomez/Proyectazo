@@ -492,7 +492,7 @@ class GoogleMailManager:
                     </a>
                   </div>
                   <div style="border-top: 1px solid #1e293b; margin-top: 24px; padding-top: 14px; text-align: center; font-size: 11px; color: #64748b;">
-                    Enviado automáticamente por el servicio de recordatorios de NexusHiveBrain.
+                    Enviado automáticamente por el servicio de recordatorios de Hive Brain.
                   </div>
                 </div>
                 """

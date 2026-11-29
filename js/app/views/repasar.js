@@ -1,6 +1,6 @@
 'use strict';
 // Sección "Repasar": fichas que agrupan las vistas de consulta (tareas, proyectos, ideas,
-// historial, radar, baúl y ajustes). Cada ficha reutiliza su renderView* existente.
+// historial, baúl y ajustes). Cada ficha reutiliza su renderView* existente.
 // Métodos de NexusHiveBrainApp (la clase base está en js/app.js).
 
 defineAppMethods({
@@ -12,17 +12,24 @@ defineAppMethods({
       { view: 'hoy', icon: '💼', label: 'Proyectos' },
       { view: 'freeform', icon: '🎨', label: 'Ideas' },
       { view: 'bitacora', icon: '📜', label: 'Historial' },
-      { view: 'radar', icon: '📡', label: 'Radar' },
       ...this.fichasDeModulos(),
       { view: 'baul', icon: '🔒', label: 'Baúl' },
       { view: 'mas', icon: '⚙️', label: 'Ajustes' }
     ];
   },
 
+  // Proyectos tiene dos modos: lo de hoy y toda la cartera (antes, la ficha Radar)
+  renderProyectosModo(activo) {
+    const boton = (view, label) => html`<button type="button" data-on-click="${accion('navigate', view)}" aria-pressed="${String(activo === view)}"
+      class="min-h-[40px] px-4 rounded-xl text-xs font-semibold border transition ${activo === view ? 'bg-emerald-500/15 border-emerald-500/50 font-bold' : 'theme-border theme-text-muted'}">${label}</button>`;
+    return String(html`<div class="flex gap-2 mb-4" role="group" aria-label="Qué proyectos ver">${boton('hoy', '💼 Hoy')}${boton('radar', '📡 Todos')}</div>`);
+  },
+
   // Pinta la barra de fichas y devuelve el panel donde debe dibujarse la vista activa.
   renderRepasarShell(container, activeView) {
     const tabs = this.repasarTabs().map(t => {
-      const active = t.view === activeView;
+      // El radar es la otra cara de Proyectos (renderProyectosModo)
+      const active = t.view === (activeView === 'radar' ? 'hoy' : activeView);
       // El Baúl pasa siempre por el PIN
       const act = t.view === 'baul' ? accion('openBaul') : accion('navigate', t.view);
       return html`<button type="button" data-on-click="${act}" role="tab" aria-selected="${String(active)}" aria-controls="repasar-panel"

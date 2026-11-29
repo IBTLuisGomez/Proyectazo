@@ -1,4 +1,5 @@
 """Backend único (server/): contratos de la API, reglas portadas de Spring, sync, push e importación."""
+import time
 import json
 import sys
 import threading
@@ -432,3 +433,31 @@ def test_modulos_ignora_lo_no_valido_y_separa_cuentas(api):
     store.save_modulos(otra, {"people": [{"id": "p1", "name": "Otra Ana", "updatedAt": T3}]})
     assert api.call("GET", "/api/sync")[1]["modulos"]["people"][0]["name"] == "Ana"
     assert store.list_modulos(otra)["people"][0]["name"] == "Otra Ana"
+
+
+def test_avisos_de_habitos_se_sustituyen_y_no_salen_si_ya_esta_hecho(api):
+    api.login()
+    now_ms = int(time.time() * 1000)
+    aviso = lambda n, at: {"taskId": f"habito:h1:2026-11-29:{n}", "title": "Pastilla", "body": "x", "sendAt": at}  # noqa: E731
+    url = "/api/push/reminders/replace"
+    api.call("POST", "/api/push/reminders", {"title": "Otro", "taskId": "t9", "sendAt": now_ms + 60000})
+    assert api.call("POST", url, {"prefix": "habito:", "reminders": [aviso(0, now_ms + 60000), aviso(1, now_ms + 90000)]})[1] == {"scheduled": 2}
+    assert len(api.call("GET", "/api/push/reminders")[1]) == 3
+    # Con uno no válido no cambia nada; otros prefijos se rechazan
+    assert api.call("POST", url, {"prefix": "habito:", "reminders": [{"taskId": "t9", "title": "x", "sendAt": now_ms}]})[0] == 400
+    assert api.call("POST", url, {"prefix": "", "reminders": []})[0] == 400
+    assert len(api.call("GET", "/api/push/reminders")[1]) == 3
+    api.call("POST", url, {"prefix": "habito:", "reminders": []})
+    assert [r["taskId"] for r in api.call("GET", "/api/push/reminders")[1]] == ["t9"]
+
+    # Vencido pero confirmado desde otro dispositivo: no se envía
+    enviados = []
+    api.ctx.push.send_to_user = lambda uid, title, body, url=None: enviados.append((title, url))
+    mark = {"2026-11-29": {"done": True, "at": "2026-11-29T09:00:00Z"}}
+    api.call("POST", url, {"prefix": "habito:", "reminders": [aviso(0, now_ms - 1000)]})
+    api.ctx.push.dispatch_due()
+    assert enviados == [("⏰ Pastilla", "./index.html#ahora")]
+    api.call("POST", "/api/sync", {"modulos": {"habits": [{"id": "h1", "name": "Pastilla", "updatedAt": "2026-11-29T09:00:00Z", "marks": mark}]}})
+    api.call("POST", url, {"prefix": "habito:", "reminders": [aviso(1, now_ms - 1000)]})
+    api.ctx.push.dispatch_due()
+    assert len(enviados) == 1

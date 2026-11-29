@@ -82,7 +82,7 @@ function createWindow() {
     y: saved?.y,
     minWidth: 1024,
     minHeight: 680,
-    title: 'FocusFlow OS — Nexus Orb',
+    title: 'Hive Brain',
     icon: path.join(__dirname, '..', 'assets', 'logo_icon_sin_bk.png'),
     backgroundColor: '#0f131d',
     show: false,

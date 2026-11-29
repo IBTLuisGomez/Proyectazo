@@ -1,6 +1,6 @@
 {
   "appId": "com.nexus.orb",
-  "appName": "Nexus Orb",
+  "appName": "Hive Brain",
   "webDir": ".",
   "bundledWebRuntime": false,
   "server": {

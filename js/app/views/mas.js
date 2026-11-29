@@ -44,7 +44,7 @@ defineAppMethods({
             </div>
             <div class="flex-1 min-w-0">
               <h3 class="font-display font-bold text-base text-white">Instalar en Escritorio</h3>
-              <p class="text-xs text-slate-400 mt-1">Instalar FocusFlow OS como app independiente en Windows sin barras de navegador.</p>
+              <p class="text-xs text-slate-400 mt-1">Instalar Hive Brain como app independiente en Windows sin barras de navegador.</p>
             </div>
           </div>
 
@@ -65,6 +65,7 @@ defineAppMethods({
         </div>
 
         ${this.renderModulosAjustes()}
+        ${this.renderAhorroAjustes()}
 
       </div>
     `;

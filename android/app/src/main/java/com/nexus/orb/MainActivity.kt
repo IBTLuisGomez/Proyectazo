@@ -248,7 +248,7 @@ class MainActivity : AppCompatActivity() {
         input.setSingleLine(true)
 
         android.app.AlertDialog.Builder(this)
-            .setTitle("Configurar Conexión Nexus Orb")
+            .setTitle("Configurar Conexión Hive Brain")
             .setMessage("$message\n\nVerifica que tu celular esté en el mismo Wi-Fi y especifica la IP de tu PC:")
             .setView(input)
             .setPositiveButton("Conectar") { _, _ ->

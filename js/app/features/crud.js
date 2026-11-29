@@ -192,7 +192,7 @@ defineAppMethods({
     if (status === 'en_ejecucion') {
       const currentExecution = (this.state.projects || []).filter(p => p.status === 'en_ejecucion' && p.id !== id);
       if (currentExecution.length >= 3) {
-        alert('⚠️ Límite TDAH: Máximo 3 proyectos En Ejecución simultáneos.\n\nPara proteger tu cerebro de la dispersión, FocusFlow OS limita los proyectos en ejecución inmediata a 3.\n\nPasa uno de tus proyectos a "Activo (En Radar)" o a "Incubadora" antes de poner este en ejecución.');
+        alert('⚠️ Límite TDAH: Máximo 3 proyectos En Ejecución simultáneos.\n\nPara proteger tu cerebro de la dispersión, Hive Brain limita los proyectos en ejecución inmediata a 3.\n\nPasa uno de tus proyectos a "Activo (En Radar)" o a "Incubadora" antes de poner este en ejecución.');
         return;
       }
     }

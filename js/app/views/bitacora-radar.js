@@ -101,6 +101,7 @@ defineAppMethods({
     const doneCount = projects.filter(p => p.status === 'completado').length;
 
     container.innerHTML = `
+      ${this.renderProyectosModo('radar')}
       <div class="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <span class="text-xs font-mono font-bold uppercase text-emerald-400 tracking-wider">Gestión Multiactiva</span>

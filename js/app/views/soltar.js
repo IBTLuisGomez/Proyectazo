@@ -30,7 +30,7 @@ defineAppMethods({
       <div class="flex flex-col flex-1 h-full w-full max-w-7xl mx-auto space-y-3.5">
 
         <!-- BARRA SUPERIOR DE SOLTAR -->
-        <div class="flex items-center justify-between gap-3 px-3 py-2 rounded-2xl bg-slate-900/90 border border-slate-800 backdrop-blur shadow-sm">
+        <div class="flex items-center justify-between gap-3 px-3 py-2 rounded-2xl relative z-30 bg-slate-900/90 border border-slate-800 backdrop-blur shadow-sm">
           <div class="flex items-center gap-2">
             <span class="text-base">💡</span>
             <span class="text-xs font-mono font-bold tracking-wider text-slate-200 uppercase">
@@ -46,18 +46,14 @@ defineAppMethods({
             <button onclick="app.openNexusVoice('pensadero')" class="px-3 py-1 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 border border-purple-500/40 text-[11px] font-bold transition flex items-center gap-1.5" title="Asistente de Voz Nexus Gemini">
               <span class="animate-pulse">🎙️</span> <span>Nexus IA</span>
             </button>
-            <button onclick="app.openOrbeQuickGadget()" class="px-2.5 py-1 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 text-[11px] font-bold transition flex items-center gap-1" title="Abrir Gadget Hold-to-Talk de vaciado">
-              <span>🔮</span> <span>Gadget</span>
-            </button>
-            <button onclick="app.triggerShockwave()" class="px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-semibold border border-slate-700 transition" title="Pulso de dispersión">
-              🌊 Pulso
-            </button>
-            <button onclick="app.toggleBrownNoise()" class="px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-semibold border border-slate-700 transition" title="Ruido Marrón anti-distracción">
-              🎧 Ruido
-            </button>
-            <button onclick="app.clearPensaderoPrompts()" class="px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-slate-400 hover:text-white border border-slate-700 transition">
-              🧹 Limpiar
-            </button>
+            <details class="relative">
+              <summary class="min-h-[32px] px-3 py-1 rounded-xl theme-card-subtle border theme-border text-xs cursor-pointer list-none" title="Más opciones" aria-label="Más opciones del orbe">⋯</summary>
+              <div class="absolute right-0 z-30 mt-1 w-52 p-1.5 rounded-xl theme-card border theme-border shadow-2xl">
+                <button type="button" onclick="app.openOrbeQuickGadget()" class="w-full text-left px-3 py-2 rounded-lg text-xs font-medium hover:bg-slate-500/15">🔮 Gadget de vaciado</button>
+                <button type="button" onclick="app.triggerShockwave()" class="w-full text-left px-3 py-2 rounded-lg text-xs font-medium hover:bg-slate-500/15">🌊 Pulso</button>
+                <button type="button" onclick="app.clearPensaderoPrompts()" class="w-full text-left px-3 py-2 rounded-lg text-xs font-medium hover:bg-slate-500/15">🧹 Limpiar no fijados</button>
+              </div>
+            </details>
           </div>
         </div>
 
@@ -174,6 +170,7 @@ defineAppMethods({
         this.shaderEngine.init(cvs);
         const activeSmoke = (activeFilter !== 'all') ? activeFilter : 'humo_general';
         this.shaderEngine.setSmokeState(activeSmoke);
+        this.actualizarCargaOrbe();
         this.initOrbLongPress();
       }
     }, 60);
@@ -1179,6 +1176,7 @@ defineAppMethods({
 
   // Renderiza únicamente la lista de pensamientos sin reiniciar el canvas WebGL ni causar parpadeo blanco
   renderPensaderoItemsOnly() {
+    this.actualizarCargaOrbe();
     const list = document.getElementById('pensadero-list');
     if (!list) {
       this.render();
@@ -1363,6 +1361,7 @@ defineAppMethods({
               <select onchange="app.changeThoughtCategory('${id}', this.value)" class="w-full theme-card-subtle border theme-border text-xs rounded-lg px-2 py-1.5 mb-1 cursor-pointer" aria-label="Cambiar color del pensamiento">
                 ${SMOKE_VISIBLE_KEYS.map(k => { const own = categoriaVisible(item.category) === k; return `<option value="${own ? item.category : k}" ${own ? 'selected' : ''}>${SMOKE_PALETTE[k].icon} ${SMOKE_PALETTE[k].name}</option>`; }).join('')}
               </select>
+              ${this.renderSelectorPaso(item)}
               <button onclick="app.autoClassifyThought('${id}')" class="${menuBtn}">✨ Sugerir color y proyecto</button>
               <button onclick="app.dispatchThoughtByVoice('${id}')" class="${menuBtn}">🎙️ Decidir por voz</button>
               ${extras.join('')}

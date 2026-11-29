@@ -2,7 +2,7 @@
 // Aplicación principal. Expone `app` como global: lo usan las acciones data-on-* (js/app/ui/acciones.js).
 
 /**
- * NexusHiveBrain — FocusFlow OS
+ * Hive Brain
  * Sistema Unificado de Gestión Multiproyecto para TDAH
  * Con El Pensadero, Ruido Marrón Sintetizado, Modo Zen y Soporte Spring Boot
  */
@@ -90,6 +90,7 @@ class NexusHiveBrainApp {
     this.initGoogleMailStatus();
     this.initNotifications();
     this.initDesktopInstallPrompt();
+    this.initAhorroBateria();
   }
 
   // --- STATE & PERSISTENCE ---
@@ -502,7 +503,7 @@ class NexusHiveBrainApp {
     window.addEventListener('appinstalled', () => {
       this._deferredDesktopPrompt = null;
       this.deferredPrompt = null;
-      this.showToast('🎉 ¡Nexus Orb instalado con éxito en tu dispositivo!');
+      this.showToast('🎉 ¡Hive Brain instalado con éxito en tu dispositivo!');
       const lbl = document.getElementById('pwa-btn-label');
       if (lbl) lbl.textContent = '✓ App Instalada';
     });
@@ -557,7 +558,7 @@ class NexusHiveBrainApp {
         if (outcome === 'accepted') {
           this.deferredPrompt = null;
           this._deferredDesktopPrompt = null;
-          this.showToast('🎉 ¡Nexus Orb instalado con éxito en tu dispositivo!');
+          this.showToast('🎉 ¡Hive Brain instalado con éxito en tu dispositivo!');
           const lbl = document.getElementById('pwa-btn-label');
           if (lbl) lbl.textContent = '✓ App Instalada';
           this.closeModal('modal-mobile-app');
@@ -571,7 +572,7 @@ class NexusHiveBrainApp {
 
     const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
     if (isStandalone) {
-      this.showToast('✓ Nexus Orb ya está instalado y ejecutándose como app nativa');
+      this.showToast('✓ Hive Brain ya está instalado y ejecutándose como app nativa');
       const lbl = document.getElementById('pwa-btn-label');
       if (lbl) lbl.textContent = '✓ App Instalada';
       return;
@@ -600,7 +601,7 @@ class NexusHiveBrainApp {
         const { outcome } = await this._deferredDesktopPrompt.userChoice;
         if (outcome === 'accepted') {
           this._deferredDesktopPrompt = null;
-          this.showToast('🎉 ¡Nexus Orb instalado con éxito!');
+          this.showToast('🎉 ¡Hive Brain instalado con éxito!');
           return;
         }
       } catch (e) {
@@ -2519,9 +2520,9 @@ class NexusHiveBrainApp {
         hoy: '💼 Proyectos',
         freeform: '🎨 Lienzo Freeform',
         bitacora: '📜 Bitácora',
-        radar: '📡 Radar de Enfoque'
+        radar: '💼 Proyectos · Todos'
       };
-      sub.textContent = titles[viewName] || this.tituloModulo(viewName) || 'NexusHiveBrain';
+      sub.textContent = titles[viewName] || this.tituloModulo(viewName) || 'Hive Brain';
     }
 
     // Destacar botones en Desktop Nav

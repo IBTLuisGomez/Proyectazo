@@ -37,7 +37,7 @@
         android:layout_marginBottom="36dp"
         app:layout_constraintWidth_max="420dp"
         android:backgroundTint="@color/cyan_500"
-        android:text="✨ Entrar a Nexus Orb"
+        android:text="✨ Entrar a Hive Brain"
         android:textColor="#070A10"
         android:textStyle="bold"
         app:cornerRadius="20dp"

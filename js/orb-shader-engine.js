@@ -33,6 +33,31 @@ class PensaderoShaderEngine {
     };
     this.target = { ...this.current };
     this.activeCategory = 'humo_general';
+    this.carga = 1;          // multiplica la densidad del humo (densidadPorCarga)
+    this.lowPower = false;   // ahorro: menos fotogramas y menos resolución
+  }
+
+  // Cuantos más pensamientos sin repasar, más denso el humo: de 0.6 (despejado) a 1.25 (15 o más)
+  static densidadPorCarga(pendientes) {
+    const n = Math.max(0, Math.min(15, Number(pendientes) || 0));
+    return 0.6 + (n / 15) * 0.65;
+  }
+
+  // modo: 'auto' | 'si' | 'no'. En auto, con la batería al 20 % o menos y sin cargador.
+  static ahorrar(modo, bateria) {
+    if (modo === 'si') return true;
+    if (modo === 'no') return false;
+    return !!bateria && bateria.charging === false && bateria.level <= 0.2;
+  }
+
+  setCarga(pendientes) {
+    this.carga = PensaderoShaderEngine.densidadPorCarga(pendientes);
+    // Con movimiento reducido no hay bucle: se repinta el fotograma fijo
+    if (!this.animId && this.gl && this.canvas && this.canvas.isConnected) this.renderFrame();
+  }
+
+  setLowPower(on) {
+    this.lowPower = !!on;
   }
 
   init(canvas) {
@@ -331,13 +356,14 @@ class PensaderoShaderEngine {
     }
 
     let lastTime = 0;
-    const targetFpsInterval = 1000 / 60; // 16.6ms max (optimizado para pantallas de 144Hz/165Hz como Motorola Edge)
+    const intervalo = () => 1000 / (this.lowPower ? 20 : 60); // 16.6ms max (optimizado para pantallas de 144Hz/165Hz como Motorola Edge)
     const render = (currentTime) => {
       this.animId = requestAnimationFrame(render);
       if (!currentTime) currentTime = performance.now();
       const elapsed = currentTime - lastTime;
-      if (elapsed >= targetFpsInterval) {
-        lastTime = currentTime - (elapsed % targetFpsInterval);
+      const minimo = intervalo();
+      if (elapsed >= minimo) {
+        lastTime = currentTime - (elapsed % minimo);
         this.renderFrame();
       }
     };
@@ -357,7 +383,7 @@ class PensaderoShaderEngine {
 
     // Clamping de resolución interna a max 320x320:
     // El humo es volumétrico y suave; escalado por CSS se ve idéntico y ahorra el 88% de la GPU
-    const maxDim = 320;
+    const maxDim = this.lowPower ? 160 : 320;
     const clientW = this.canvas.clientWidth || 320;
     const clientH = this.canvas.clientHeight || 320;
     const scale = Math.min(1.0, maxDim / Math.max(clientW, clientH));
@@ -378,7 +404,7 @@ class PensaderoShaderEngine {
     }
     this.current.turbulence = lerp(this.current.turbulence, this.target.turbulence, lerpSpeed);
     this.current.pulse = lerp(this.current.pulse, this.target.pulse, lerpSpeed);
-    this.current.density = lerp(this.current.density, this.target.density, lerpSpeed);
+    this.current.density = lerp(this.current.density, this.target.density * this.carga, this.animId ? lerpSpeed : 1);
     this.current.dissipation = lerp(this.current.dissipation, this.target.dissipation, lerpSpeed);
     this.current.satellites = lerp(this.current.satellites, this.target.satellites, lerpSpeed);
     this.current.sink = lerp(this.current.sink, this.target.sink, lerpSpeed);
@@ -411,4 +437,8 @@ class PensaderoShaderEngine {
 
     gl.drawArrays(gl.TRIANGLES, 0, 6);
   }
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = PensaderoShaderEngine;
 }

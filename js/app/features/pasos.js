@@ -6,6 +6,49 @@
 
 defineAppMethods({
 
+  // Menú ⋯ de un pensamiento: convertirlo en un paso de una tarea pendiente
+  renderSelectorPaso(item) {
+    const grupos = (this.state.projects || []).filter(p => !p.inBaul && p.status !== 'completado')
+      .map(p => ({ p, tareas: (p.tasks || []).filter(t => t.column !== 'victorias' && PasosCore.normalizar(t.steps).length < PasosCore.MAX_PASOS).slice(0, 20) }))
+      .filter(g => g.tareas.length);
+    if (!grupos.length) return '';
+    return String(html`
+      <select data-on-change="${accion('pensamientoAPaso', item.id, '$value')}" class="w-full theme-card-subtle border theme-border text-xs rounded-lg px-2 py-1.5 mb-1 cursor-pointer" aria-label="Convertir en paso de una tarea">
+        <option value="">🪜 Convertir en paso de…</option>
+        ${grupos.map(g => html`<optgroup label="${g.p.name}">${g.tareas.map(t => html`<option value="${JSON.stringify([g.p.id, t.id])}">${t.title}</option>`)}</optgroup>`)}
+      </select>`);
+  },
+
+  // destino: JSON [projectId, taskId]. El pensamiento se archiva; Deshacer lo devuelve y quita el paso.
+  pensamientoAPaso(id, destino) {
+    const item = this.getPensaderoItem(id);
+    if (!item || !destino) return;
+    let ids;
+    try { ids = JSON.parse(destino); } catch (e) { return; }
+    const found = this._tareaPorId(ids[0], ids[1]);
+    if (!found) return;
+    const antes = PasosCore.normalizar(found.task.steps);
+    const despues = PasosCore.normalizar([...antes, { text: item.content }]);
+    if (despues.length === antes.length) {
+      this.showToast(`Esa tarea ya tiene el máximo de ${PasosCore.MAX_PASOS} pasos.`);
+      return;
+    }
+    const nuevo = despues[despues.length - 1];
+    found.task.steps = despues;
+    this._guardarPasos(found.task);
+    const idx = this.getPensaderoIndex(id);
+    this.deletePensaderoItem(id);
+    this.showToast(`🪜 Paso añadido a "${String(found.task.title || '').slice(0, 40)}"`, () => this.undoableRestore(() => {
+      this.cancelPendingDelete(item.id);
+      this.state.pensadero.splice(Math.min(idx, this.state.pensadero.length), 0, item);
+      const t = this._tareaPorId(ids[0], ids[1]);
+      if (t) {
+        t.task.steps = PasosCore.normalizar(t.task.steps).filter(s => s.id !== nuevo.id);
+        this._guardarPasos(t.task);
+      }
+    }), 'Deshacer');
+  },
+
   _tareaPorId(projectId, taskId) {
     const project = (this.state.projects || []).find(p => p.id === projectId);
     const task = project && (project.tasks || []).find(t => t.id === taskId);

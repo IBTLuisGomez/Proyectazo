@@ -178,7 +178,7 @@ Limpieza inmediata: borrar `nexus_deploy_v1.tar.gz`, `__pycache__/`, `android/bu
 
 ## 7. Hoja de ruta y estado
 
-**Actualizado: 2026-11-27.** Se desarrolla en la rama `development` y, cuando está probado, se fusiona a `main`.
+**Actualizado: 2026-11-29.** Se desarrolla en la rama `development` y, cuando está probado, se fusiona a `main`.
 
 Leyenda: ✅ hecho y probado con tests · 🟡 hecho, falta una comprobación que no se puede hacer en el equipo de desarrollo · ⏳ pendiente · 🔒 bloqueado por algo externo.
 
@@ -234,12 +234,24 @@ Siguen la hoja de ruta de [ECOSISTEMA_HIVEBRAIN.md](ECOSISTEMA_HIVEBRAIN.md) (un
 
 Además hay un test nuevo (`tests/js/carga.test.mjs`) que carga todos los scripts de `index.html` en orden: caza un método repetido o un script sin registrar en el service worker, que antes solo se veían al abrir la app.
 
-Lo que quedó fuera a propósito:
-- **Medicación con aviso que pide confirmación** (Hábitos): necesita avisos programados por hábito.
-- **Notas por persona** y edición de una persona o un hábito ya creados (hoy se quita y se vuelve a añadir).
-- **Un solo nombre** en la interfaz (Hive Brain / Nexus / Pensadero): toca decenas de textos y conviene verlo en pantalla.
-- **Menos botones sobre el orbe** y **Radar dentro de Proyectos**: cambios de diseño que no se pueden validar sin navegador.
-- Las herramientas nuevas de Jarvis no se han probado contra la API real, solo sobre datos simulados.
+### 7.3b Fases 27 a 36: completar lo que quedó fuera
+
+Con tests sobre un DOM simulado; **sin ver en un navegador real ni probar en Docker**, por eso van en 🟡.
+
+| Fase | Estado | Qué hace | Dónde |
+|---|---|---|---|
+| **27. Editar hábitos** | 🟡 | ✏️ en cada hábito; no pierde lo marcado | `js/app/modulos/habitos.js` |
+| **28. Editar personas** | 🟡 | ✏️ en cada persona; conserva contacto y notas | `js/app/modulos/personas.js` |
+| **29. Medicación** | 🟡 | Hora por hábito; la medicación avisa dos veces (a su hora y a los 30 min) si no se confirma. El servidor no envía lo ya confirmado. Se programan 7 días: hay que abrir la app al menos una vez por semana. No sustituye una alarma médica | `habitos.js`, `server/push.py` |
+| **30. Notas por persona** | 🟡 | Notas con fecha, mezcladas una a una entre dispositivos; Jarvis: `anotar_persona` | `personas.js`, `jarvis.py` |
+| **31. Un solo nombre** | 🟡 | Hive Brain en web, PWA, avisos y Android. El asistente sigue llamándose Jarvis y Nexus; en escritorio se mantiene `productName` para no mover la carpeta de datos | varios |
+| **32. Orbe con menos botones** | 🟡 | Nexus IA a la vista; Gadget, Pulso y Limpiar en ⋯; Ruido solo en Ahora | `js/app/views/soltar.js` |
+| **33. Radar en Proyectos** | 🟡 | Una ficha con «Hoy» y «Todos» | `js/app/views/repasar.js` |
+| **34. Pensamiento a paso** | 🟡 | Desde ⋯, a un paso de una tarea; con Deshacer | `js/app/features/pasos.js` |
+| **35. Orbe según la carga** | 🟡 | Más pensamientos sin repasar, humo más denso | `js/orb-shader-engine.js`, `js/app/features/orbe.js` |
+| **36. Ahorro de batería** | 🟡 | Automático, siempre o nunca; 20 fps y menos resolución | los mismos |
+
+Las herramientas de Jarvis añadidas desde la Fase 20 no se han probado contra la API real.
 
 ### 7.4 Lo que falta, por orden recomendado
 
@@ -249,7 +261,7 @@ Lo que quedó fuera a propósito:
 4. ~~Recuperar el CI~~ **Se prueba en local, sin CI**: tras varios PRs se levanta Docker, se pasan los tests y, si salen bien, se sube el PR; después se borra el Docker de pruebas. El E2E de la Fase 4 se hará igual, en local.
 5. **Fase 5** cuando tengas el *Client ID* de Google: OAuth sustituye a la contraseña de aplicación de Gmail y trae el calendario.
 6. ~~Retirar `backend/` y el perfil `legacy`~~ ✅ hecho el 2026-11-27.
-7. **Lo que quedó fuera de las fases 17 a 26** (lista en 7.3): medicación, editar hábitos y personas, un solo nombre, menos botones sobre el orbe.
+7. ~~Lo que quedó fuera de las fases 17 a 26~~ 🟡 hecho en las fases 27 a 36; falta la ronda de pruebas en Docker y, si sale bien, el PR a `main`.
 8. Más adelante: Whisper, Capacitor, recordatorios por lugar y terminar la Fase 4.
 
 ---

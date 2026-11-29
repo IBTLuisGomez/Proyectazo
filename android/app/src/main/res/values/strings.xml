@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Nexus Orb</string>
+    <string name="app_name">Hive Brain</string>
 
     <!-- Widgets de listas de pendientes -->
     <string name="widget_lista_nombre">Lista de pendientes</string>
@@ -8,7 +8,7 @@
     <string name="widget_anadir_descripcion">Una barra para apuntar un pendiente al momento.</string>
     <string name="widget_anadir_hint">Añadir pendiente…</string>
     <string name="widget_anadir">Añadir pendiente</string>
-    <string name="widget_abrir_app">Abrir mis listas en Nexus Orb</string>
+    <string name="widget_abrir_app">Abrir mis listas en Hive Brain</string>
     <string name="widget_cambiar_lista">Cambiar de lista</string>
     <string name="widget_marcar">Marcar como hecho</string>
     <string name="widget_desmarcar">Volver a pendiente</string>
@@ -30,7 +30,7 @@
     <string name="widget_soltar_nombre">Soltar un pensamiento</string>
     <string name="widget_soltar_descripcion">Saca algo de la cabeza en un toque; llega al Pensadero para ordenarlo después.</string>
     <string name="widget_soltar_hint">💭 Soltar un pensamiento…</string>
-    <string name="widget_abrir_nexus">Abrir Nexus Orb</string>
+    <string name="widget_abrir_nexus">Abrir Hive Brain</string>
     <string name="soltar_titulo">Soltar un pensamiento</string>
     <string name="soltar_hint">¿Qué tienes en la cabeza?</string>
     <string name="soltar_boton">Soltar</string>

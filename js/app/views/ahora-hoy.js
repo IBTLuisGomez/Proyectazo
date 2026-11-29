@@ -64,7 +64,7 @@ defineAppMethods({
           </div>
           <div>
             <h3 class="text-xl font-display font-extrabold text-white">¿En qué quieres avanzar hoy?</h3>
-            <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">FocusFlow OS arranca con una sola pregunta para no saturar tu memoria de trabajo: crea tu primer proyecto o suelta una idea al orbe.</p>
+            <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">Hive Brain arranca con una sola pregunta para no saturar tu memoria de trabajo: crea tu primer proyecto o suelta una idea al orbe.</p>
           </div>
           <div class="flex flex-col sm:flex-row items-center justify-center gap-2 pt-2">
             <button onclick="app.openProjectModal()" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs shadow-md transition">
@@ -434,6 +434,7 @@ defineAppMethods({
     const focoSemana = this.getFocusMinutes(7);
 
     container.innerHTML = `
+      ${this.renderProyectosModo('hoy')}
       <!-- Header saludo y Medidor de Batería Mental -->
       <div class="mb-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
@@ -564,7 +565,7 @@ defineAppMethods({
           <div class="p-8 text-center theme-card rounded-2xl border border-dashed border-rose-500/30 bg-rose-950/10 space-y-2">
             <div class="text-3xl">🔥</div>
             <h4 class="text-sm font-bold text-white">Sin proyectos en Ejecución Inmediata</h4>
-            <p class="text-xs theme-text-muted max-w-sm mx-auto">FocusFlow OS protege tu cerebro limitando la ejecución a 3 proyectos a la vez. Pulsa "🔥 Ejecutar" en cualquiera de tus proyectos activos en radar para enfocarlo aquí.</p>
+            <p class="text-xs theme-text-muted max-w-sm mx-auto">Hive Brain protege tu cerebro limitando la ejecución a 3 proyectos a la vez. Pulsa "🔥 Ejecutar" en cualquiera de tus proyectos activos en radar para enfocarlo aquí.</p>
           </div>
         ` : `
           <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
