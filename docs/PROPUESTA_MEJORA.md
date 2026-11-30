@@ -178,7 +178,7 @@ Limpieza inmediata: borrar `nexus_deploy_v1.tar.gz`, `__pycache__/`, `android/bu
 
 ## 7. Hoja de ruta y estado
 
-**Actualizado: 2026-11-29.** Se desarrolla en la rama `development` y, cuando está probado, se fusiona a `main`.
+**Actualizado: 2026-11-30.** Se desarrolla en la rama `development` y, cuando está probado, se fusiona a `main`.
 
 Leyenda: ✅ hecho y probado con tests · 🟡 hecho, falta una comprobación que no se puede hacer en el equipo de desarrollo · ⏳ pendiente · 🔒 bloqueado por algo externo.
 
@@ -244,7 +244,7 @@ Con tests sobre un DOM simulado; probadas en Docker el 2026-11-29; **sin ver en 
 | **28. Editar personas** | 🟡 | ✏️ en cada persona; conserva contacto y notas | `js/app/modulos/personas.js` |
 | **29. Medicación** | 🟡 | Hora por hábito; la medicación avisa dos veces (a su hora y a los 30 min) si no se confirma. El servidor no envía lo ya confirmado. Se programan 7 días: hay que abrir la app al menos una vez por semana. No sustituye una alarma médica | `habitos.js`, `server/push.py` |
 | **30. Notas por persona** | 🟡 | Notas con fecha, mezcladas una a una entre dispositivos; Jarvis: `anotar_persona` | `personas.js`, `jarvis.py` |
-| **31. Un solo nombre** | 🟡 | Hive Brain en web, PWA, avisos y Android. El asistente sigue llamándose Jarvis y Nexus; en escritorio se mantiene `productName` para no mover la carpeta de datos | varios |
+| **31. Un solo nombre** | 🟡 | Hive Brain en web, PWA, avisos y Android. El asistente se llama **Nexus** (decidido el 2026-11-30; en el código y en `.env` sigue el nombre interno `jarvis`); en escritorio se mantiene `productName` para no mover la carpeta de datos | varios |
 | **32. Orbe con menos botones** | 🟡 | Nexus IA a la vista; Gadget, Pulso y Limpiar en ⋯; Ruido solo en Ahora | `js/app/views/soltar.js` |
 | **33. Radar en Proyectos** | 🟡 | Una ficha con «Hoy» y «Todos» | `js/app/views/repasar.js` |
 | **34. Pensamiento a paso** | 🟡 | Desde ⋯, a un paso de una tarea; con Deshacer | `js/app/features/pasos.js` |
@@ -270,20 +270,32 @@ Fuente: comparación aportada por el usuario (DoubleDone, Ilseon, DailyWave, Mom
 | XP, recompensas y mascota | ADHD Focus, Baajit | No: añade ruido |
 | API MCP propia | DoubleDone | Más adelante |
 
-Fases 37 a 41 probadas en Docker el 2026-11-30; sin ver en un navegador. No reutilizar código de Kept (figura como AGPL-3.0) ni de DoubleDone (sin licencia clara): solo ideas.
+Fases 37 a 41 probadas en Docker el 2026-11-30; sin ver en un navegador. **Fase 42 (🟡, 2026-11-30):** una sola ventana de Nexus. El antiguo modal de voz desaparece; «Capturar» dentro de un proyecto abre el chat y apunta ahí.
 
-Las herramientas de Jarvis añadidas desde la Fase 20 no se han probado contra la API real.
+No reutilizar código de Kept (figura como AGPL-3.0) ni de DoubleDone (sin licencia clara): solo ideas.
+
+Las herramientas de Nexus (Jarvis en el código) añadidas desde la Fase 20 no se han probado contra la API real.
 
 ### 7.4 Lo que falta, por orden recomendado
 
-1. **Probar en un navegador y en un teléfono** lo marcado 🟡. Es lo único que separa buena parte de lo hecho de estar terminado. La lista está en [GUIA_PENDIENTES.md](GUIA_PENDIENTES.md).
-2. **Compilar la app Android** en Android Studio e instalar los widgets.
-3. **Activar HTTPS** en el servidor (`COMPOSE_PROFILES=https`): sin él, el móvil no permite push ni micrófono.
-4. ~~Recuperar el CI~~ **Se prueba en local, sin CI**: tras varios PRs se levanta Docker, se pasan los tests y, si salen bien, se sube el PR; después se borra el Docker de pruebas. El E2E de la Fase 4 se hará igual, en local.
-5. **Fase 5** cuando tengas el *Client ID* de Google ([GUIA_GOOGLE.md](GUIA_GOOGLE.md)): OAuth sustituye a la contraseña de aplicación de Gmail y trae el calendario.
-6. ~~Retirar `backend/` y el perfil `legacy`~~ ✅ hecho el 2026-11-27.
-7. ~~Lo que quedó fuera de las fases 17 a 26~~ 🟡 hecho en las fases 27 a 36; pruebas en Docker superadas el 2026-11-29.
-8. Más adelante: Whisper, Capacitor, recordatorios por lugar y terminar la Fase 4.
+Las fases 0 a 41 están en `main` (PR #26, 2026-11-30), salvo la 5, que no ha empezado, y partes de la 4 y la 6. Última prueba: 112 tests JS, 60 Python y Docker 22/22 y 12/12. No conviene añadir fases antes de los pasos 1 y 2.
+
+| # | Qué | Quién |
+|---|---|---|
+| 1 | Completar `.env`: `NEXUS_ADMIN_USER`, `NEXUS_ADMIN_PASSWORD`, `NEXUS_SECRET_KEY` ([GUIA_PENDIENTES.md](GUIA_PENDIENTES.md), 1) | Usuario |
+| 2 | Probar en el ordenador: bloques A, B, B2 y C de [GUIA_PRUEBAS.md](GUIA_PRUEBAS.md) | Usuario |
+| 3 | Corregir lo que salga | Desarrollo |
+| 4 | Dominio y HTTPS: sin él, el móvil no permite push ni micrófono | Usuario y desarrollo |
+| 5 | Probar en el teléfono (bloque D) | Usuario |
+| 6 | Credenciales de Google ([GUIA_GOOGLE.md](GUIA_GOOGLE.md)) | Usuario |
+| 7 | Fase 5: Calendar y huecos reales; Gmail después | Desarrollo, tras el 6 |
+| 8 | Compilar Android e instalar widgets; decidir los PRs #23, #24 y #25 | Usuario, con Android Studio |
+| 9 | Nexus con IA: `ANTHROPIC_API_KEY` y prueba real (opcional) | Usuario |
+| 10 | Más adelante: terminar la 4, Whisper, Capacitor, recordatorios por lugar, API MCP | Desarrollo |
+
+Se prueba en local, sin CI: tras varios cambios se levanta Docker, se pasan los tests y, si salen bien, se sube el PR; después se borra el Docker de pruebas.
+
+Decisión abierta: el dominio para HTTPS.
 
 ---
 

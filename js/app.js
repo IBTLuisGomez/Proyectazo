@@ -68,7 +68,6 @@ class NexusHiveBrainApp {
     this.currentOneThingTask = null;
     this.currentDeepWork = { projectId: null, taskId: null };
     this.speechRecognition = null;
-    this.isNexusListening = false;
     this.pendingNexusAction = null;
     this.pensaderoSmokeFilter = 'all';
     this.shaderEngine = new PensaderoShaderEngine();

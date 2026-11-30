@@ -1,8 +1,8 @@
 'use strict';
-// Jarvis: asistente conversacional con herramientas que actúan sobre los datos de la app.
+// Nexus (en el código, Jarvis): asistente conversacional con herramientas que actúan sobre los datos de la app.
 // El servidor (/jarvis en Nexus) solo llama al modelo; las herramientas se ejecutan aquí,
 // donde están los datos, y funcionan igual sin conexión con el backend.
-// Sin proveedor de IA configurado, Jarvis usa el intérprete local de comandos (processNexusCommand).
+// Sin proveedor de IA configurado, guarda lo dicho con el intérprete local (captureThought).
 // Métodos de NexusHiveBrainApp (la clase base está en js/app.js).
 
 const JARVIS = {
@@ -27,20 +27,22 @@ function jarvisWrite(key, value) {
 defineAppMethods({
 
   // ---------- Panel ----------
-  openJarvis() {
+  // projectId: abierto desde un proyecto («Capturar»); lo dicho va a ese proyecto
+  openJarvis(projectId = null) {
+    this._jarvisProyecto = projectId;
     let panel = document.getElementById('jarvis-panel');
     if (!panel) {
       panel = document.createElement('div');
       panel.id = 'jarvis-panel';
       panel.setAttribute('role', 'dialog');
-      panel.setAttribute('aria-label', 'Jarvis');
+      panel.setAttribute('aria-label', 'Nexus');
       panel.setAttribute('aria-modal', 'true');
       panel.className = 'fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm';
       panel.innerHTML = `
         <div class="w-full sm:max-w-lg h-[85dvh] sm:h-[70vh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-slate-950 border border-slate-800 shadow-2xl">
           <header class="flex items-center justify-between gap-2 px-4 py-3 border-b border-slate-800">
             <div class="min-w-0">
-              <h2 class="font-display font-bold text-white text-sm">🤖 Jarvis</h2>
+              <h2 class="font-display font-bold text-white text-sm">🤖 Nexus</h2>
               <p id="jarvis-mode" class="text-[11px] text-slate-400 truncate">Cuéntame qué tienes en la cabeza</p>
             </div>
             <div class="flex items-center gap-1">
@@ -65,7 +67,14 @@ defineAppMethods({
     this._jarvisMode = undefined; // se vuelve a preguntar al servidor: puede haberse configurado la IA
     this.updateJarvisVoiceButton();
     this.renderJarvisLog();
+    const proyecto = this.jarvisProyecto();
+    const campo = /** @type {HTMLTextAreaElement|null} */ (document.getElementById('jarvis-input'));
+    if (campo) campo.placeholder = proyecto ? `Para ${proyecto.name}: ¿qué apunto?` : 'Ej: mañana a las 10 llamar al banco';
     setTimeout(() => document.getElementById('jarvis-input')?.focus(), 50);
+  },
+
+  jarvisProyecto() {
+    return (this.state.projects || []).find(p => p.id === this._jarvisProyecto) || null;
   },
 
   closeJarvis() {
@@ -131,7 +140,7 @@ defineAppMethods({
     if (sendBtn) sendBtn.disabled = true;
     try {
       for (let round = 0; round < JARVIS.MAX_TOOL_ROUNDS; round++) {
-        this.renderJarvisLog(html`<p class="text-xs text-slate-500 animate-pulse">Jarvis está pensando…</p>`);
+        this.renderJarvisLog(html`<p class="text-xs text-slate-500 animate-pulse">Nexus está pensando…</p>`);
         const res = await fetch(`${this.NEXUS_API_BASE}/jarvis`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -179,7 +188,7 @@ defineAppMethods({
       }
       this.renderJarvisLog(html`<p class="text-xs text-amber-300">He hecho varias acciones seguidas y me paro aquí. ¿Sigo?</p>`);
     } catch (err) {
-      this.renderJarvisLog(html`<p class="text-xs text-rose-300">⚠️ ${err.message || 'Sin conexión con Jarvis'}. Lo que escribiste no se ha perdido: está arriba.</p>`);
+      this.renderJarvisLog(html`<p class="text-xs text-rose-300">⚠️ ${err.message || 'Sin conexión con Nexus'}. Lo que escribiste no se ha perdido: está arriba.</p>`);
     } finally {
       this._jarvisBusy = false;
       if (sendBtn) sendBtn.disabled = false;
@@ -189,7 +198,16 @@ defineAppMethods({
   },
 
   runJarvisLocal(text) {
+    const proyecto = this.jarvisProyecto();
     this.closeJarvis();
+    if (proyecto) {
+      const ideas = CapturaParser.splitIdeas(text).map(t => CapturaParser.parseIdea(t)).filter(p => p.text);
+      ideas.forEach(p => this.addTaskFromCapture(proyecto, p, { silent: ideas.length > 1 }));
+      if (ideas.length > 1) this.showToast(`🚀 ${ideas.length} tareas a ${proyecto.name}`);
+      this.saveState();
+      if (this.currentView) this.render();
+      return;
+    }
     // Intérprete local existente: entiende "para <proyecto>: …", fechas y categorías sin IA
     this.captureThought(text, { source: 'jarvis-local', voiceRoute: true });
   },
@@ -212,7 +230,11 @@ defineAppMethods({
       `Energía hoy: ${this.getEnergyToday ? this.getEnergyToday() : 'media'}`,
       `Proyectos: ${projects.map(p => `${p.name} (${(p.tasks || []).filter(t => t.column !== 'victorias').length} pendientes)`).join('; ') || 'ninguno'}`
     ];
-    if (!full) return `<contexto>\n${lines.slice(0, 2).join('\n')}\n</contexto>`;
+    // Los proyectos del Baúl nunca salen del dispositivo
+    const abierto = this.jarvisProyecto();
+    const linea = abierto && !abierto.inBaul ? [`Habla desde el proyecto: ${abierto.name}. Si no dice otra cosa, va ahí`] : [];
+    if (!full) return `<contexto>\n${[...lines.slice(0, 2), ...linea].join('\n')}\n</contexto>`;
+    lines.push(...linea);
     const listas = this.listaNotas ? NotasCore.visibles(this.listaNotas()).filter(n => n.kind === 'lista' && n.title) : [];
     if (listas.length) lines.push(`Listas: ${listas.slice(0, 20).map(n => `${n.title} (${NotasCore.pendientes(n).length} pendientes)`).join('; ')}`);
     const due = this.dueItems ? this.dueItems() : [];

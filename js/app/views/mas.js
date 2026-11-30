@@ -58,7 +58,7 @@ defineAppMethods({
                 <h3 class="font-display font-bold text-base text-white">Nexus IA</h3>
                 
               </div>
-              <p class="text-xs text-slate-400 mt-1">Jarvis: habla o escribe y él apunta, avisa y te ayuda a empezar.</p>
+              <p class="text-xs text-slate-400 mt-1">Habla o escribe: apunta, avisa y te ayuda a empezar.</p>
             </div>
           </div>
 
