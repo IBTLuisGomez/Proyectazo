@@ -1,9 +1,9 @@
-# Nexus Orb — especificación vigente del producto
+# Hive Brain — especificación vigente del producto
 
 Este es el **único** documento que describe qué es la app y cómo debe comportarse. Las especificaciones anteriores (PDFs de Claude/GPT/DeepSeek, la descripción de los 9 colores, la v1.1) están en [archivo/](archivo/) solo como referencia histórica. La hoja de ruta está en [PROPUESTA_MEJORA.md](PROPUESTA_MEJORA.md).
 
 ## Para quién y para qué
-Una persona con TDAH que lleva varios proyectos a la vez. La app debe **quitar decisiones**, no añadirlas: capturar sin pensar, decir qué hacer ahora y recordar por ella. A medio plazo funciona como un asistente personal (Jarvis) que conversa, recuerda y avisa por iniciativa propia.
+Una persona con TDAH que lleva varios proyectos a la vez. La app debe **quitar decisiones**, no añadirlas: capturar sin pensar, decir qué hacer ahora y recordar por ella. A medio plazo funciona como un asistente personal (Nexus) que conversa, recuerda y avisa por iniciativa propia.
 
 ## Principios
 1. **Una pantalla, una decisión.** Nunca listas largas como primera vista.
@@ -20,7 +20,7 @@ Una persona con TDAH que lleva varios proyectos a la vez. La app debe **quitar d
 | **Repasar** | "¿Cómo voy?" | Fichas: Tareas · Listas · Proyectos · Ideas · Historial · Radar · Baúl · Ajustes, más una por cada módulo encendido |
 
 ## Las categorías (4 + Luego)
-Las asigna el clasificador (local) o Jarvis; el usuario solo corrige.
+Las asigna el clasificador (local) o Nexus; el usuario solo corrige.
 
 | Categoría | Significado | Categorías antiguas que agrupa | Etiqueta automática |
 |---|---|---|---|
@@ -58,7 +58,7 @@ Una sola energía en toda la app (🪫 baja · 🔋 media · ⚡ alta), elegida 
 Detalle técnico: `js/energia-core.js` y `FocoCore.incubables` en `js/foco-core.js`; interfaz en `js/app/features/energia.js`.
 
 ## Módulos opcionales
-Se encienden en **Repasar → Ajustes → 🧩 Módulos** y nacen apagados. Regla: un módulo nunca añade una pestaña principal. Aporta una ficha a Repasar, como mucho **una** sugerencia en Ahora («También hoy: …»), una línea al resumen de la mañana y herramientas a Jarvis. Apagarlo conserva sus datos.
+Se encienden en **Repasar → Ajustes → 🧩 Módulos** y nacen apagados. Regla: un módulo nunca añade una pestaña principal. Aporta una ficha a Repasar, como mucho **una** sugerencia en Ahora («También hoy: …»), una línea al resumen de la mañana y herramientas a Nexus. Apagarlo conserva sus datos.
 
 | Módulo | Qué hace |
 |---|---|
@@ -66,7 +66,7 @@ Se encienden en **Repasar → Ajustes → 🧩 Módulos** y nacen apagados. Regl
 | 🫂 **Personas** | Cada cuánto quieres hablar con alguien (semana, dos semanas, mes, tres meses) y su cumpleaños. Avisa de cumpleaños a 7 días y de «hace N días que no hablas con…» |
 | 💸 **Finanzas rápidas** | Gasto en dos toques («café 65», «gasté 200 en super»), también desde Soltar si empieza por gasté/pagué/compré. Totales de la semana y del mes por categoría. En gastos de 500 o más pregunta «¿dopamina rápida o necesidad?». Sin presupuestos ni números rojos |
 
-Los datos se sincronizan entre dispositivos (gana la versión más reciente de cada ficha; las marcas de un hábito se mezclan día a día). Jarvis solo recibe los nombres de hábitos y personas, nunca importes ni notas.
+Los datos se sincronizan entre dispositivos (gana la versión más reciente de cada ficha; las marcas de un hábito se mezclan día a día). Nexus solo recibe los nombres de hábitos y personas, nunca importes ni notas.
 
 Detalle técnico: registro y mezcla en `js/modulos-core.js` (la misma regla en `server/store.py`, tabla `modulos`); cada módulo en `js/app/modulos/` con `ModulosCore.registrar({...})`; datos en `state.modulos`.
 
@@ -83,7 +83,7 @@ Principio: los resúmenes cuentan lo hecho, nunca lo que falta; los avisos se of
 ## Funciones TDAH que se mantienen
 Límite de tareas en curso, modo Zen con temporizador y ruido marrón, Checkout/cierre de sesión, reactivar o hibernar proyectos sin culpa, deconstruir metas en micro-pasos, avisos push, Baúl con PIN.
 
-## Jarvis (asistente)
+## Nexus (asistente)
 Se abre con el botón 🤖/🎙️ flotante, desde Ajustes o desde el aviso del resumen diario. Se habla o se escribe en lenguaje normal.
 
 - **Qué puede hacer** (herramientas, se ejecutan en el navegador sobre tus datos): soltar un pensamiento, crear una tarea en un proyecto, programar un aviso, ver tareas, añadir a una lista (la crea si no existe), ver las listas y marcar pendientes, partir una tarea en micro-pasos y marcarlos, marcar un hábito, apuntar un gasto y anotar que hablaste con alguien (estos tres solo con su módulo encendido), recordar un dato sobre ti, arrancar un foco, abrir una sección. No puede borrar nada.

@@ -43,7 +43,7 @@ defineAppMethods({
 
           <!-- Atajos -->
           <div class="flex items-center gap-1.5 flex-wrap">
-            <button onclick="app.openNexusVoice('pensadero')" class="px-3 py-1 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 border border-purple-500/40 text-[11px] font-bold transition flex items-center gap-1.5" title="Asistente de Voz Nexus Gemini">
+            <button onclick="app.openJarvis()" class="px-3 py-1 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 border border-purple-500/40 text-[11px] font-bold transition flex items-center gap-1.5" title="Hablar con Nexus">
               <span class="animate-pulse">🎙️</span> <span>Nexus IA</span>
             </button>
             <details class="relative">

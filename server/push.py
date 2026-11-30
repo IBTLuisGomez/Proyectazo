@@ -37,9 +37,9 @@ class WebPushSender:
     def __init__(self, private_key, subject):
         from py_vapid import Vapid01
         self.subject = subject
-        # La privada viene como escalar crudo en base64url (formato de Spring)
-        raw = base64.urlsafe_b64decode(private_key + "=" * (-len(private_key) % 4))
-        self.vapid = Vapid01.from_raw(raw)
+        # La privada viene como escalar en base64url. from_raw la decodifica: pasarle los bytes ya
+        # decodificados fallaba o, peor, producía otra clave según el azar (2026-11-30).
+        self.vapid = Vapid01.from_raw(private_key.strip().rstrip("=").encode("ascii"))
 
     def send(self, sub, payload):
         from pywebpush import WebPushException, webpush

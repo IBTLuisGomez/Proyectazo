@@ -12,13 +12,14 @@ import { createRequire } from 'node:module';
 const { html } = createRequire(import.meta.url)('../../js/app/ui/html.js');
 const NotasCore = createRequire(import.meta.url)('../../js/notas-core.js');
 const req = createRequire(import.meta.url);
+const CapturaParser = req('../../js/captura-parser.js');
 const PasosCore = req('../../js/pasos-core.js');
 const ModulosCore = req('../../js/modulos-core.js');
 const HabitosCore = req('../../js/app/modulos/habitos.js');
 const PersonasCore = req('../../js/app/modulos/personas.js');
 const FinanzasCore = req('../../js/app/modulos/finanzas.js');
-new Function('defineAppMethods', 'localStorage', 'html', 'NotasCore', 'PasosCore', 'HabitosCore', 'PersonasCore', 'FinanzasCore', src)(
-  m => Object.assign(methods, m), localStorage, html, NotasCore, PasosCore, HabitosCore, PersonasCore, FinanzasCore);
+new Function('defineAppMethods', 'localStorage', 'html', 'NotasCore', 'PasosCore', 'HabitosCore', 'PersonasCore', 'FinanzasCore', 'CapturaParser', src)(
+  m => Object.assign(methods, m), localStorage, html, NotasCore, PasosCore, HabitosCore, PersonasCore, FinanzasCore, CapturaParser);
 
 function fakeApp() {
   const calls = [];
@@ -235,4 +236,18 @@ test('las herramientas de módulos solo funcionan con el módulo encendido', () 
   assert.match(run(app, 'registrar_contacto', { persona: 'ana' }).content, /hoy hablaste con Ana/);
   assert.ok(app.docs.people[0].lastContactAt);
   assert.equal(run(app, 'registrar_contacto', { persona: 'Zoe' }).is_error, true);
+});
+
+test('Nexus abierto desde un proyecto: sin IA apunta ahí, y el Baúl no sale al contexto (Fase 42)', () => {
+  const app = fakeApp();
+  Object.assign(app, { saveState() {}, showToast() {}, render() {} });
+  app._jarvisProyecto = 'p1';
+  app.runJarvisLocal('- revisar datos\n- pedir cita');
+  assert.deepEqual(app.calls.filter(c => c[0] === 'addTask').map(c => [c[1], c[2].text]), [['CytoHelix', 'Revisar datos'], ['CytoHelix', 'Pedir cita']]);
+  assert.match(app.jarvisContext(false), /Habla desde el proyecto: CytoHelix/);
+  app.state.projects[0].inBaul = true;
+  assert.ok(!app.jarvisContext(true).includes('CytoHelix'));
+  app._jarvisProyecto = null;
+  app.runJarvisLocal('suelto');
+  assert.equal(app.calls.at(-1)[0], 'captureThought');
 });

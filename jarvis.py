@@ -1,4 +1,4 @@
-"""Jarvis: puente entre la app y el modelo de IA.
+"""Nexus (en el código, Jarvis): puente entre la app y el modelo de IA.
 
 El bucle de herramientas vive en el navegador: allí están los datos (offline-first) y las
 funciones que crean tareas, avisos, etc. Este módulo solo hace UNA llamada al modelo por turno:
@@ -15,7 +15,7 @@ MAX_MESSAGES = 80          # tope de historial aceptado por petición
 MAX_CHARS = 200_000        # tope de tamaño total del historial
 USER_BLOCK_TYPES = {"text", "tool_result"}
 
-SYSTEM_PROMPT = """Eres Jarvis, el asistente personal dentro de la app Hive Brain. La persona que te habla tiene TDAH y lleva varios proyectos a la vez.
+SYSTEM_PROMPT = """Eres Nexus, el asistente personal dentro de la app Hive Brain. La persona que te habla tiene TDAH y lleva varios proyectos a la vez.
 
 Tu trabajo es quitarle carga mental: capturar lo que dice, convertirlo en acciones pequeñas, recordarle cosas y ayudarle a empezar.
 
