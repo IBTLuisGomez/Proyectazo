@@ -117,8 +117,9 @@ Pulsa `Ctrl+Shift+Espacio` desde cualquier programa: debe abrir la captura rápi
 ### 2.5 App Android
 La app carga la URL del servidor (configurable dentro de la app). Apúntala a tu dirección HTTPS para tener push y voz.
 
-**Widgets de listas (sin compilar ni probar en un teléfono todavía):** este equipo no tiene Android SDK, así que el código de `android/app/src/main/java/com/nexus/orb/notas/` está escrito pero no compilado. Abre `android/` en Android Studio, compila e instala, y prueba:
-- [ ] La app compila (si falla algo, pásame el error tal cual).
+**Widgets de listas (compilados, sin probar en un teléfono):** instala el APK firmado (`HiveBrain-1.0.0.apk`; no está en el repositorio) y pon en la app la dirección del servidor: `http://IP-DE-TU-PC:8080` o el `PORT` de tu `.env`. Teléfono y PC en la misma red Wi‑Fi.
+- [x] La app compila (2026-11-30).
+- [ ] La app se instala, se abre e inicia sesión.
 - [ ] Pantalla de inicio → Widgets → Hive Brain: aparecen **Lista de pendientes** y **Añadir pendiente**.
 - [ ] Marcar una casilla en el widget y abrir la app: el pendiente sale marcado; mirar también en el ordenador.
 - [ ] **＋** en el widget con el modo avión: se añade; al volver la red llega al servidor.
@@ -131,9 +132,7 @@ La app carga la URL del servidor (configurable dentro de la app). Apúntala a tu
 
 ## 3. Revisar y subir el trabajo
 
-Solo hay dos ramas: `development` (trabajo) y `main` (probado). Cada tanda se prueba en Docker local, sin CI, y entra por Pull Request con tu confirmación. El último fue el #26.
-
-Abiertos, todos de Android y sin compilar: #23, #24 y #25. No los fusiones sin probarlos en Android Studio.
+Hay tres ramas: `development` (trabajo), `movil` (Android) y `main` (probado). Cada tanda se prueba en Docker local, sin CI, y entra por Pull Request con tu confirmación. El último que cambió la aplicación fue el #29 (Android). No hay PRs abiertos.
 
 ---
 

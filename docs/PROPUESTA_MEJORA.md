@@ -192,7 +192,7 @@ Leyenda: ✅ hecho y probado con tests · 🟡 hecho, falta una comprobación qu
 | **3. Backend único** | ✅ | Python + SQLite, mismos contratos; HTTPS con Caddy (perfil `https`) | — (`backend/` Spring retirado el 2026-11-27) |
 | **4. Frontend modular** | 🟡 | Acciones `data-on-*`, plantillas que escapan, ESLint y comprobación de tipos | Módulos ES con un bundle, componentes, store central y E2E con Playwright. A propósito: solo se puede validar en un navegador, con CI |
 | **5. Integraciones** | 🔒 | Nada todavía | Google Calendar y Gmail con OAuth (hace falta tu *Client ID* de Google Cloud); Whisper en servidor para voz en iOS/Firefox |
-| **6. Móvil nativo** | 🟡 | Tres widgets Android (lista de pendientes, añadir pendiente, soltar) | Compilar y probar en un teléfono; Capacitor; widget de «Ahora» |
+| **6. Móvil nativo** | 🟡 | Tres widgets Android (lista de pendientes, añadir pendiente, soltar) | Compilado el 2026-11-30; probar en un teléfono; Capacitor; widget de «Ahora» |
 
 ### 7.2 Fases añadidas (7 a 16)
 
@@ -212,7 +212,7 @@ Leyenda: ✅ hecho y probado con tests · 🟡 hecho, falta una comprobación qu
 
 Qué significa 🟡 en cada caso:
 - **11 a 14**: la lógica y la interfaz pasan sus tests sin navegador; falta verlas en uno real.
-- **15**: sin compilar, porque el equipo de desarrollo no tiene Android SDK.
+- **15**: compila desde el 2026-11-30 (Docker, AGP 9.5.3); falta probarla en un teléfono.
 - **16**: el script de restauración se ejecutó con éxito en Docker el 2026-11-29; falta probar HTTPS con un dominio.
 
 ### 7.3 Fases 17 a 26: energía y módulos
@@ -278,22 +278,23 @@ Las herramientas de Nexus (Jarvis en el código) añadidas desde la Fase 20 no s
 
 ### 7.4 Lo que falta, por orden recomendado
 
-Las fases 0 a 41 están en `main` (PR #26, 2026-11-30), salvo la 5, que no ha empezado, y partes de la 4 y la 6. Última prueba: 112 tests JS, 60 Python y Docker 22/22 y 12/12. No conviene añadir fases antes de los pasos 1 y 2.
+Las fases 0 a 42 están en `main`, salvo la 5, que no ha empezado, y partes de la 4 y la 6. Android compila y tiene clave de firma fija (PR #29, 2026-11-30). No hay PRs abiertos. Última prueba: 113 tests JS, 61 Python y Docker 22/22 y 12/12, antes del PR #29, que solo toca Android. No conviene añadir fases antes del paso 5.
 
 | # | Qué | Quién |
 |---|---|---|
 | 1 | Completar `.env`: `NEXUS_ADMIN_USER`, `NEXUS_ADMIN_PASSWORD`, `NEXUS_SECRET_KEY` ([GUIA_PENDIENTES.md](GUIA_PENDIENTES.md), 1) | Usuario |
-| 2 | Probar en el ordenador: bloques A, B, B2 y C de [GUIA_PRUEBAS.md](GUIA_PRUEBAS.md) | Usuario |
-| 3 | Corregir lo que salga | Desarrollo |
-| 4 | Dominio y HTTPS: sin él, el móvil no permite push ni micrófono | Usuario y desarrollo |
-| 5 | Probar en el teléfono (bloque D) | Usuario |
-| 6 | Credenciales de Google ([GUIA_GOOGLE.md](GUIA_GOOGLE.md)) | Usuario |
-| 7 | Fase 5: Calendar y huecos reales; Gmail después | Desarrollo, tras el 6 |
-| 8 | Compilar Android e instalar widgets; decidir los PRs #23, #24 y #25 | Usuario, con Android Studio |
-| 9 | Nexus con IA: `ANTHROPIC_API_KEY` y prueba real (opcional) | Usuario |
-| 10 | Más adelante: terminar la 4, Whisper, Capacitor, recordatorios por lugar, API MCP | Desarrollo |
+| 2 | Copia de seguridad de la clave de firma de Android, que está fuera del repositorio | Usuario |
+| 3 | Probar en el ordenador: bloques A, B, B2 y C de [GUIA_PRUEBAS.md](GUIA_PRUEBAS.md) | Usuario |
+| 4 | Instalar el APK: inicio de sesión, notas y widgets ([GUIA_PENDIENTES.md](GUIA_PENDIENTES.md), 2.5) | Usuario |
+| 5 | Corregir lo que salga en 3 y 4 | Desarrollo |
+| 6 | Dominio y HTTPS: sin él, la web en el móvil no permite push ni micrófono | Usuario y desarrollo |
+| 7 | Probar el resto en el teléfono (bloque D) | Usuario |
+| 8 | Credenciales de Google ([GUIA_GOOGLE.md](GUIA_GOOGLE.md)) | Usuario |
+| 9 | Fase 5: Calendar y huecos reales; Gmail después | Desarrollo, tras el 8 |
+| 10 | Nexus con IA: `ANTHROPIC_API_KEY` y prueba real (opcional) | Usuario |
+| 11 | Más adelante: terminar la 4 y la 6, Whisper, Capacitor, recordatorios por lugar, API MCP | Desarrollo |
 
-Se prueba en local, sin CI: tras varios cambios se levanta Docker, se pasan los tests y, si salen bien, se sube el PR; después se borra el Docker de pruebas.
+Ramas: `development` (trabajo), `movil` (Android) y `main` (probado). Se prueba en local, sin CI: tras varios cambios se levanta Docker, se pasan los tests y, si salen bien, se sube el PR; después se borra el Docker de pruebas.
 
 Decisión abierta: el dominio para HTTPS.
 

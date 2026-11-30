@@ -75,5 +75,5 @@ El aviso de medicación no sustituye una alarma médica. No dependas de él dura
 
 ## E. Opcionales
 
-- **Android nativo:** compilar y probar los widgets, [GUIA_PENDIENTES.md](GUIA_PENDIENTES.md), punto 2.5.
+- **Android nativo:** instalar el APK y probar los widgets, [GUIA_PENDIENTES.md](GUIA_PENDIENTES.md), punto 2.5.
 - **Nexus con IA:** con `ANTHROPIC_API_KEY` en `.env`, prueba «parte la tarea X en pasos», «ya hice el primero», «marca agua», «gasté 50 en café» y «anota que Ana se muda».
