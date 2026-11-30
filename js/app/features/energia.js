@@ -23,6 +23,29 @@ defineAppMethods({
     if (docs.length > 60) this.state.modulos.energy = docs.slice().sort((a, b) => (a.id < b.id ? 1 : -1)).slice(0, 45);
   },
 
+  // ---------------- 37. «No sé»: dos preguntas, una cada vez ----------------
+  abrirNoSeEnergia(descanso) {
+    const primera = descanso === undefined;
+    const boton = (valor, texto) => html`<button type="button" data-on-click="${primera ? accion('abrirNoSeEnergia', valor) : accion('resolverNoSe', descanso, valor)}" class="w-full min-h-[48px] px-4 rounded-xl theme-card-subtle border theme-border text-sm font-semibold text-left">${texto}</button>`;
+    const textos = primera ? ['😴 Poco o mal', '😐 Regular', '🙂 Bien'] : ['🌫️ Me cuesta todo', '🚶 Puedo con algo sencillo', '🏃 Con ganas'];
+    this.abrirHoja('no-se-energia', html`
+      <div class="px-5 pt-5">
+        <h2 class="font-display font-bold text-lg">${primera ? '¿Cómo descansaste?' : '¿Cómo te sientes para empezar algo?'}</h2>
+        <p class="text-xs theme-text-muted mt-1">Pregunta ${primera ? 1 : 2} de 2. No hay respuesta mala.</p>
+      </div>
+      <div class="px-5 py-4 space-y-2">${textos.map((t, i) => boton(i, t))}</div>
+      <div class="px-5 pb-5">
+        <button type="button" data-on-click="${accion('resolverNoSe')}" class="min-h-[44px] text-xs underline theme-text-muted">Saltar: usar media</button>
+      </div>`, 'Estimar tu energía');
+  },
+
+  resolverNoSe(descanso, animo) {
+    const nivel = EnergiaCore.nivelDeRespuestas(descanso, animo);
+    this.cerrarHoja('no-se-energia');
+    this.setEnergyToday(nivel);
+    this.showToast(`🔋 Hoy vamos con energía ${nivel}. Puedes cambiarla cuando quieras.`);
+  },
+
   medidorEnergia() {
     const hoy = EnergiaCore.tareasDeHoy(this.state.projects, this.endOfToday());
     return { ...EnergiaCore.medidor(hoy, this.getEnergyToday()), tareas: hoy };
@@ -37,7 +60,7 @@ defineAppMethods({
     return String(html`
       <div class="w-full max-w-md mx-auto space-y-1" role="group" aria-label="Energía de hoy">
         <div class="h-1.5 rounded-full bg-slate-500/20 overflow-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="${m.capacidad}" aria-valuenow="${Math.min(m.carga, m.capacidad)}" aria-label="Energía usada">
-          <span class="block h-full ${m.pasado ? 'bg-amber-400' : 'bg-cyan-500'}" style="width:${m.pct}%"></span>
+          <span class="block h-full transition-all duration-500 motion-reduce:transition-none ${m.pasado ? 'bg-amber-400' : 'bg-cyan-500'}" style="width:${m.pct}%"></span>
         </div>
         <p class="text-[11px] ${m.pasado ? 'text-amber-300' : 'text-slate-500'}">${texto}
           ${m.pasado ? html`<button type="button" data-on-click="${accion('abrirAligerarHoy')}" class="underline font-semibold">¿Mover algo a mañana?</button>` : ''}</p>

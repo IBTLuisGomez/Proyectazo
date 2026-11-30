@@ -20,12 +20,14 @@ defineAppMethods({
   },
 
   getEnergyToday() {
+    // Primero la sincronizada (js/app/features/energia.js): gana lo último dicho en cualquier dispositivo
+    const guardada = this.energiaGuardadaHoy();
+    if (guardada) return guardada;
     try {
       const raw = JSON.parse(localStorage.getItem('nexus_energy') || 'null');
-      if (raw && raw.date === new Date().toDateString()) return raw.level;
+      if (raw && raw.date === new Date().toDateString() && EnergiaCore.NIVELES.includes(raw.level)) return raw.level;
     } catch (e) {}
-    // Lo dicho hoy en otro dispositivo (js/app/features/energia.js); si no, media
-    return this.energiaGuardadaHoy() || 'media';
+    return 'media';
   },
 
   setEnergyToday(level) {
@@ -133,7 +135,7 @@ defineAppMethods({
           <!-- Energía de hoy: ordena qué tarea se propone -->
           <div class="flex items-center justify-center gap-1.5 flex-wrap" role="group" aria-label="Tu energía ahora">
             <span class="text-[11px] text-slate-500">Energía:</span>
-            ${energyBtn('baja', '🪫 Baja')}${energyBtn('media', '🔋 Media')}${energyBtn('alta', '⚡ Alta')}
+            ${energyBtn('baja', '🪫 Baja')}${energyBtn('media', '🔋 Media')}${energyBtn('alta', '⚡ Alta')}<button type="button" data-on-click='["abrirNoSeEnergia"]' class="min-h-[44px] px-3 rounded-full text-xs font-semibold border border-slate-800 text-slate-400 hover:text-slate-200">🤷 No sé</button>
           </div>
           ${this.renderMedidorEnergia()}
           ${this.renderCandidatoModulos()}
@@ -451,7 +453,7 @@ defineAppMethods({
         <!-- Energía de hoy: la misma que en «Ahora» -->
         <div class="flex items-center gap-1.5 theme-card-subtle p-1.5 rounded-2xl border theme-border self-start lg:self-auto overflow-x-auto max-w-full" role="group" aria-label="Tu energía hoy">
           <span class="text-[11px] font-bold theme-text-muted px-2">Energía hoy:</span>
-          ${energiaBtn('baja', '🪫 Baja')}${energiaBtn('media', '🔋 Media')}${energiaBtn('alta', '⚡ Alta')}
+          ${energiaBtn('baja', '🪫 Baja')}${energiaBtn('media', '🔋 Media')}${energiaBtn('alta', '⚡ Alta')}<button type="button" data-on-click='["abrirNoSeEnergia"]' class="px-2.5 py-1 rounded-xl text-xs font-semibold theme-text-muted hover:brightness-125">🤷 No sé</button>
         </div>
       </div>
 

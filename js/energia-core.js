@@ -77,13 +77,20 @@ const EnergiaCore = (() => {
     return { id: claveDia, level: nivelValido(nivel), updatedAt: ahoraIso || new Date().toISOString() };
   }
 
+  // «No sé» (Fase 37): dos respuestas de 0 (poco) a 2 (bien) dan el nivel; ante la duda, media
+  function nivelDeRespuestas(descanso, animo) {
+    const v = n => ([0, 1, 2].includes(n) ? n : 1);
+    const suma = v(descanso) + v(animo);
+    return suma <= 1 ? 'baja' : suma >= 4 ? 'alta' : 'media';
+  }
+
   // null si ese día no se ha dicho nada
   function nivelDe(docs, claveDia) {
     const doc = (docs || []).find(d => d && d.id === claveDia && !d.deleted);
     return doc && NIVELES.includes(doc.level) ? doc.level : null;
   }
 
-  return { CAPACIDAD, PESO, PESO_PASO, NIVELES, capacidad, pesoTarea, tareasDeHoy, medidor, cabe, ordenarPorCabida, docEnergia, nivelDe };
+  return { CAPACIDAD, PESO, PESO_PASO, NIVELES, capacidad, pesoTarea, tareasDeHoy, medidor, cabe, ordenarPorCabida, docEnergia, nivelDe, nivelDeRespuestas };
 })();
 
 if (typeof module !== 'undefined' && module.exports) {

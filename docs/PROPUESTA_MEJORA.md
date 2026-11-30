@@ -251,6 +251,27 @@ Con tests sobre un DOM simulado; probadas en Docker el 2026-11-29; **sin ver en 
 | **35. Orbe según la carga** | 🟡 | Más pensamientos sin repasar, humo más denso | `js/orb-shader-engine.js`, `js/app/features/orbe.js` |
 | **36. Ahorro de batería** | 🟡 | Automático, siempre o nunca; 20 fps y menos resolución | los mismos |
 
+### 7.3c Fase 37 y lo tomado de otras apps TDAH
+
+Fuente: comparación aportada por el usuario (DoubleDone, Ilseon, DailyWave, Momentum, Kept); no se ha verificado contra esos proyectos.
+
+| Idea | Origen | Decisión |
+|---|---|---|
+| Energía: medidor, ámbar nunca rojo, guardado por día y sincronizado, «¿qué cabe ahora?» | DoubleDone | Ya estaba (Fases 17 y 18) |
+| Energía: «No sé» con dos preguntas, barra animada, gana el último dispositivo | DoubleDone | 🟡 **Fase 37**, hecha sin ver en navegador |
+| Capacidad 5/9/14 contando tareas | DoubleDone | No: ya se usan 3/6/9 puntos con tamaño y micro-pasos, que es más preciso |
+| React, Spring/JPA, Postgres y `/api/energy` | Código aportado | No: la app es JS sin framework con SQLite, y la colección `energy` ya cubre lo mismo |
+| Colores, fijar y casillas | Kept | Ya estaba en Listas |
+| Etiquetas en las listas | Kept | ⏳ Propuesta (Fase 39) |
+| Filtro por contexto (trabajo, casa…) en Ahora | Ilseon | ⏳ Propuesta (Fase 38); es la de más valor |
+| Una sola tarea y captura rápida | Ilseon, DailyWave | Ya estaba (Ahora, Soltar) |
+| Volcar varias cosas de golpe y separarlas | DailyWave | ⏳ Propuesta (Fase 40), tras revisar lo que ya separa Soltar |
+| Máximo 3 acciones por pantalla | Momentum | ⏳ Propuesta (Fase 41): auditar Ahora y Soltar |
+| XP, recompensas y mascota | ADHD Focus, Baajit | No: añade ruido |
+| API MCP propia | DoubleDone | Más adelante |
+
+No reutilizar código de Kept (figura como AGPL-3.0) ni de DoubleDone (sin licencia clara): solo ideas.
+
 Las herramientas de Jarvis añadidas desde la Fase 20 no se han probado contra la API real.
 
 ### 7.4 Lo que falta, por orden recomendado

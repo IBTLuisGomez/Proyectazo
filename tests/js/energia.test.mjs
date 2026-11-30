@@ -225,3 +225,17 @@ test('incubadora: una vez al día, con deshacer, y decisión en la revisión sem
   otra.toasts[0].cb();
   assert.equal(otra.state.projects[0].tasks[0].column, 'buzon');
 });
+
+test('«No sé»: dos preguntas dan un nivel y se puede saltar (Fase 37)', () => {
+  const n = EnergiaCore.nivelDeRespuestas;
+  assert.deepEqual([n(0, 0), n(0, 1), n(1, 1), n(2, 0), n(2, 1), n(2, 2), n()], ['baja', 'baja', 'media', 'media', 'media', 'alta', 'media']);
+  const app = fakeApp({ projects: [] });
+  const hojas = [];
+  Object.assign(app, { abrirHoja(id, c) { hojas.push(String(c)); }, cerrarHoja() {}, setEnergyToday(v) { this.nivel = v; } });
+  app.abrirNoSeEnergia();
+  app.abrirNoSeEnergia(0);
+  assert.match(hojas[0], /Pregunta 1 de 2/);
+  assert.match(hojas[1], /resolverNoSe&quot;, ?0, ?2]|resolverNoSe&quot;,0,2/);
+  app.resolverNoSe(0, 0);
+  assert.equal(app.nivel, 'baja');
+});
