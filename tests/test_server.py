@@ -475,3 +475,13 @@ def test_notas_etiquetas_y_contexto_de_proyecto(api):
     p = {"id": "pc1", "name": "Tesis", "status": "activo", "ambito": "casa", "updatedAt": T1, "tasks": []}
     assert api.call("POST", "/api/sync", {"projects": [p]})[1]["projects"][0]["ambito"] == "casa"
     assert api.call("POST", "/api/sync", {"projects": [{**p, "ambito": "", "updatedAt": T2}]})[1]["projects"][0]["ambito"] == ""
+
+
+def test_push_la_clave_privada_corresponde_a_la_publica():
+    """Antes se decodificaba dos veces: fallaba o firmaba con otra clave según el azar."""
+    pytest.importorskip("py_vapid")
+    from server.push import WebPushSender, _b64url, generate_vapid_keys
+    for _ in range(50):
+        public, private = generate_vapid_keys()
+        n = WebPushSender(private, "mailto:a@b.c").vapid.public_key.public_numbers()
+        assert _b64url(b"" + n.x.to_bytes(32, "big") + n.y.to_bytes(32, "big")) == public
