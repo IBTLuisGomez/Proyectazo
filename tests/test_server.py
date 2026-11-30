@@ -461,3 +461,17 @@ def test_avisos_de_habitos_se_sustituyen_y_no_salen_si_ya_esta_hecho(api):
     api.call("POST", url, {"prefix": "habito:", "reminders": [aviso(1, now_ms - 1000)]})
     api.ctx.push.dispatch_due()
     assert len(enviados) == 1
+
+
+def test_notas_etiquetas_y_contexto_de_proyecto(api):
+    """Fases 38 y 39: se limpian, se mezclan y quien no las manda no las borra."""
+    api.login()
+    api.call("POST", "/api/sync", {"notas": [_lista(labels=["#Casa", "casa", "  Súper  mercado ", 3, ""])]})
+    assert api.call("POST", "/api/sync", {})[1]["notas"][0]["labels"] == ["casa", "súper mercado"]
+    nota = api.call("POST", "/api/sync", {"notas": [_lista(updatedAt=T2, metaAt=T2)]})[1]["notas"][0]
+    assert nota["labels"] == ["casa", "súper mercado"]
+    nota = api.call("POST", "/api/sync", {"notas": [_lista(labels=[], updatedAt=T3, metaAt=T3)]})[1]["notas"][0]
+    assert nota["labels"] == []
+    p = {"id": "pc1", "name": "Tesis", "status": "activo", "ambito": "casa", "updatedAt": T1, "tasks": []}
+    assert api.call("POST", "/api/sync", {"projects": [p]})[1]["projects"][0]["ambito"] == "casa"
+    assert api.call("POST", "/api/sync", {"projects": [{**p, "ambito": "", "updatedAt": T2}]})[1]["projects"][0]["ambito"] == ""

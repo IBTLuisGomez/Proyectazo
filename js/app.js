@@ -646,7 +646,7 @@ class NexusHiveBrainApp {
     const map = {};
     (this.state?.projects || []).forEach(p => {
       if (!p || !p.id) return;
-      map['p:' + p.id] = JSON.stringify([p.name, p.status, p.energy, p.nextAction, p.objective, p.context]);
+      map['p:' + p.id] = JSON.stringify([p.name, p.status, p.energy, p.nextAction, p.objective, p.context, p.ambito]);
       (p.tasks || []).forEach(t => {
         if (!t || !t.id) return;
         map['t:' + t.id] = JSON.stringify([t.title, t.column, t.effort, t.notes, t.isBureaucratic]);
@@ -669,7 +669,7 @@ class NexusHiveBrainApp {
     const prev = this._entitySig;
     (this.state.projects || []).forEach(p => {
       if (!p || !p.id) return;
-      const sig = JSON.stringify([p.name, p.status, p.energy, p.nextAction, p.objective, p.context]);
+      const sig = JSON.stringify([p.name, p.status, p.energy, p.nextAction, p.objective, p.context, p.ambito]);
       if (prev['p:' + p.id] && prev['p:' + p.id] !== sig) p.updatedAt = now;
       (p.tasks || []).forEach(t => {
         if (!t || !t.id) return;

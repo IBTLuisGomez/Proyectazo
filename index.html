@@ -1482,6 +1482,17 @@
             <p class="text-[11px] theme-text-muted mt-1">Separadas por comas. Si dices o escribes una, Nexus manda el pensamiento a este proyecto. El nombre ya cuenta.</p>
           </div>
 
+          <div>
+            <label for="project-form-ambito" class="block text-xs font-bold mb-1">Contexto (filtra «Ahora»)</label>
+            <select id="project-form-ambito" class="w-full px-3 py-2 rounded-xl theme-card-subtle border theme-border text-xs font-semibold">
+              <option value="">🌐 Sin contexto</option>
+              <option value="trabajo">💼 Trabajo</option>
+              <option value="estudio">🎓 Estudio</option>
+              <option value="casa">🏠 Casa</option>
+              <option value="personal">🌿 Personal</option>
+            </select>
+          </div>
+
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-bold mb-1">Estado</label>
@@ -2630,6 +2641,8 @@
   <script src="js/app/features/energia.js"></script>
   <!-- Módulos opcionales: se encienden en Repasar → Ajustes → Módulos -->
   <script src="js/app/features/orbe.js"></script>
+  <script src="js/app/features/contexto.js"></script>
+  <script src="js/app/features/volcado.js"></script>
   <script src="js/app/features/modulos.js"></script>
   <script src="js/app/modulos/habitos.js"></script>
   <script src="js/app/modulos/personas.js"></script>

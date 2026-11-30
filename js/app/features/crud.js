@@ -151,6 +151,7 @@ defineAppMethods({
       document.getElementById('project-form-keywords').value = p.keywords || '';
       document.getElementById('project-form-status').value = p.status || 'activo';
       document.getElementById('project-form-energy').value = p.energy || 'media';
+      document.getElementById('project-form-ambito').value = ContextoCore.limpiar(p.ambito);
       this.selectProjectColor(p.color || '#10b981');
       deleteBtn.classList.remove('hidden');
     } else {
@@ -164,6 +165,7 @@ defineAppMethods({
       document.getElementById('project-form-keywords').value = '';
       document.getElementById('project-form-status').value = 'activo';
       document.getElementById('project-form-energy').value = 'media';
+      document.getElementById('project-form-ambito').value = '';
       this.selectProjectColor('#10b981');
       deleteBtn.classList.add('hidden');
     }
@@ -185,6 +187,7 @@ defineAppMethods({
     const nextAction = document.getElementById('project-form-next-action').value.trim() || 'Definir primera micro-acción';
     const status = document.getElementById('project-form-status').value;
     const energy = document.getElementById('project-form-energy').value;
+    const ambito = ContextoCore.limpiar(document.getElementById('project-form-ambito').value);
     const keywords = document.getElementById('project-form-keywords').value
       .split(',').map(k => k.trim()).filter(Boolean).join(', ');
 
@@ -210,6 +213,7 @@ defineAppMethods({
         p.status = status;
         p.energy = energy;
         p.keywords = keywords;
+        p.ambito = ambito; // '' (no null): así el servidor también lo quita
 
         if (this.backendAvailable) {
           fetch(`${this.API_BASE}/projects/${id}`, {
@@ -232,6 +236,7 @@ defineAppMethods({
         status: status,
         energy: energy,
         keywords: keywords,
+        ambito: ambito,
         lastActivity: new Date().toISOString(),
         logs: [],
         tasks: [

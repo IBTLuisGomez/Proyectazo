@@ -20,12 +20,14 @@ defineAppMethods({
   },
 
   getEnergyToday() {
+    // Primero la sincronizada (js/app/features/energia.js): gana lo último dicho en cualquier dispositivo
+    const guardada = this.energiaGuardadaHoy();
+    if (guardada) return guardada;
     try {
       const raw = JSON.parse(localStorage.getItem('nexus_energy') || 'null');
-      if (raw && raw.date === new Date().toDateString()) return raw.level;
+      if (raw && raw.date === new Date().toDateString() && EnergiaCore.NIVELES.includes(raw.level)) return raw.level;
     } catch (e) {}
-    // Lo dicho hoy en otro dispositivo (js/app/features/energia.js); si no, media
-    return this.energiaGuardadaHoy() || 'media';
+    return 'media';
   },
 
   setEnergyToday(level) {
@@ -79,9 +81,11 @@ defineAppMethods({
       return;
     }
 
-    let activeProject = projects.find(p => p.id === this.selectedKanbanProjectId);
+    // Con un contexto elegido, lo demás desaparece (js/app/features/contexto.js)
+    const delContexto = this.proyectosDeAhora(projects);
+    let activeProject = delContexto.find(p => p.id === this.selectedKanbanProjectId);
     if (!activeProject) {
-      activeProject = projects.find(p => p.status === 'en_ejecucion') || projects.find(p => p.status === 'activo') || projects[0];
+      activeProject = delContexto.find(p => p.status === 'en_ejecucion') || delContexto.find(p => p.status === 'activo') || delContexto[0];
     }
 
     const energy = this.getEnergyToday();
@@ -116,6 +120,7 @@ defineAppMethods({
               Cambiar tarea
             </button>
           </div>
+          ${this.renderAmbitos()}
 
           <!-- Título de la Única Tarea (15 min) -->
           <div class="flex flex-col items-center px-2 max-w-lg">
@@ -130,11 +135,14 @@ defineAppMethods({
             ${activeTask.notes ? `<p class="text-xs text-slate-400 mt-1 max-w-md italic truncate">"${this.escapeHtml(activeTask.notes)}"</p>` : ''}
           </div>
 
-          <!-- Energía de hoy: ordena qué tarea se propone -->
+          <!-- Fase 41: tres botones principales (No sé, Iniciar, Listo); el resto, plegado -->
+          <details ${this.panelAbierto('energia') ? 'open' : ''} class="w-full">
+          <summary data-on-click='["recordarPanel","energia"]' class="min-h-[44px] flex items-center justify-center text-xs theme-text-muted cursor-pointer list-none">Energía: ${({ baja: '🪫 Baja', media: '🔋 Media', alta: '⚡ Alta' })[energy]} ▾</summary>
           <div class="flex items-center justify-center gap-1.5 flex-wrap" role="group" aria-label="Tu energía ahora">
             <span class="text-[11px] text-slate-500">Energía:</span>
-            ${energyBtn('baja', '🪫 Baja')}${energyBtn('media', '🔋 Media')}${energyBtn('alta', '⚡ Alta')}
+            ${energyBtn('baja', '🪫 Baja')}${energyBtn('media', '🔋 Media')}${energyBtn('alta', '⚡ Alta')}<button type="button" data-on-click='["abrirNoSeEnergia"]' class="min-h-[44px] px-3 rounded-full text-xs font-semibold border border-slate-800 text-slate-400 hover:text-slate-200">🤷 No sé</button>
           </div>
+          </details>
           ${this.renderMedidorEnergia()}
           ${this.renderCandidatoModulos()}
 
@@ -142,7 +150,7 @@ defineAppMethods({
             <button type="button" onclick="app.startTinyStep()" class="min-h-[44px] px-4 rounded-full bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold transition active:scale-95">
               🤷 No sé por dónde empezar
             </button>
-            ${candidates.length > 1 ? `<button type="button" onclick="app.nextAhoraCandidate()" class="min-h-[44px] px-4 rounded-full border border-slate-700 text-slate-300 hover:bg-slate-800 text-xs font-semibold transition">↻ Otra</button>` : ''}
+            ${candidates.length > 1 ? `<button type="button" onclick="app.nextAhoraCandidate()" class="min-h-[44px] px-3 text-xs theme-text-muted underline">↻ Otra</button>` : ''}
           </div>
         </section>
 
@@ -175,6 +183,23 @@ defineAppMethods({
               <span>${this.timer.isRunning ? '⏸️' : '▶️'}</span>
               <span id="zen-view-toggle-label">${this.timer.isRunning ? 'Pausar' : 'Iniciar'}</span>
             </button>
+          </div>
+        </section>
+
+        <!-- 4. ACCIONES DE CIERRE Y ANTI-PARÁLISIS -->
+        <section class="flex flex-col space-y-2 pt-1">
+          <button onclick="app.completeSprintAndRegisterVictory('${activeProject.id}', '${activeTask.id}', '${this.uriArg(activeTask.title)}')"
+            class="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-display font-bold text-sm shadow-md active:scale-95 transition">
+            <span>✓</span>
+            <span>Listo, registrar el avance</span>
+          </button>
+
+        </section>
+
+        <details ${this.panelAbierto('ahora-mas') ? 'open' : ''} class="w-full">
+          <summary data-on-click='["recordarPanel","ahora-mas"]' class="min-h-[44px] flex items-center justify-center text-xs theme-text-muted cursor-pointer list-none">⋯ Más opciones</summary>
+          <div class="space-y-4 pt-2">
+        <div class="flex flex-wrap items-center justify-center gap-2.5">
             <button onclick="app.setTimerDuration(15)" class="px-3.5 py-2 rounded-full bg-slate-900 border border-slate-700 hover:bg-slate-800 text-slate-300 font-mono text-xs transition" title="Fijar sprint a 15 minutos">
               15 min
             </button>
@@ -184,6 +209,35 @@ defineAppMethods({
             <button onclick="app.resetTimer()" class="p-2.5 rounded-full bg-slate-900 border border-slate-700 hover:bg-slate-800 text-slate-400 hover:text-white transition" title="Reiniciar temporizador">
               🔄
             </button>
+        </div>
+        <section class="flex flex-col space-y-2">
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="app.breakdownTaskWithAI('${this.uriArg(activeTask.title)}', '${activeProject.id}')"
+              class="py-2.5 px-3 rounded-xl bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+              <span>⚡</span>
+              <span>Desglosar en 15 min</span>
+            </button>
+            <button onclick="app.toggleThoughtDrain()"
+              class="py-2.5 px-3 rounded-xl bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+              <span>💡</span>
+              <span>Soltar distracción</span>
+            </button>
+          </div>
+
+          <!-- Drawer desplegable para soltar distracción sin salir -->
+          <div id="thought-drain-panel" class="hidden flex-col bg-slate-950 border border-slate-800 rounded-2xl p-3 space-y-2 shadow-xl transition-all">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-mono font-bold text-slate-400 uppercase">Soltar pensamiento intrusivo al orbe</span>
+              <button onclick="app.toggleThoughtDrain()" class="text-slate-400 hover:text-white text-xs">✕</button>
+            </div>
+            <div class="flex gap-1.5">
+              <input type="text" id="zen-thought-input" placeholder="Ej: Responder correo a las 4..."
+                onkeydown="if(event.key==='Enter') app.saveIntrusiveThought()"
+                class="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none" />
+              <button onclick="app.saveIntrusiveThought()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs">
+                Soltar
+              </button>
+            </div>
           </div>
         </section>
 
@@ -215,46 +269,10 @@ defineAppMethods({
           </div>
         </section>
 
-        <!-- 4. ACCIONES DE CIERRE Y ANTI-PARÁLISIS -->
-        <section class="flex flex-col space-y-2 pt-1">
-          <button onclick="app.completeSprintAndRegisterVictory('${activeProject.id}', '${activeTask.id}', '${this.uriArg(activeTask.title)}')"
-            class="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-display font-bold text-sm shadow-md active:scale-95 transition">
-            <span>✓</span>
-            <span>Listo, registrar el avance</span>
-          </button>
-
-          <div class="grid grid-cols-2 gap-2">
-            <button onclick="app.breakdownTaskWithAI('${this.uriArg(activeTask.title)}', '${activeProject.id}')"
-              class="py-2.5 px-3 rounded-xl bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
-              <span>⚡</span>
-              <span>Desglosar en 15 min</span>
-            </button>
-            <button onclick="app.toggleThoughtDrain()"
-              class="py-2.5 px-3 rounded-xl bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
-              <span>💡</span>
-              <span>Soltar distracción</span>
-            </button>
-          </div>
-
-          <!-- Drawer desplegable para soltar distracción sin salir -->
-          <div id="thought-drain-panel" class="hidden flex-col bg-slate-950 border border-slate-800 rounded-2xl p-3 space-y-2 shadow-xl transition-all">
-            <div class="flex items-center justify-between">
-              <span class="text-[10px] font-mono font-bold text-slate-400 uppercase">Soltar pensamiento intrusivo al orbe</span>
-              <button onclick="app.toggleThoughtDrain()" class="text-slate-400 hover:text-white text-xs">✕</button>
-            </div>
-            <div class="flex gap-1.5">
-              <input type="text" id="zen-thought-input" placeholder="Ej: Responder correo a las 4..."
-                onkeydown="if(event.key==='Enter') app.saveIntrusiveThought()"
-                class="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none" />
-              <button onclick="app.saveIntrusiveThought()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs">
-                Soltar
-              </button>
-            </div>
-          </div>
-        </section>
-
         <!-- 5. ACOMPAÑAMIENTO Y RUTINAS (js/app/features/acompanamiento.js) -->
         ${this.renderRutinasBar()}
+          </div>
+        </details>
 
       </div>
     `;
@@ -451,7 +469,7 @@ defineAppMethods({
         <!-- Energía de hoy: la misma que en «Ahora» -->
         <div class="flex items-center gap-1.5 theme-card-subtle p-1.5 rounded-2xl border theme-border self-start lg:self-auto overflow-x-auto max-w-full" role="group" aria-label="Tu energía hoy">
           <span class="text-[11px] font-bold theme-text-muted px-2">Energía hoy:</span>
-          ${energiaBtn('baja', '🪫 Baja')}${energiaBtn('media', '🔋 Media')}${energiaBtn('alta', '⚡ Alta')}
+          ${energiaBtn('baja', '🪫 Baja')}${energiaBtn('media', '🔋 Media')}${energiaBtn('alta', '⚡ Alta')}<button type="button" data-on-click='["abrirNoSeEnergia"]' class="px-2.5 py-1 rounded-xl text-xs font-semibold theme-text-muted hover:brightness-125">🤷 No sé</button>
         </div>
       </div>
 

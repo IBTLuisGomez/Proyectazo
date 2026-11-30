@@ -94,17 +94,37 @@ const NotasCore = (() => {
     return !String(n.title || '').trim() && !String(n.text || '').trim() && !itemsVivos(n).some(i => i.text.trim());
   }
 
+  // Etiquetas (Fase 39): «casa, #súper» → ['casa', 'súper']. Sin repetir, máximo 5 de 30 caracteres.
+  // La misma regla está en server/store.py (clean_labels).
+  function limpiarEtiquetas(valor) {
+    const out = [];
+    for (const cruda of Array.isArray(valor) ? valor : String(valor || '').split(',')) {
+      if (typeof cruda !== 'string') continue;
+      const e = cruda.replace(/^[\s#]+/, '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 30).trim();
+      if (e && !out.includes(e)) out.push(e);
+    }
+    return out.slice(0, 5);
+  }
+
+  const etiquetas = n => limpiarEtiquetas(n && Array.isArray(n.labels) ? n.labels : []);
+
+  // Todas las que hay en las notas de esa vista, por orden alfabético
+  function todasEtiquetas(notas, archivo = false) {
+    return [...new Set(visibles(notas, { archivo }).flatMap(etiquetas))].sort((a, b) => a.localeCompare(b));
+  }
+
   // Fijadas primero; dentro de cada grupo, la más nueva arriba (editar no las cambia de sitio)
   function ordenar(notas) {
     return [...notas].sort((a, b) => (b.pinned === true) - (a.pinned === true) || tiempo(b.createdAt) - tiempo(a.createdAt));
   }
 
-  function visibles(notas, { archivo = false, busqueda = '' } = {}) {
+  function visibles(notas, { archivo = false, busqueda = '', etiqueta = '' } = {}) {
     const q = busqueda.trim().toLowerCase();
     return ordenar((notas || []).filter(n => {
       if (!n || n.deleted || (n.archived === true) !== archivo) return false;
+      if (etiqueta && !etiquetas(n).includes(etiqueta)) return false;
       if (!q) return true;
-      return [n.title, n.text, ...itemsVivos(n).map(i => i.text)].some(t => String(t || '').toLowerCase().includes(q));
+      return [n.title, n.text, ...etiquetas(n), ...itemsVivos(n).map(i => i.text)].some(t => String(t || '').toLowerCase().includes(q));
     }));
   }
 
@@ -158,7 +178,7 @@ const NotasCore = (() => {
 
   return {
     COLORES, tiempo, uid, crear, crearItem, mezclar, mezclarListas, itemsVivos, pendientes, hechos,
-    estaVacia, ordenar, visibles, aLista, aTexto, aplicarOperacion
+    limpiarEtiquetas, etiquetas, todasEtiquetas, estaVacia, ordenar, visibles, aLista, aTexto, aplicarOperacion
   };
 })();
 

@@ -76,15 +76,14 @@ defineAppMethods({
 
             <!-- SELECTOR TÁCTIL DE COLOR DE ORBE Y CATEGORÍA COGNITIVA -->
             <div class="mt-3 flex flex-col items-center gap-2 z-20 w-full max-w-xl mx-auto px-2">
-              <div class="flex items-center justify-center gap-2">
-                <button type="button" onclick="app.cycleOrbColor(-1)" class="w-7 h-7 rounded-full bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 flex items-center justify-center text-xs transition active:scale-95 shadow" title="Color anterior (o desliza hacia la derecha)">‹</button>
-                <div id="orbe-status-label" class="text-xs font-mono font-bold tracking-wide text-white bg-slate-950/90 px-3.5 py-1.5 rounded-full border border-slate-700 shadow flex items-center gap-2">
+              <!-- Fase 41: el color es opcional; toca la etiqueta para elegirlo (o desliza el orbe) -->
+              <details ${this.panelAbierto('color-orbe') ? 'open' : ''}>
+              <summary data-on-click='["recordarPanel","color-orbe"]' class="min-h-[40px] flex items-center justify-center cursor-pointer list-none" title="Elegir color" aria-label="Elegir color del orbe">
+                <span id="orbe-status-label" class="text-xs font-mono font-bold tracking-wide text-white bg-slate-950/90 px-3.5 py-1.5 rounded-full border border-slate-700 shadow flex items-center gap-2">
                   <span id="orbe-color-indicator" class="w-2.5 h-2.5 rounded-full inline-block" style="background: ${activeMeta.hex}; box-shadow: 0 0 10px ${activeMeta.hex};"></span>
                   <span>${activeMeta.icon} ${activeMeta.name}${activeMeta.title && activeMeta.title !== activeMeta.name ? ': ' + activeMeta.title : ''}</span>
-                </div>
-                <button type="button" onclick="app.cycleOrbColor(1)" class="w-7 h-7 rounded-full bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 flex items-center justify-center text-xs transition active:scale-95 shadow" title="Siguiente color (o desliza hacia la izquierda)">›</button>
-              </div>
-
+                </span>
+              </summary>
               <!-- Botones de Selección Directa de los 9 Colores del Orbe -->
               <div class="flex items-center justify-center gap-1.5 flex-wrap py-1">
                 ${SMOKE_VISIBLE_KEYS.map(key => [key, SMOKE_PALETTE[key]]).map(([key, meta]) => {
@@ -102,6 +101,7 @@ defineAppMethods({
                   `;
                 }).join('')}
               </div>
+              </details>
             </div>
           </div>
 
@@ -117,6 +117,7 @@ defineAppMethods({
               Soltar
             </button>
           </div>
+          <button type="button" data-on-click='["abrirVolcado"]' class="relative z-20 min-h-[40px] mx-auto text-xs text-slate-400 hover:text-cyan-300 underline">🌪️ ¿Muchas cosas a la vez? Vuélcalas todas</button>
 
         </div>
 
@@ -124,6 +125,8 @@ defineAppMethods({
         <div class="flex flex-col space-y-3 pt-2" id="pensadero-deck">
           ${this.renderQuickReviewPrompt()}
           <div class="flex items-center justify-between gap-2">
+            <details ${this.panelAbierto('filtro-soltar') ? 'open' : ''} class="min-w-0">
+            <summary data-on-click='["recordarPanel","filtro-soltar"]' class="min-h-[40px] flex items-center text-xs theme-text-muted cursor-pointer list-none">Filtro: ${activeFilter === 'all' ? `Todos (${items.length})` : `${activeMeta.icon} ${activeMeta.name}`} ▾</summary>
             <div class="flex items-center gap-1.5 overflow-x-auto py-1 text-xs">
               <button onclick="app.filterPensaderoSmoke('all')" class="px-3 py-1 rounded-xl font-semibold transition ${activeFilter === 'all' ? 'bg-slate-700 text-white shadow' : 'bg-slate-900 border border-slate-800 text-slate-400 hover:text-white'}">
                 Todos (${items.length})
@@ -136,6 +139,7 @@ defineAppMethods({
                 </button>`;
               }).join('')}
             </div>
+            </details>
 
             <span class="text-[11px] font-mono text-slate-500 hidden sm:inline">
               ${filteredItems.length} mostrados
