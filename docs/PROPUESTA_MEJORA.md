@@ -262,15 +262,15 @@ Fuente: comparación aportada por el usuario (DoubleDone, Ilseon, DailyWave, Mom
 | Capacidad 5/9/14 contando tareas | DoubleDone | No: ya se usan 3/6/9 puntos con tamaño y micro-pasos, que es más preciso |
 | React, Spring/JPA, Postgres y `/api/energy` | Código aportado | No: la app es JS sin framework con SQLite, y la colección `energy` ya cubre lo mismo |
 | Colores, fijar y casillas | Kept | Ya estaba en Listas |
-| Etiquetas en las listas | Kept | ⏳ Propuesta (Fase 39) |
-| Filtro por contexto (trabajo, casa…) en Ahora | Ilseon | ⏳ Propuesta (Fase 38); es la de más valor |
+| Etiquetas en las listas | Kept | 🟡 **Fase 39**: hasta 5 por lista, filtro y búsqueda |
+| Filtro por contexto (trabajo, casa…) en Ahora | Ilseon | 🟡 **Fase 38**: contexto por proyecto (trabajo, estudio, casa, personal); la elección dura un día y es de cada dispositivo |
 | Una sola tarea y captura rápida | Ilseon, DailyWave | Ya estaba (Ahora, Soltar) |
-| Volcar varias cosas de golpe y separarlas | DailyWave | ⏳ Propuesta (Fase 40), tras revisar lo que ya separa Soltar |
-| Máximo 3 acciones por pantalla | Momentum | ⏳ Propuesta (Fase 41): auditar Ahora y Soltar |
+| Volcar varias cosas de golpe y separarlas | DailyWave | 🟡 **Fase 40**: volcar, revisar cómo se separa, guardar y elegir un solo paso |
+| Máximo 3 acciones por pantalla | Momentum | 🟡 **Fase 41**: tres botones principales en Ahora y Soltar; lo demás, plegado |
 | XP, recompensas y mascota | ADHD Focus, Baajit | No: añade ruido |
 | API MCP propia | DoubleDone | Más adelante |
 
-No reutilizar código de Kept (figura como AGPL-3.0) ni de DoubleDone (sin licencia clara): solo ideas.
+Fases 37 a 41 probadas en Docker el 2026-11-30; sin ver en un navegador. No reutilizar código de Kept (figura como AGPL-3.0) ni de DoubleDone (sin licencia clara): solo ideas.
 
 Las herramientas de Jarvis añadidas desde la Fase 20 no se han probado contra la API real.
 

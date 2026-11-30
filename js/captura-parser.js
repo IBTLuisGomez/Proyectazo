@@ -112,6 +112,22 @@ const CapturaParser = (() => {
       .filter(p => p.length >= 2);
   }
 
+  /**
+   * Volcado: separa más que splitIdeas (también por frases), porque la persona revisa el resultado
+   * antes de guardar. No corta tras abreviaturas («Dr. López») ni iniciales.
+   */
+  function separarVolcado(text) {
+    const conCortes = String(text || '').replace(/([\wáéíóúüñÁÉÍÓÚÜÑ)]+)([.!?]+)[ \t]+(?=[A-ZÁÉÍÓÚÑ¿¡])/g,
+      (todo, palabra, signo) => (signo === '.' && /^(dr|dra|sr|sra|srta|lic|ing|prof|av|col|tel|núm|num|art|pág|[a-zñ])$/i.test(palabra) ? todo : `${palabra}${signo}\n`));
+    const vistas = new Set();
+    return conCortes.split(/\r?\n/).flatMap(linea => splitIdeas(linea)).map(i => i.replace(/\.+$/, '').trim()).filter(i => {
+      const clave = normalize(i) || i;
+      if (i.length < 2 || vistas.has(clave)) return false;
+      vistas.add(clave);
+      return true;
+    });
+  }
+
   /** @type {Array<[RegExp, string]>} */
 
   const COMMANDS = [
@@ -202,7 +218,7 @@ const CapturaParser = (() => {
     return { text: t, category, projectName, amount: Number.isFinite(amount) ? amount : null, contactName, dueAt };
   }
 
-  return { normalize, classifyLocal, learn, cleanDictation, splitIdeas, parseIdea, parseDue, tokens };
+  return { normalize, classifyLocal, learn, cleanDictation, splitIdeas, separarVolcado, parseIdea, parseDue, tokens };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = CapturaParser;

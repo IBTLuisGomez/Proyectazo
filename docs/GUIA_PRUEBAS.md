@@ -1,6 +1,6 @@
-# Guía de pruebas manuales (fases 11 a 36)
+# Guía de pruebas manuales (fases 11 a 41)
 
-Unos 60 minutos. Puedes parar al final de cualquier bloque. Si algo falla, anota **número, dispositivo y qué viste** (mejor con captura).
+Unos 70 minutos. Puedes parar al final de cualquier bloque. Si algo falla, anota **número, dispositivo y qué viste** (mejor con captura).
 
 Ya comprobado en Docker el 2026-11-29, no hace falta repetirlo: arranque, login, sincronización, conservación de datos al recrear los contenedores, programación de avisos y restauración de copias.
 
@@ -31,6 +31,18 @@ Para apagar sin perder datos: `docker compose down` (**sin** `-v`).
 | 11 | Suelta 10 pensamientos y después resuélvelos | El humo se espesa y luego se aclara |
 | 12 | Ajustes → Ahorro de batería → Siempre | El orbe va a menos fotogramas y sigue viéndose bien |
 | 13 | Tema claro: repite 2, 6, 8 y 9 | Todo se lee |
+
+## B2. Fases 37 a 41, en el ordenador (10 min)
+
+| # | Haz esto | Debe pasar |
+|---|---|---|
+| 29 | Ahora → Energía → «No sé» y responde | Dos preguntas, una a una; elige el nivel |
+| 30 | Cambia la energía en el ordenador y luego en el móvil; sincroniza | Queda la última |
+| 31 | Edita dos proyectos con contextos distintos y elige uno en Ahora | Desaparece el otro; «Todo» lo devuelve |
+| 32 | Pon etiquetas a una lista, pulsa «Listo» y filtra | Se guardan al primer clic y el filtro funciona |
+| 33 | Soltar → «Vuélcalas todas», escribe varias frases | Se separan, las corriges y eliges un paso |
+| 34 | Ahora → «Más opciones», abre y arranca el temporizador | El panel sigue abierto y todo funciona (ruido, volumen, +5m) |
+| 35 | Soltar → toca la etiqueta de color y cambia de color | El orbe cambia y nada se corta en el móvil |
 
 ## C. Lo anterior que nadie ha visto todavía (15 min)
 

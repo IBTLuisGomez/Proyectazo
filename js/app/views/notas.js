@@ -91,6 +91,7 @@ defineAppMethods({
           data-on-input="${accion('setNotasBusqueda', '$value')}" aria-label="Buscar en listas y notas"
           class="w-full min-h-[40px] px-4 rounded-2xl theme-card border text-sm outline-none focus:border-cyan-500">
 
+        <div id="notas-etiquetas"></div>
         <div id="notas-grid"></div>
       </div>`;
     this.renderNotasGrid();
@@ -108,7 +109,16 @@ defineAppMethods({
     const grid = document.getElementById('notas-grid');
     if (!grid) return;
     const archivo = this.notasVista === 'archivo';
-    const notas = NotasCore.visibles(this.listaNotas(), { archivo, busqueda: this.notasBusqueda || '' });
+    const todas = NotasCore.todasEtiquetas(this.listaNotas(), archivo);
+    if (!todas.includes(this.notasEtiqueta)) this.notasEtiqueta = ''; // ya no existe: no dejar la vista vacía
+    const etiqueta = this.notasEtiqueta;
+    const barra = document.getElementById('notas-etiquetas');
+    if (barra) {
+      const ficha = (valor, texto) => html`<button type="button" data-on-click="${accion('setNotasEtiqueta', valor)}" aria-pressed="${String(etiqueta === valor)}"
+        class="min-h-[36px] px-3 rounded-full text-xs font-semibold border shrink-0 ${etiqueta === valor ? 'bg-cyan-500/15 border-cyan-500/50 text-cyan-200' : 'border-slate-800 text-slate-400'}">${texto}</button>`;
+      barra.innerHTML = todas.length ? html`<div class="flex gap-2 overflow-x-auto py-1" role="group" aria-label="Filtrar por etiqueta">${ficha('', 'Todas')}${todas.map(e => ficha(e, `#${e}`))}</div>` : '';
+    }
+    const notas = NotasCore.visibles(this.listaNotas(), { archivo, busqueda: this.notasBusqueda || '', etiqueta });
     if (!notas.length) {
       const mensaje = this.notasBusqueda ? 'Nada coincide con la búsqueda.'
         : archivo ? 'El archivo está vacío.' : 'Aún no hay listas. Crea la primera arriba.';
@@ -149,6 +159,7 @@ defineAppMethods({
         ${filas.length ? html`<div class="mt-2">${filas}</div>` : ''}
         ${resto > 0 ? html`<p class="mt-1 text-xs text-slate-400">y ${resto} más…</p>` : ''}
         ${hechos.length ? html`<p class="mt-2 text-xs text-slate-400">✓ ${hechos.length} ${hechos.length === 1 ? 'completado' : 'completados'}</p>` : ''}
+        ${NotasCore.etiquetas(nota).length ? html`<p class="mt-2 text-[11px] text-slate-400 break-words">${NotasCore.etiquetas(nota).map(e => `#${e}`).join(' ')}</p>` : ''}
         <div class="mt-2 -mb-2 -mx-1 flex items-center justify-end gap-1">
           ${boton('archivarNota', nota.archived ? '📤' : '📦', nota.archived ? 'Sacar del archivo' : 'Archivar')}
           ${boton('borrarNota', '🗑️', 'Borrar')}
@@ -161,6 +172,19 @@ defineAppMethods({
     this.render();
   },
 
+  setNotasEtiqueta(etiqueta) {
+    this.notasEtiqueta = String(etiqueta || '');
+    this.renderNotasGrid();
+  },
+
+  // No repinta el editor: se dispara al salir del campo y repintar se tragaría el clic siguiente
+  setNotaEtiquetas(id, texto) {
+    const nota = this.buscarNota(id);
+    if (!nota) return;
+    nota.labels = NotasCore.limpiarEtiquetas(texto);
+    this.notaCambiada(nota, { meta: true });
+  },
+
   setNotasBusqueda(texto) {
     this.notasBusqueda = String(texto || '');
     this.renderNotasGrid();
@@ -171,6 +195,7 @@ defineAppMethods({
     const campo = /** @type {HTMLInputElement|null} */ (document.getElementById('notas-nueva-titulo'));
     const nota = NotasCore.crear({ kind, title: campo ? campo.value.trim() : '' });
     if (campo) campo.value = '';
+    if (this.notasEtiqueta) nota.labels = [this.notasEtiqueta]; // creada dentro de una etiqueta: la lleva
     this.listaNotas().push(nota);
     this._notaRecienCreada = nota.id;
     this.notaCambiada(nota, { meta: true });
@@ -291,6 +316,9 @@ defineAppMethods({
         </div>
 
         <div class="px-4 pt-2 pb-4 border-t theme-border space-y-2">
+          <input type="text" value="${NotasCore.etiquetas(nota).join(', ')}" maxlength="180" autocomplete="off" placeholder="# Etiquetas, separadas por comas"
+            aria-label="Etiquetas" data-on-change="${accion('setNotaEtiquetas', id, '$value')}"
+            class="w-full min-h-[40px] bg-transparent text-xs outline-none border-b border-slate-500/30 focus:border-cyan-500">
           <div class="flex items-center gap-2 overflow-x-auto py-1" role="group" aria-label="Color">${colores}</div>
           <div class="flex flex-wrap items-center gap-1">
             ${accionPie('alternarTipoNota', esLista ? '📝 Pasar a texto' : '☑ Pasar a casillas')}

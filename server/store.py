@@ -71,6 +71,18 @@ def _meta_stamp(nota):
     return _stamp(nota.get("metaAt") or nota.get("updatedAt"))
 
 
+def clean_labels(labels):
+    """Etiquetas de una nota: minúsculas, sin repetir, máximo 5 de 30 caracteres (como js/notas-core.js)."""
+    out = []
+    for raw in labels if isinstance(labels, list) else []:
+        if not isinstance(raw, str):
+            continue
+        label = " ".join(raw.lstrip("# \t\r\n").split()).lower()[:30].strip()
+        if label and label not in out:
+            out.append(label)
+    return out[:5]
+
+
 def clean_nota(incoming):
     """Valida y normaliza una nota que llega del cliente. Lanza BadRequest si no es una nota."""
     if not isinstance(incoming, dict):
@@ -98,6 +110,8 @@ def clean_nota(incoming):
             item["deleted"] = True
         items.append(item)
     doc["items"] = [] if doc["deleted"] else items
+    if "labels" in doc:  # un dispositivo con la app antigua no las manda: no se tocan
+        doc["labels"] = clean_labels(doc["labels"])
     return doc
 
 
