@@ -46,7 +46,7 @@ test('la clase de la app se monta entera: sin métodos repetidos y con los módu
   for (const m of ['renderViewAhora', 'renderMedidorEnergia', 'ordenarPorEnergia', 'incubarAutomatico', 'renderVistaModulo', 'modGuardar', 'capturarGasto', 'jarvisFindTask', 'toggleTaskStep']) {
     assert.ok(metodos.includes(m), `falta el método ${m}`);
   }
-  assert.deepEqual(modulos.map(m => m.id), ['habitos', 'personas', 'finanzas']);
+  assert.deepEqual(modulos.map(m => m.id), ['habitos', 'personas', 'finanzas', 'agenda']);
   for (const m of modulos) {
     assert.ok(metodos.includes(m.render), `el módulo ${m.id} no tiene ${m.render}`);
     assert.ok(repasar.includes(m.vista), `la vista ${m.vista} no es navegable`);

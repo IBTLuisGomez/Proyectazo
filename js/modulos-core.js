@@ -13,7 +13,7 @@
 //   });
 const ModulosCore = (() => {
   // Colecciones que se sincronizan con el servidor (la misma lista está en server/store.py)
-  const COLECCIONES = ['habits', 'people', 'expenses', 'energy'];
+  const COLECCIONES = ['habits', 'people', 'expenses', 'energy', 'events'];
   const PREFIJO_VISTA = 'mod-';
   const registro = [];
 

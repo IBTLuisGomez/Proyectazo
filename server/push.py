@@ -13,6 +13,7 @@ from .secretbox import SecretBox
 
 KEY_PUBLIC = "vapid.public"
 KEY_PRIVATE = "vapid.private"
+EVENT_PREFIX = "evento:"      # avisos de la agenda: evento:<id>:<n>
 HABIT_PREFIX = "habito:"      # avisos de hábitos: habito:<id>:<AAAA-MM-DD>:<n>
 MAX_REPLACE = 500
 
@@ -146,7 +147,7 @@ class Push:
 
     def replace(self, user_id, prefix, reminders):
         """Sustituye de una vez los avisos pendientes cuyo task_id empieza por el prefijo. Todo o nada."""
-        if prefix != HABIT_PREFIX:
+        if prefix not in (HABIT_PREFIX, EVENT_PREFIX):
             raise ValueError("Prefijo de avisos no válido.")
         if not isinstance(reminders, list) or len(reminders) > MAX_REPLACE:
             raise ValueError(f"Se esperaba una lista de avisos (máx. {MAX_REPLACE}).")

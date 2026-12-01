@@ -9,6 +9,7 @@ import re
 from http.server import ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
+import jarvis
 import nexus_service
 
 from . import secretbox
@@ -231,6 +232,13 @@ def push_key(h, user, **_):
     if not h.ctx.push.enabled:
         return 503, {"error": "Web Push no está disponible en el servidor."}
     return 200, {"publicKey": h.ctx.push.public_key, "devices": h.ctx.push.count(user["id"])}
+
+
+@route("GET", "/api/diagnostico")
+def diagnostico(h, user, **_):
+    """Solo síes y noes para la pantalla de estado: nunca valores de configuración."""
+    return 200, {"cifrado": bool((os.getenv("NEXUS_SECRET_KEY") or "").strip()), "push": bool(h.ctx.push.enabled),
+                 "dispositivos": h.ctx.push.count(user["id"]), "ia": jarvis.status()["provider"]}
 
 
 @route("POST", "/api/push/subscribe")

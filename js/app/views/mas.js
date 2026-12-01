@@ -66,6 +66,9 @@ defineAppMethods({
 
         ${this.renderModulosAjustes()}
         ${this.renderAhorroAjustes()}
+        ${this.renderLecturaAjustes()}
+        ${this.renderExportarAjustes()}
+        ${this.renderDiagnosticoAjustes()}
 
       </div>
     `;

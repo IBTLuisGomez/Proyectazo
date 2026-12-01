@@ -40,6 +40,7 @@ defineAppMethods({
 
     container.innerHTML = html`
       <div class="space-y-4">
+        <button type="button" data-on-click="${accion('abrirBuscador')}" class="w-full min-h-[44px] px-4 rounded-xl theme-card-subtle border theme-border text-sm text-left theme-text-muted">🔎 Buscar en todo</button>
         <div role="tablist" aria-label="Repasar" class="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">${tabs}</div>
         <div id="repasar-panel" role="tabpanel" class="min-w-0"></div>
       </div>`;

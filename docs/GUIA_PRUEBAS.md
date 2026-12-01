@@ -75,5 +75,14 @@ El aviso de medicación no sustituye una alarma médica. No dependas de él dura
 
 ## E. Opcionales
 
-- **Android nativo:** compilar y probar los widgets, [GUIA_PENDIENTES.md](GUIA_PENDIENTES.md), punto 2.5.
+- **Android nativo:** instalar el APK y probar los widgets, [GUIA_PENDIENTES.md](GUIA_PENDIENTES.md), punto 2.5.
 - **Nexus con IA:** con `ANTHROPIC_API_KEY` en `.env`, prueba «parte la tarea X en pasos», «ya hice el primero», «marca agua», «gasté 50 en café» y «anota que Ana se muda».
+
+## Bloque E. Fases 43 a 52 (15 min)
+
+- [ ] Ajustes → Módulos → Agenda: crea un evento para dentro de 40 min; «Ahora» muestra lo que queda.
+- [ ] Exporta tu calendario como `.ics` e impórtalo dos veces: no se duplica.
+- [ ] Con avisos activados, llega uno 15 y otro 5 min antes.
+- [ ] Repasar → Buscar en todo: encuentra una tarea y una lista; nada del Baúl.
+- [ ] Ajustes: letra grande, sin animaciones, exportar `.md` y «Comprobar que todo funciona».
+- [ ] Ahora → ⋯ → «Hoy no puedo»: mueve lo marcado a mañana; «Deshacer» lo devuelve.

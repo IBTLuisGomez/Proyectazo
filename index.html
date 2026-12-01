@@ -542,6 +542,11 @@
       padding: 0.75rem 1.25rem;
       border-top: 1px solid var(--border-color);
     }
+    html.sin-animaciones *, html.sin-animaciones *::before, html.sin-animaciones *::after {
+      animation: none !important;
+      transition: none !important;
+      scroll-behavior: auto !important;
+    }
   </style>
   <!-- Tailwind compilado (npm run build:css). Va DESPUÉS del <style> propio, como hacía el CDN:
        así .hidden y demás utilidades ganan a clases como .nexus-modal-wrapper { display:flex } -->
@@ -2561,6 +2566,9 @@
   <script src="js/app/modulos/habitos.js"></script>
   <script src="js/app/modulos/personas.js"></script>
   <script src="js/app/modulos/finanzas.js"></script>
+  <script src="js/app/modulos/agenda.js"></script>
+  <script src="js/app/features/buscar.js"></script>
+  <script src="js/app/features/bienestar.js"></script>
   <!-- Delegación de eventos: atributos data-on-* en lugar de onclick inline -->
   <script src="js/app/ui/acciones.js"></script>
 </body>

@@ -43,6 +43,7 @@ defineAppMethods({
     if (!data || !data.modulos || typeof data.modulos !== 'object') return;
     this.state.modulos = ModulosCore.mezclarEstado(this.state.modulos, data.modulos);
     if (this.moduloActivo('habitos')) this.programarAvisosHabitos();
+    if (this.moduloActivo('agenda')) this.programarAvisosAgenda();
   },
 
   cambiosDeModulos(desdeMs) {
@@ -63,6 +64,10 @@ defineAppMethods({
     if (id === 'habitos') {
       if (!on) this._avisosFirma = this._avisosFirma || 'apagar';
       this.programarAvisosHabitos();
+    }
+    if (id === 'agenda') {
+      if (!on) this._avisosAgenda = this._avisosAgenda || 'apagar';
+      this.programarAvisosAgenda();
     }
     // Apagar un módulo no borra sus datos: solo deja de verse
     if (!on && this.currentView === modulo.vista) { this.navigate('mas'); return; }
@@ -127,8 +132,9 @@ defineAppMethods({
 
   renderCandidatoModulos() {
     const c = this.candidatoDeModulos();
-    if (!c) return '';
-    return String(html`
+    const hueco = this.renderHueco ? this.renderHueco() : '';
+    if (!c) return hueco;
+    return hueco + String(html`
       <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl theme-card-subtle border theme-border text-left">
         <p class="min-w-0 text-xs truncate"><span class="theme-text-muted">También hoy:</span> ${c.texto}</p>
         ${Array.isArray(c.accion) ? html`<button type="button" data-on-click="${accion(...c.accion)}" class="min-h-[36px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shrink-0">${c.boton || 'Hecho'}</button>` : ''}
