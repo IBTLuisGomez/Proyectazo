@@ -811,7 +811,7 @@ class NexusHiveBrainApp {
     window.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        this.openQuickCapture();
+        if (e.shiftKey) this.abrirBuscador(); else this.openQuickCapture();
       }
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'l') {
         e.preventDefault();

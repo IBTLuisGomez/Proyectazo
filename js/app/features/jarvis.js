@@ -245,6 +245,10 @@ defineAppMethods({
       if (this.moduloActivo('habitos')) lines.push(`Hábitos: ${nombres('habits')}`);
       if (this.moduloActivo('personas')) lines.push(`Personas: ${nombres('people')}`);
       if (this.moduloActivo('finanzas')) lines.push('Finanzas rápidas: encendido');
+      if (this.moduloActivo('agenda')) {
+        const hoy = AgendaCore.proximos(this.modVivos('events'), Date.now(), 1).slice(0, 5);
+        lines.push(`Agenda de hoy: ${hoy.map(e => `${e.title}${e.allDay ? '' : ` ${AgendaCore.hora(e.start)}`}`).join('; ') || 'nada'}`);
+      }
     }
     const memory = jarvisRead(JARVIS.MEMORY_KEY, []);
     if (memory.length) lines.push(`Sabes de la persona: ${memory.join('; ')}`);
@@ -463,6 +467,22 @@ defineAppMethods({
           if (!nueva) return fail('Falta la nota.');
           this.modGuardar('people', nueva);
           return ok(`Anotado sobre ${persona.name}.`);
+        }
+        case 'apuntar_evento': {
+          if (!this.moduloActivo('agenda')) return fail('El módulo Agenda está apagado. Se enciende en Repasar → Ajustes → Módulos.');
+          const evento = this.guardarEvento({ title: str(input.titulo, 120), start: input.cuando, minutos: Number(input.minutos) });
+          return evento ? ok(`En la agenda: ${evento.title}, ${this.formatDue(evento.start)}.`) : fail('Falta el título o la fecha no es válida.');
+        }
+        case 'ver_agenda': {
+          if (!this.moduloActivo('agenda')) return fail('El módulo Agenda está apagado. Se enciende en Repasar → Ajustes → Módulos.');
+          const lista = AgendaCore.proximos(this.modVivos('events'), Date.now(), 7).slice(0, 20);
+          return ok(lista.map(e => `${e.title}: ${e.allDay ? `${e.start.slice(0, 10)} (todo el día)` : `${e.start} a ${e.end}`}`).join('\n') || 'Nada en 7 días.');
+        }
+        case 'buscar': {
+          // Los gastos y las notas sobre personas no salen del dispositivo
+          const items = BuscarCore.indice(this.state, id => id === 'agenda' && this.moduloActivo(id));
+          const r = BuscarCore.buscar(items, str(input.texto, 100), 8);
+          return ok(r.map(x => `${x.icono} ${x.texto.slice(0, 200)} (${x.extra.slice(0, 120)})`).join('\n') || 'Nada con eso.');
         }
         case 'ir_a': {
           if (!['soltar', 'ahora', 'repasar'].includes(input.seccion)) return fail('Sección no válida.');

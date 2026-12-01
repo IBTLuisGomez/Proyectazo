@@ -70,6 +70,7 @@ def api(tmp_path, monkeypatch):
             return body
 
     c = Client()
+    c.ctx_port = httpd.server_address[1]
     c.db, c.sender, c.ctx = db, sender, ctx
     yield c
     httpd.shutdown()
@@ -187,7 +188,7 @@ def test_sync_gana_lo_mas_nuevo_y_conserva_campos(api):
     assert api.call("POST", "/api/sync", {"wipe": True})[0] == 428  # sin confirmación no se borra nada
     assert api.call("GET", "/api/sync")[1]["projects"]
     status, data, _ = api.call("POST", "/api/sync", {"wipe": True}, headers={"X-Confirm-Wipe": "BORRAR-TODO"})
-    vacio = {"habits": [], "people": [], "expenses": [], "energy": []}
+    vacio = {"habits": [], "people": [], "expenses": [], "energy": [], "events": []}
     assert data == {"projects": [], "inbox": [], "pensadero": [], "notas": [], "modulos": vacio}
 
 
@@ -419,7 +420,7 @@ def test_modulos_ignora_lo_no_valido_y_separa_cuentas(api):
     basura = {"secretos": [{"id": "x", "updatedAt": T1}], "people": ["texto", {"sin": "id"}, {"id": "p1", "name": "Ana", "ownerId": 99, "_interno": 1}],
               "expenses": [{"id": "g1", "amount": 65, "note": "x" * 50000}]}
     data = api.call("POST", "/api/sync", {"modulos": basura})[1]["modulos"]
-    assert set(data) == {"habits", "people", "expenses", "energy"}
+    assert set(data) == {"habits", "people", "expenses", "energy", "events"}
     assert data["expenses"] == [], "un documento enorme no se guarda"
     assert len(data["people"]) == 1 and "ownerId" not in data["people"][0] and "_interno" not in data["people"][0]
     assert data["people"][0]["updatedAt"], "sin fecha se le pone la del servidor"
@@ -485,3 +486,49 @@ def test_push_la_clave_privada_corresponde_a_la_publica():
         public, private = generate_vapid_keys()
         n = WebPushSender(private, "mailto:a@b.c").vapid.public_key.public_numbers()
         assert _b64url(b"" + n.x.to_bytes(32, "big") + n.y.to_bytes(32, "big")) == public
+
+
+def test_agenda_avisos_y_diagnostico(api):
+    """Fases 43, 45 y 48."""
+    assert api.call("GET", "/api/diagnostico")[0] == 401
+    api.login()
+    d = api.call("GET", "/api/diagnostico")[1]
+    assert set(d) == {"cifrado", "push", "dispositivos", "ia"} and d["ia"] == "local"
+    ev = {"id": "ev1", "title": "Dentista", "start": "2026-01-05T10:00:00Z", "end": "2026-01-05T11:00:00Z", "updatedAt": T1}
+    assert api.call("POST", "/api/sync", {"modulos": {"events": [ev]}})[1]["modulos"]["events"][0]["title"] == "Dentista"
+    at = int(time.time() * 1000) + 3600_000
+    uno = lambda pre: {"prefix": pre, "reminders": [{"taskId": f"{pre}x:0", "title": "a", "sendAt": at}]}  # noqa: E731
+    url = "/api/push/reminders/replace"
+    assert api.call("POST", url, uno("evento:"))[0] == 200
+    assert api.call("POST", url, uno("habito:"))[0] == 200
+    assert api.call("POST", url, {"prefix": "evento:", "reminders": []})[0] == 200
+    assert [r["taskId"] for r in api.call("GET", "/api/push/reminders")[1]] == ["habito:x:0"], "un prefijo no borra el otro"
+
+
+def test_mcp_lee_y_apunta_sin_mostrar_el_baul(api):
+    """Fase 52: el servidor MCP contra la API real."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import mcp_hivebrain as mcp
+    c = mcp.Cliente(f"http://127.0.0.1:{api.ctx_port}", "ana", "contraseña-larga")
+    call = lambda n, **a: mcp.atender({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": n, "arguments": a}}, c)["result"]  # noqa: E731
+    api.login()
+    api.call("POST", "/api/sync", {"projects": [{"id": "p1", "name": "Tesis", "updatedAt": T1, "tasks": []},
+                                                {"id": "p2", "name": "Oculto", "inBaul": True, "updatedAt": T1, "tasks": []}], "notas": [_lista()]})
+    assert call("crear_tarea", proyecto="tes", titulo="Leer")["content"][0]["text"] == "Tarea creada en Tesis."
+    vistas = call("ver_tareas")["content"][0]["text"]
+    assert "Leer" in vistas and "Oculto" not in vistas
+    assert call("crear_tarea", proyecto="Oculto", titulo="x")["isError"] is True
+    assert call("soltar_pensamiento", texto=" ")["isError"] is True
+    assert "isError" not in call("soltar_pensamiento", texto="idea")
+    assert "isError" not in call("ver_listas") and call("ver_agenda")["content"][0]["text"] == "[]"
+    c.token = "caducado"
+    assert "isError" not in call("ver_tareas"), "vuelve a entrar solo"
+    malo = mcp.Cliente(c.url, "ana", "mal")
+    assert mcp.atender({"id": 1, "method": "tools/call", "params": {"name": "ver_tareas"}}, malo)["result"]["isError"] is True
+    assert mcp.atender({"method": "notifications/initialized"}, c) is None
+    assert mcp.atender({"id": 1, "method": "otro"}, c)["error"]["code"] == -32601
+    assert mcp.atender([], c)["error"]["code"] == -32600
+    assert len(mcp.atender({"id": 1, "method": "tools/list"}, c)["result"]["tools"]) == 6
+    for url in ("http://ejemplo.com", "ftp://localhost", "http://8.8.8.8", ""):
+        with pytest.raises(mcp.ToolError):
+            mcp.comprobar_url(url)

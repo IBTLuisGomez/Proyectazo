@@ -268,7 +268,7 @@ Fuente: comparación aportada por el usuario (DoubleDone, Ilseon, DailyWave, Mom
 | Volcar varias cosas de golpe y separarlas | DailyWave | 🟡 **Fase 40**: volcar, revisar cómo se separa, guardar y elegir un solo paso |
 | Máximo 3 acciones por pantalla | Momentum | 🟡 **Fase 41**: tres botones principales en Ahora y Soltar; lo demás, plegado |
 | XP, recompensas y mascota | ADHD Focus, Baajit | No: añade ruido |
-| API MCP propia | DoubleDone | Más adelante |
+| API MCP propia | DoubleDone | 🟡 **Fase 52** |
 
 Fases 37 a 41 probadas en Docker el 2026-11-30; sin ver en un navegador. **Fase 42 (🟡, 2026-11-30):** una sola ventana de Nexus. El antiguo modal de voz desaparece; «Capturar» dentro de un proyecto abre el chat y apunta ahí.
 
@@ -276,9 +276,26 @@ No reutilizar código de Kept (figura como AGPL-3.0) ni de DoubleDone (sin licen
 
 Las herramientas de Nexus (Jarvis en el código) añadidas desde la Fase 20 no se han probado contra la API real.
 
+### 7.3d Fases 43 a 52 (2026-12-01)
+
+Con tests automáticos; **sin ver en un navegador real**, por eso van en 🟡.
+
+| Fase | Estado | Qué hace | Dónde |
+|---|---|---|---|
+| **43. Agenda** | 🟡 | Módulo opcional: eventos a mano o importando un `.ics` (90 días, repeticiones habituales). No necesita Google; hay que reimportar para actualizar | `js/app/modulos/agenda.js` |
+| **44. Huecos** | 🟡 | «Ahora» dice cuánto queda hasta el próximo evento y ajusta el temporizador | el mismo |
+| **45. Avisos de transición** | 🟡 | 15 y 5 minutos antes; se programan 7 días: hay que abrir la app al menos una vez por semana | el mismo, `server/push.py` |
+| **46. Buscador** | 🟡 | Busca en todo menos el Baúl; en Repasar y con Ctrl+Mayús+K | `js/app/features/buscar.js` |
+| **47. Exportar** | 🟡 | Proyectos y listas en Markdown; gastos en CSV | el mismo |
+| **48. Estado de la app** | 🟡 | Comprueba servidor, HTTPS, avisos, micrófono, cifrado e IA | `js/app/features/bienestar.js`, `/api/diagnostico` |
+| **49. Lectura cómoda** | 🟡 | Tamaño de letra y sin animaciones, por dispositivo (no afecta al orbe) | `js/app/features/bienestar.js` |
+| **50. Hoy no puedo** | 🟡 | Energía baja y lo de hoy a mañana, con Deshacer | el mismo |
+| **51. Nexus y la agenda** | 🟡 | `apuntar_evento`, `ver_agenda`, `buscar`; sin probar con la API real | `js/app/features/jarvis.js`, `jarvis.py` |
+| **52. MCP** | 🟡 | Claude u otro cliente lee y apunta ([GUIA_MCP.md](GUIA_MCP.md)) | `scripts/mcp_hivebrain.py` |
+
 ### 7.4 Lo que falta, por orden recomendado
 
-Las fases 0 a 42 están en `main`, salvo la 5, que no ha empezado, y partes de la 4 y la 6. Android compila y tiene clave de firma fija (PR #29, 2026-11-30). No hay PRs abiertos. Última prueba: 113 tests JS, 61 Python y Docker 22/22 y 12/12, antes del PR #29, que solo toca Android. No conviene añadir fases antes del paso 5.
+Las fases 0 a 42 están en `main` y las 43 a 52 en `development`, salvo la 5, que no ha empezado, y partes de la 4 y la 6. Android compila y tiene clave de firma fija (PR #29, 2026-11-30). No hay PRs abiertos. Última prueba: 113 tests JS, 61 Python y Docker 22/22 y 12/12, antes del PR #29, que solo toca Android. No conviene añadir fases antes del paso 5.
 
 | # | Qué | Quién |
 |---|---|---|
@@ -290,9 +307,9 @@ Las fases 0 a 42 están en `main`, salvo la 5, que no ha empezado, y partes de l
 | 6 | Dominio y HTTPS: sin él, la web en el móvil no permite push ni micrófono | Usuario y desarrollo |
 | 7 | Probar el resto en el teléfono (bloque D) | Usuario |
 | 8 | Credenciales de Google ([GUIA_GOOGLE.md](GUIA_GOOGLE.md)) | Usuario |
-| 9 | Fase 5: Calendar y huecos reales; Gmail después | Desarrollo, tras el 8 |
+| 9 | Fase 5: Calendar automático (la 43 ya importa `.ics`); Gmail después | Desarrollo, tras el 8 |
 | 10 | Nexus con IA: `ANTHROPIC_API_KEY` y prueba real (opcional) | Usuario |
-| 11 | Más adelante: terminar la 4 y la 6, Whisper, Capacitor, recordatorios por lugar, API MCP | Desarrollo |
+| 11 | Más adelante: terminar la 4 y la 6, Whisper, Capacitor, recordatorios por lugar | Desarrollo |
 
 Ramas: `development` (trabajo), `movil` (Android) y `main` (probado). Se prueba en local, sin CI: tras varios cambios se levanta Docker, se pasan los tests y, si salen bien, se sube el PR; después se borra el Docker de pruebas.
 

@@ -147,7 +147,7 @@ def merge_nota(existing, incoming):
 # ---------------- Módulos opcionales (la misma regla que js/modulos-core.js) ----------------
 # Hábitos, personas, gastos y energía del día: documentos JSON por colección. El servidor no
 # interpreta su contenido; solo los guarda por cuenta y los mezcla entre dispositivos.
-MODULO_KINDS = ("habits", "people", "expenses", "energy")
+MODULO_KINDS = ("habits", "people", "expenses", "energy", "events")
 MODULO_DOC_MAX = 40_000       # caracteres del documento serializado
 MODULO_DOCS_MAX = 5000        # documentos por colección y cuenta
 

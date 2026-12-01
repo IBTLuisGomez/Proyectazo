@@ -18,8 +18,12 @@ const ModulosCore = req('../../js/modulos-core.js');
 const HabitosCore = req('../../js/app/modulos/habitos.js');
 const PersonasCore = req('../../js/app/modulos/personas.js');
 const FinanzasCore = req('../../js/app/modulos/finanzas.js');
-new Function('defineAppMethods', 'localStorage', 'html', 'NotasCore', 'PasosCore', 'HabitosCore', 'PersonasCore', 'FinanzasCore', 'CapturaParser', src)(
-  m => Object.assign(methods, m), localStorage, html, NotasCore, PasosCore, HabitosCore, PersonasCore, FinanzasCore, CapturaParser);
+const AgendaCore = req('../../js/app/modulos/agenda.js');
+globalThis.defineAppMethods = () => {};
+const BuscarCore = req('../../js/app/features/buscar.js');
+delete globalThis.defineAppMethods;
+new Function('defineAppMethods', 'localStorage', 'html', 'NotasCore', 'PasosCore', 'HabitosCore', 'PersonasCore', 'FinanzasCore', 'CapturaParser', 'AgendaCore', 'BuscarCore', src)(
+  m => Object.assign(methods, m), localStorage, html, NotasCore, PasosCore, HabitosCore, PersonasCore, FinanzasCore, CapturaParser, AgendaCore, BuscarCore);
 
 function fakeApp() {
   const calls = [];
@@ -250,4 +254,20 @@ test('Nexus abierto desde un proyecto: sin IA apunta ahí, y el Baúl no sale al
   app._jarvisProyecto = null;
   app.runJarvisLocal('suelto');
   assert.equal(app.calls.at(-1)[0], 'captureThought');
+});
+
+test('Nexus y la agenda: apunta, consulta y busca sin sacar el Baúl, gastos ni notas de personas (Fase 51)', () => {
+  assert.equal(run(appConModulos([]), 'apuntar_evento', { titulo: 'x', cuando: '2030-01-01T10:00:00Z', minutos: 30 }).is_error, true);
+  const app = appConModulos(['agenda', 'finanzas', 'personas']);
+  const docs = [];
+  const manana = new Date(Date.now() + 864e5).toISOString();
+  Object.assign(app, { modVivos: () => docs, guardarEvento: d => { const e = AgendaCore.crear(d); if (e) docs.push(e); return e; } });
+  assert.match(run(app, 'apuntar_evento', { titulo: 'Dentista', cuando: manana, minutos: 30 }).content, /Dentista/);
+  assert.equal(run(app, 'apuntar_evento', { titulo: 'x', cuando: 'luego', minutos: 30 }).is_error, true);
+  assert.match(run(app, 'ver_agenda', {}).content, /Dentista/);
+  assert.match(app.jarvisContext(true), /Agenda de hoy/);
+  app.state.modulos = { expenses: [{ id: 'g', note: 'secreto', amount: 5 }], people: [{ id: 'p', name: 'secreto' }] };
+  app.state.projects.push({ id: 'b', name: 'secreto', inBaul: true, tasks: [{ title: 'secreto' }] });
+  assert.equal(run(app, 'buscar', { texto: 'secreto' }).content, 'Nada con eso.');
+  assert.match(run(app, 'buscar', { texto: 'paper' }).content, /Leer paper/);
 });

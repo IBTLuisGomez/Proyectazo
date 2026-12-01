@@ -199,6 +199,7 @@ defineAppMethods({
         <details ${this.panelAbierto('ahora-mas') ? 'open' : ''} class="w-full">
           <summary data-on-click='["recordarPanel","ahora-mas"]' class="min-h-[44px] flex items-center justify-center text-xs theme-text-muted cursor-pointer list-none">⋯ Más opciones</summary>
           <div class="space-y-4 pt-2">
+        <button type="button" data-on-click='["abrirDiaDificil"]' class="w-full min-h-[44px] rounded-xl border theme-border text-xs font-semibold theme-text-muted">🫧 Hoy no puedo</button>
         <div class="flex flex-wrap items-center justify-center gap-2.5">
             <button onclick="app.setTimerDuration(15)" class="px-3.5 py-2 rounded-full bg-slate-900 border border-slate-700 hover:bg-slate-800 text-slate-300 font-mono text-xs transition" title="Fijar sprint a 15 minutos">
               15 min
