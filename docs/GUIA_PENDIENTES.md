@@ -149,7 +149,7 @@ Hay tres ramas: `development` (trabajo), `movil` (Android) y `main` (probado). C
 ## 5. Limpieza (hecha)
 
 - Borrados `nexus_deploy_v1.tar.gz`, `__pycache__/`, `.pytest_cache/` y `android/build/`.
-- `archive/` y las especificaciones antiguas están en `docs/archivo/`. La especificación vigente es [PRODUCTO.md](PRODUCTO.md).
+- Las especificaciones antiguas se retiraron el 2026-12-02 (quedan en el historial de git). La especificación vigente es [PRODUCTO.md](PRODUCTO.md).
 - Los modelos de IA se eligen con `NEXUS_AI_MODELS` en `.env` (ver `.env.example`).
 
 ## 5b. Activar Nexus con IA (opcional)

@@ -122,7 +122,7 @@ Recomendación: **unificar en un único backend Python (FastAPI) + SQLite** (Pos
 6. El orbe WebGL se mantiene como componente aislado; pausarlo cuando no se ve (ahorra batería).
 
 ### 3.3 Plataformas
-- Mantener **PWA** como base. Android con Capacitor (ya hay `capacitor.config.json`) en vez de WebView manual: da acceso a notificaciones locales, geofence y widget.
+- Mantener **PWA** como base. Android: se quedó la app nativa con WebView y widgets en Kotlin; Capacitor se descartó el 2026-12-01.
 - **Widget Android / acceso rápido** en pantalla de bloqueo: "Soltar" y "Ahora".
 - Electron: mantener solo para el atajo global y la bandeja del sistema.
 
@@ -152,13 +152,13 @@ Proyectazo/
 ├── apps/
 │   ├── web/          # Vite + componentes (lo que hoy es index.html + js/)
 │   ├── desktop/      # Electron (atajo global)
-│   └── android/      # Capacitor
+│   └── android/      # WebView + widgets nativos (Kotlin)
 ├── server/           # backend único (API + Jarvis + planificador)
 │   ├── api/  jarvis/  tools/  scheduler/  tests/
 ├── shared/           # reglas del clasificador, tipos/contratos JSON
 ├── docs/
 │   ├── PRODUCTO.md   # ÚNICA especificación vigente
-│   └── archivo/      # PDFs de Claude/GPT/DeepSeek, versiones viejas
+│   └── (archivo/ retirado el 2026-12-02: queda en git)
 ├── docker-compose.yml  # app + proxy HTTPS (Caddy)
 └── .github/
 ```
@@ -313,7 +313,7 @@ Las fases 0 a 42 están en `main` y las 43 a 52 en `development`, salvo la 5, qu
 | 8 | Credenciales de Google ([GUIA_GOOGLE.md](GUIA_GOOGLE.md)) | Usuario |
 | 9 | Fase 5: Calendar automático (la 43 ya importa `.ics`); Gmail después | Desarrollo, tras el 8 |
 | 10 | Nexus con IA: `ANTHROPIC_API_KEY` y prueba real (opcional) | Usuario |
-| 11 | Más adelante: terminar la 4 y la 6, Whisper, Capacitor, recordatorios por lugar | Desarrollo |
+| 11 | Más adelante: terminar la 4 y la 6, Whisper (Capacitor y recordatorios por lugar, descartados) | Desarrollo |
 
 Ramas: `development` (trabajo), `movil` (Android) y `main` (probado). Se prueba en local, sin CI: tras varios cambios se levanta Docker, se pasan los tests y, si salen bien, se sube el PR; después se borra el Docker de pruebas.
 
