@@ -37,6 +37,41 @@ defineAppMethods({
     this.render();
   },
 
+  // Proyecto y tarea que propone «Ahora». La usan la pantalla y el widget de Android.
+  propuestaAhora(projects = (this.state.projects || []).filter(p => !p.inBaul)) {
+    if (!projects.length) return null;
+    // Con un contexto elegido, lo demás desaparece (js/app/features/contexto.js)
+    const delContexto = this.proyectosDeAhora(projects);
+    const project = delContexto.find(p => p.id === this.selectedKanbanProjectId)
+      || delContexto.find(p => p.status === 'en_ejecucion') || delContexto.find(p => p.status === 'activo') || delContexto[0];
+    const energy = this.getEnergyToday();
+    if (!project) return { project: null, task: null, energy, candidates: [] };
+    // Primero lo que cabe en la energía que queda hoy (js/app/features/energia.js)
+    const candidates = this.ordenarPorEnergia(this.ahoraCandidates(project, energy));
+    const offset = candidates.length ? (this.ahoraOffset || 0) % candidates.length : 0;
+    const task = candidates[offset] || { id: 'task-temp', title: project.nextAction || 'Avanzar en el micro-paso de 15 minutos', notes: '' };
+    return { project, task, energy, candidates };
+  },
+
+  // Widget «Ahora» de Android: solo se envía cuando cambia algo de lo que muestra
+  publicarAhoraEnWidget() {
+    const nativo = typeof window !== 'undefined' && window.NexusNative;
+    if (!nativo || typeof nativo.publishAhora !== 'function') return;
+    try {
+      const p = this.propuestaAhora();
+      const datos = p && p.project ? {
+        title: String(p.task.title || ''), project: String(p.project.name || ''), emoji: String(p.project.emoji || '🎯'),
+        energy: p.energy, minutes: NexusAhora.EFFORT_MINUTES[p.task.effort] || 15
+      } : { title: '', project: '', emoji: '🎯', energy: this.getEnergyToday(), minutes: 0 };
+      const json = JSON.stringify(datos);
+      if (json === this._ahoraWidget) return;
+      this._ahoraWidget = json;
+      nativo.publishAhora(json);
+    } catch (e) {
+      console.warn('No se pudo actualizar el widget «Ahora»:', e);
+    }
+  },
+
   nextAhoraCandidate() {
     this.ahoraOffset = (this.ahoraOffset || 0) + 1;
     this.render();
@@ -81,22 +116,7 @@ defineAppMethods({
       return;
     }
 
-    // Con un contexto elegido, lo demás desaparece (js/app/features/contexto.js)
-    const delContexto = this.proyectosDeAhora(projects);
-    let activeProject = delContexto.find(p => p.id === this.selectedKanbanProjectId);
-    if (!activeProject) {
-      activeProject = delContexto.find(p => p.status === 'en_ejecucion') || delContexto.find(p => p.status === 'activo') || delContexto[0];
-    }
-
-    const energy = this.getEnergyToday();
-    // Primero lo que cabe en la energía que queda hoy (js/app/features/energia.js)
-    const candidates = this.ordenarPorEnergia(this.ahoraCandidates(activeProject, energy));
-    const offset = candidates.length ? (this.ahoraOffset || 0) % candidates.length : 0;
-    const activeTask = candidates[offset] || {
-      id: 'task-temp',
-      title: activeProject.nextAction || 'Avanzar en el micro-paso de 15 minutos',
-      notes: ''
-    };
+    const { project: activeProject, task: activeTask, energy, candidates } = this.propuestaAhora(projects);
     const energyBtn = (key, label) => `<button type="button" onclick="app.setEnergyToday('${key}')" aria-pressed="${energy === key}"
       class="min-h-[44px] px-3 rounded-full text-xs font-semibold border transition ${energy === key ? 'bg-cyan-500/15 border-cyan-500/50 text-cyan-200' : 'border-slate-800 text-slate-400 hover:text-slate-200'}">${label}</button>`;
 

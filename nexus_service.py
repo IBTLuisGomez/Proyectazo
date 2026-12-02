@@ -27,7 +27,7 @@ import jarvis
 load_dotenv()
 api_key = os.getenv("GEMINI_API_KEY", "")
 
-DEFAULT_AI_MODELS = "gemini-2.5-flash,gemini-flash-latest"
+DEFAULT_AI_MODELS = "gemini-flash-latest,gemini-flash-lite-latest"
 
 
 def ai_models() -> list:

@@ -85,6 +85,18 @@
                 android:resource="@xml/widget_soltar_info" />
         </receiver>
 
+        <receiver
+            android:name=".notas.AhoraWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_ahora_nombre">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_ahora_info" />
+        </receiver>
+
         <service
             android:name=".notas.NotasWidgetService"
             android:exported="false"
