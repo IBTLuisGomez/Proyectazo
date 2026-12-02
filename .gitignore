@@ -1,4 +1,3 @@
-backend/data/
 *.db
 .env
 __pycache__/
@@ -7,14 +6,9 @@ android/.gradle/
 android/build/
 .gradle/
 build/
-backend/target/classes/
-backend/target/maven-status/
 
 # Artefactos de build y datos locales
-backend/target/
 data/
-*.mv.db
-*.trace.db
 *.tar.gz
 node_modules/
 .pytest_cache/

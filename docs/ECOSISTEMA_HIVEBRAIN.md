@@ -12,7 +12,7 @@ La idea es un programa completo para TDAH (Pensadero, tiempos, proyectos, hábit
 | B. Apps separadas (Proyectos, Hábitos, Finanzas…) | Cada una más simple | Cambiar de app = cambiar de contexto (lo peor para TDAH). Triple mantenimiento para una persona | ❌ |
 | C. Reescribir desde cero (Next.js/Flutter) | Código "limpio" | Meses sin producto usable; se pierde lo que ya funciona | ❌ por ahora |
 
-**Arquitectura:** se mantiene la actual (PWA en JS + Python/SQLite + Android con Capacitor). El servidor guarda cada cosa como documento JSON, así que un módulo nuevo es una tabla nueva sin migraciones complicadas.
+**Arquitectura:** se mantiene la actual (PWA en JS + Python/SQLite + app Android nativa con widgets). El servidor guarda cada cosa como documento JSON, así que un módulo nuevo es una tabla nueva sin migraciones complicadas.
 
 ### La regla de oro de los módulos
 Un módulo **nunca añade una pestaña principal**. La navegación sigue siendo de 3 verbos:
@@ -67,7 +67,7 @@ Leyenda: ✅ funciona · 🟡 parcial o maqueta · ❌ falta · ⛔ no recomenda
 | CRM | Fichas, cadencia, nudges, contexto pre-llamada | 🟡 | Maqueta: un `alert()`. Mostraba una persona inventada si faltaban datos (corregido) |
 | Finanzas | Gasto en 1–2 toques, dinero libre | 🟡 | Maqueta: `prompt()` en USD y «dinero libre» fijo en código (450); no guarda historial |
 | Técnica | PWA offline | ✅ | Service worker + IndexedDB + cola de borrados |
-| | Flutter / Flet | ⛔ | Reescribir todo; la PWA + Capacitor ya cubre móvil y escritorio |
+| | Flutter / Flet | ⛔ | Reescribir todo; la PWA, la app Android y Electron ya cubren móvil y escritorio |
 | | PostgreSQL / Supabase | ⛔ | Se migró a SQLite a propósito (un usuario, menos servicios) |
 | | Tablas `brain_dump`, `projects`, `tasks` | ✅ | Como `pensadero`, `projects`, `tasks` |
 | | Tablas `habits`, `personal_crm` | ❌ | Ver sección 4 |

@@ -122,7 +122,7 @@ Recomendación: **unificar en un único backend Python (FastAPI) + SQLite** (Pos
 6. El orbe WebGL se mantiene como componente aislado; pausarlo cuando no se ve (ahorra batería).
 
 ### 3.3 Plataformas
-- Mantener **PWA** como base. Android con Capacitor (ya hay `capacitor.config.json`) en vez de WebView manual: da acceso a notificaciones locales, geofence y widget.
+- Mantener **PWA** como base. Android: se quedó la app nativa con WebView y widgets en Kotlin; Capacitor se descartó el 2026-12-01.
 - **Widget Android / acceso rápido** en pantalla de bloqueo: "Soltar" y "Ahora".
 - Electron: mantener solo para el atajo global y la bandeja del sistema.
 
@@ -152,13 +152,13 @@ Proyectazo/
 ├── apps/
 │   ├── web/          # Vite + componentes (lo que hoy es index.html + js/)
 │   ├── desktop/      # Electron (atajo global)
-│   └── android/      # Capacitor
+│   └── android/      # WebView + widgets nativos (Kotlin)
 ├── server/           # backend único (API + Jarvis + planificador)
 │   ├── api/  jarvis/  tools/  scheduler/  tests/
 ├── shared/           # reglas del clasificador, tipos/contratos JSON
 ├── docs/
 │   ├── PRODUCTO.md   # ÚNICA especificación vigente
-│   └── archivo/      # PDFs de Claude/GPT/DeepSeek, versiones viejas
+│   └── (archivo/ retirado el 2026-12-02: queda en git)
 ├── docker-compose.yml  # app + proxy HTTPS (Caddy)
 └── .github/
 ```
@@ -178,7 +178,7 @@ Limpieza inmediata: borrar `nexus_deploy_v1.tar.gz`, `__pycache__/`, `android/bu
 
 ## 7. Hoja de ruta y estado
 
-**Actualizado: 2026-11-30.** Se desarrolla en la rama `development` y, cuando está probado, se fusiona a `main`.
+**Actualizado: 2026-12-02.** Se desarrolla en la rama `development` y, cuando está probado, se fusiona a `main`.
 
 Leyenda: ✅ hecho y probado con tests · 🟡 hecho, falta una comprobación que no se puede hacer en el equipo de desarrollo · ⏳ pendiente · 🔒 bloqueado por algo externo.
 
@@ -187,12 +187,12 @@ Leyenda: ✅ hecho y probado con tests · 🟡 hecho, falta una comprobación qu
 | Fase | Estado | Qué hay | Qué falta |
 |---|---|---|---|
 | **0. Limpieza** | ✅ | Repo ordenado, especificación única ([PRODUCTO.md](PRODUCTO.md)), modelo de IA configurable | — |
-| **1. Simplificar UX** | ✅ | 3 secciones, 4 colores + Luego, tarjeta «Ahora», energía, «No sé por dónde empezar» | Recordatorios por lugar (necesita app nativa con geolocalización) |
-| **2. Jarvis v1** | ✅ | Herramientas, memoria, resumen del día, voz de entrada y salida | Activarlo con `ANTHROPIC_API_KEY`; avisos de transición antes de un evento (depende del calendario, Fase 5) |
+| **1. Simplificar UX** | ✅ | 3 secciones, 4 colores + Luego, tarjeta «Ahora», energía, «No sé por dónde empezar» | — (recordatorios por lugar descartados el 2026-12-01: gastan batería y piden ubicación) |
+| **2. Jarvis v1** | ✅ | Herramientas, memoria, resumen del día, voz de entrada y salida. Con Claude (`ANTHROPIC_API_KEY`) o Gemini (`GEMINI_API_KEY`, desde el 2026-12-02); avisos de transición en la Fase 45 | Probar las herramientas desde la app con una IA real (por la API, el 2026-12-02, con Gemini: OK) |
 | **3. Backend único** | ✅ | Python + SQLite, mismos contratos; HTTPS con Caddy (perfil `https`) | — (`backend/` Spring retirado el 2026-11-27) |
 | **4. Frontend modular** | 🟡 | Acciones `data-on-*`, plantillas que escapan, ESLint y comprobación de tipos | Módulos ES con un bundle, componentes, store central y E2E con Playwright. A propósito: solo se puede validar en un navegador, con CI |
 | **5. Integraciones** | 🔒 | Nada todavía | Google Calendar y Gmail con OAuth (hace falta tu *Client ID* de Google Cloud); Whisper en servidor para voz en iOS/Firefox |
-| **6. Móvil nativo** | 🟡 | Tres widgets Android (lista de pendientes, añadir pendiente, soltar) | Compilado el 2026-11-30; probar en un teléfono; Capacitor; widget de «Ahora» |
+| **6. Móvil nativo** | 🟡 | Cuatro widgets Android: lista de pendientes, añadir pendiente, soltar y **Ahora** (2026-12-02) | Compilar el APK con el widget «Ahora» y probarlo todo en un teléfono. Capacitor descartado el 2026-12-01: ya hay app Android |
 
 ### 7.2 Fases añadidas (7 a 16)
 
@@ -274,7 +274,11 @@ Fases 37 a 41 probadas en Docker el 2026-11-30; sin ver en un navegador. **Fase 
 
 No reutilizar código de Kept (figura como AGPL-3.0) ni de DoubleDone (sin licencia clara): solo ideas.
 
-Las herramientas de Nexus (Jarvis en el código) añadidas desde la Fase 20 no se han probado contra la API real.
+Las herramientas de Nexus (Jarvis en el código) añadidas desde la Fase 20 no se han probado contra la API de Claude. Con Gemini, el 2026-12-02 se probó por la API un ciclo completo (petición, `anadir_a_lista`, resultado y respuesta), no desde la app.
+
+**Nexus con Gemini (2026-12-02).** `jarvis.py` traduce los bloques que guarda el navegador al formato de Gemini y vuelta, así que el bucle del navegador no cambia. Prioridad automática: Claude si hay credencial, si no Gemini, si no local. Modelos de `NEXUS_AI_MODELS` en orden y `gemini-flash-lite-latest` como último recurso: en la prueba real los modelos grandes daban 503 por demanda y el «lite» respondió. Lo que se dice a Nexus y el contexto que la app adjunta (proyectos, listas, agenda) se envían a Google.
+
+**Widget «Ahora» (2026-12-02).** La web calcula la propuesta con la misma función que la pantalla (`propuestaAhora`) y la entrega al widget con `NexusNative.publishAhora` solo cuando cambia. El widget muestra proyecto, tarea, minutos y energía; tocarlo abre Ahora. Si la propuesta tiene más de 6 horas, lo dice en vez de darla por actual. Sin compilar todavía: falta memoria libre en el equipo.
 
 ### 7.3d Fases 43 a 52 (2026-12-01)
 
@@ -309,7 +313,7 @@ Las fases 0 a 42 están en `main` y las 43 a 52 en `development`, salvo la 5, qu
 | 8 | Credenciales de Google ([GUIA_GOOGLE.md](GUIA_GOOGLE.md)) | Usuario |
 | 9 | Fase 5: Calendar automático (la 43 ya importa `.ics`); Gmail después | Desarrollo, tras el 8 |
 | 10 | Nexus con IA: `ANTHROPIC_API_KEY` y prueba real (opcional) | Usuario |
-| 11 | Más adelante: terminar la 4 y la 6, Whisper, Capacitor, recordatorios por lugar | Desarrollo |
+| 11 | Más adelante: terminar la 4 y la 6, Whisper (Capacitor y recordatorios por lugar, descartados) | Desarrollo |
 
 Ramas: `development` (trabajo), `movil` (Android) y `main` (probado). Se prueba en local, sin CI: tras varios cambios se levanta Docker, se pasan los tests y, si salen bien, se sube el PR; después se borra el Docker de pruebas.
 

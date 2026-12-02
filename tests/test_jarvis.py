@@ -11,7 +11,7 @@ import jarvis  # noqa: E402
 
 @pytest.fixture(autouse=True)
 def limpio(monkeypatch):
-    for k in ("NEXUS_AI_PROVIDER", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE"):
+    for k in ("NEXUS_AI_PROVIDER", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE", "GEMINI_API_KEY", "NEXUS_AI_MODELS"):
         monkeypatch.delenv(k, raising=False)
     jarvis.reset_for_tests()
     yield
@@ -69,3 +69,68 @@ def test_proveedor_claude_devuelve_bloques_intactos(monkeypatch):
     assert llamadas["model"] == "claude-opus-5-5"
     assert "thinking" not in llamadas and llamadas["output_config"] == {"effort": "low"}
     assert llamadas["fallbacks"] == "default"
+
+
+def test_con_clave_de_gemini_elige_gemini(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    assert jarvis.status()["provider"] == "gemini"
+    jarvis.reset_for_tests()
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "a")
+    monkeypatch.setenv("NEXUS_AI_PROVIDER", "gemini")
+    assert jarvis.status()["provider"] == "gemini"
+
+
+def test_gemini_traduce_en_los_dos_sentidos(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    monkeypatch.setenv("NEXUS_AI_MODELS", "retirado, bueno")
+    prov = jarvis.GeminiProvider()
+    enviados = []
+
+    def post(model, body):
+        enviados.append((model, body))
+        if model == "retirado":
+            return 404, None
+        return 200, {"modelVersion": "bueno-001", "candidates": [{"finishReason": "STOP", "content": {"parts": [
+            {"text": "pensando", "thought": True},
+            {"text": "Lo apunto."},
+            {"functionCall": {"name": "soltar_pensamiento", "args": {"texto": "pan", "categoria": "auto"}}, "thoughtSignature": "firma"}]}}]}
+    monkeypatch.setattr(prov, "_post", post)
+    historial = [
+        {"role": "user", "content": "hola"},
+        {"role": "assistant", "content": [{"type": "tool_use", "id": "call_1", "name": "ver_agenda", "input": {}, "thought_signature": "s0"},
+                                          {"type": "tool_use", "id": "hb_0_x", "name": "ver_tareas", "input": {}}]},
+        {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "call_1", "content": "Nada hoy"},
+                                     {"type": "tool_result", "tool_use_id": "hb_0_x", "content": "Ninguna"}]},
+    ]
+    out = prov.run_turn(historial)
+    assert [m for m, _ in enviados] == ["retirado", "bueno"]
+    assert prov.models == ["retirado", "bueno", "gemini-flash-lite-latest"]
+    body = enviados[-1][1]
+    # Su id vuelve a Gemini; el que pone este módulo, no
+    assert body["contents"][1] == {"role": "model", "parts": [
+        {"functionCall": {"name": "ver_agenda", "args": {}, "id": "call_1"}, "thoughtSignature": "s0"},
+        {"functionCall": {"name": "ver_tareas", "args": {}}}]}
+    assert body["contents"][2]["parts"] == [
+        {"functionResponse": {"name": "ver_agenda", "response": {"resultado": "Nada hoy"}, "id": "call_1"}},
+        {"functionResponse": {"name": "ver_tareas", "response": {"resultado": "Ninguna"}}}]
+    assert body["tools"][0]["functionDeclarations"][0]["parametersJsonSchema"]["additionalProperties"] is False
+    assert out["provider"] == "gemini" and out["model"] == "bueno-001" and out["stop_reason"] == "tool_use"
+    assert out["content"][0] == {"type": "text", "text": "Lo apunto."}
+    llamada = out["content"][1]
+    assert llamada["name"] == "soltar_pensamiento" and llamada["thought_signature"] == "firma" and llamada["id"]
+
+
+@pytest.mark.parametrize("code,status", [(403, 502), (429, 429), (0, 503), (503, 503), (500, 502)])
+def test_gemini_errores_sin_filtrar_detalles(monkeypatch, code, status):
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    prov = jarvis.GeminiProvider()
+    monkeypatch.setattr(prov, "_post", lambda m, b: (code, None))
+    with pytest.raises(jarvis.JarvisError) as e:
+        prov.run_turn([{"role": "user", "content": "hola"}])
+    assert e.value.status == status and "k" != str(e.value)
+    # 503 y 429 dependen del modelo: se prueba también el de último recurso
+    llamadas = []
+    monkeypatch.setattr(prov, "_post", lambda m, b: (llamadas.append(m), (code, None))[1])
+    with pytest.raises(jarvis.JarvisError):
+        prov.run_turn([{"role": "user", "content": "hola"}])
+    assert len(llamadas) == (2 if code in (429, 503, 0, 500) else 1)

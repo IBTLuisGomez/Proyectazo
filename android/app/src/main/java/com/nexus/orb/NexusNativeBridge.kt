@@ -52,6 +52,12 @@ class NexusNativeBridge(private val context: Context) {
         NotasWidgets.refreshAll(context)
     }
 
+    /** Lo que propone la pantalla Ahora (JSON), para el widget «Ahora». */
+    @JavascriptInterface
+    fun publishAhora(json: String) {
+        com.nexus.orb.notas.AhoraWidget.guardar(context, json)
+    }
+
     /** Dirección de la API y sesión, para que el widget pueda sincronizar con la app cerrada. Vacío = sin sesión. */
     @JavascriptInterface
     fun setSession(apiBase: String, token: String) {

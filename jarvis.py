@@ -5,8 +5,9 @@ funciones que crean tareas, avisos, etc. Este módulo solo hace UNA llamada al m
 recibe la conversación, devuelve los bloques de la respuesta (texto y/o tool_use) tal cual,
 y el navegador ejecuta las herramientas y vuelve a llamar con los tool_result.
 
-Proveedor configurable con NEXUS_AI_PROVIDER:
+Proveedor configurable con NEXUS_AI_PROVIDER (vacío: claude si hay credencial de Anthropic, si no gemini si hay GEMINI_API_KEY, si no local):
   - "claude": API de Anthropic (requiere ANTHROPIC_API_KEY u otra credencial del SDK).
+  - "gemini": API de Google con GEMINI_API_KEY y los modelos de NEXUS_AI_MODELS.
   - "local" (por defecto si no hay credencial): no hay modelo; la app usa su intérprete local.
 """
 import os
@@ -250,6 +251,126 @@ class ClaudeProvider:
         }
 
 
+class GeminiProvider:
+    """Gemini por REST. Traduce el historial (bloques al estilo Anthropic, que es lo que guarda el
+    navegador) al formato de Gemini y la respuesta de vuelta, así el bucle del navegador no cambia."""
+    name = "gemini"
+    URL = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
+    LITE = "gemini-flash-lite-latest"
+    OWN_ID = "hb_"  # ids que pone este módulo cuando Gemini no da uno: no se le devuelven
+
+    def __init__(self):
+        self.key = (os.getenv("GEMINI_API_KEY") or "").strip()
+        if not self.key:
+            raise RuntimeError("falta GEMINI_API_KEY")
+        raw = os.getenv("NEXUS_AI_MODELS") or "gemini-flash-latest"
+        self.models = [m.strip() for m in raw.split(",") if m.strip()]
+        # Los modelos grandes dan 503 cuando hay mucha demanda; el «lite» casi nunca: queda de último recurso
+        if self.LITE not in self.models:
+            self.models.append(self.LITE)
+        self.model = self.models[0]
+        self.tools = [{"functionDeclarations": [
+            {"name": t["name"], "description": t["description"], "parametersJsonSchema": t["input_schema"]} for t in TOOLS]}]
+
+    @staticmethod
+    def to_contents(messages):
+        names, contents = {}, []
+        for m in messages:
+            blocks = m["content"] if isinstance(m["content"], list) else [{"type": "text", "text": m["content"]}]
+            parts = []
+            for b in blocks:
+                t = b.get("type")
+                if t == "text" and b.get("text"):
+                    part = {"text": b["text"]}
+                elif t == "tool_use":
+                    names[b.get("id")] = b.get("name")
+                    part = {"functionCall": {"name": b.get("name"), "args": b.get("input") or {}}}
+                    if b.get("id") and not str(b["id"]).startswith(GeminiProvider.OWN_ID):
+                        part["functionCall"]["id"] = b["id"]
+                elif t == "tool_result":
+                    c = b.get("content")
+                    if isinstance(c, list):
+                        c = " ".join(x.get("text", "") for x in c if isinstance(x, dict))
+                    part = {"functionResponse": {"name": names.get(b.get("tool_use_id"), "desconocida"),
+                                                 "response": {"error" if b.get("is_error") else "resultado": c if c is not None else ""}}}
+                    if b.get("tool_use_id") and not str(b["tool_use_id"]).startswith(GeminiProvider.OWN_ID):
+                        part["functionResponse"]["id"] = b["tool_use_id"]
+                else:
+                    continue
+                # Gemini exige recibir de vuelta la firma de su razonamiento junto a cada llamada
+                if b.get("thought_signature"):
+                    part["thoughtSignature"] = b["thought_signature"]
+                parts.append(part)
+            if parts:
+                contents.append({"role": "model" if m["role"] == "assistant" else "user", "parts": parts})
+        return contents
+
+    @staticmethod
+    def to_blocks(data):
+        cand = (data.get("candidates") or [{}])[0]
+        blocks = []
+        for i, p in enumerate((cand.get("content") or {}).get("parts") or []):
+            if p.get("thought"):
+                continue
+            if "functionCall" in p:
+                fc = p["functionCall"]
+                b = {"type": "tool_use", "id": fc.get("id") or f"{GeminiProvider.OWN_ID}{i}_{os.urandom(6).hex()}", "name": fc.get("name"), "input": fc.get("args") or {}}
+            elif p.get("text"):
+                b = {"type": "text", "text": p["text"]}
+            else:
+                continue
+            if p.get("thoughtSignature"):
+                b["thought_signature"] = p["thoughtSignature"]
+            blocks.append(b)
+        fin = cand.get("finishReason")
+        if any(b["type"] == "tool_use" for b in blocks):
+            stop = "tool_use"
+        elif fin == "MAX_TOKENS":
+            stop = "max_tokens"
+        elif fin in ("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "RECITATION") or (data.get("promptFeedback") or {}).get("blockReason"):
+            stop = "refusal"
+        else:
+            stop = "end_turn"
+        return blocks, stop
+
+    def _post(self, model, body):
+        import json
+        import urllib.error
+        import urllib.request
+        req = urllib.request.Request(self.URL.format(model), data=json.dumps(body).encode(), method="POST",
+                                     headers={"Content-Type": "application/json", "x-goog-api-key": self.key})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return 200, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, None
+        except (urllib.error.URLError, TimeoutError):
+            return 0, None
+
+    def run_turn(self, messages):
+        body = {"systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]}, "contents": self.to_contents(messages),
+                "tools": self.tools, "generationConfig": {"maxOutputTokens": 8192}}
+        code = 0
+        for model in self.models:  # si un modelo se retira o falla, se prueba el siguiente
+            code, data = self._post(model, body)
+            if code == 200:
+                blocks, stop = self.to_blocks(data)
+                return {"provider": self.name, "model": data.get("modelVersion") or model, "stop_reason": stop, "content": blocks}
+            if code in (400, 401, 403):
+                break  # el siguiente modelo daría lo mismo (429 y 503 dependen del modelo: se sigue)
+        if code in (401, 403):
+            raise JarvisError("Credencial de Gemini no válida", 502)
+        if code == 400:
+            raise JarvisError("Petición rechazada por la API de Gemini", 400)
+        if code == 429:
+            raise JarvisError("Límite de uso de la API alcanzado; prueba en un minuto", 429)
+        if code == 0:
+            raise JarvisError("Sin conexión con la API de Gemini", 503)
+        if code == 503:
+            raise JarvisError("Gemini está saturado ahora mismo; prueba en unos minutos", 503)
+        raise JarvisError(f"Error de la API de Gemini ({code})", 502)
+
+
 def _has_anthropic_credentials():
     return any(os.getenv(k) for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE"))
 
@@ -263,10 +384,13 @@ def get_provider():
     global _provider, _provider_error
     if _provider is not None or _provider_error is not None:
         return _provider
-    wanted = (os.getenv("NEXUS_AI_PROVIDER") or ("claude" if _has_anthropic_credentials() else "local")).lower()
+    auto = "claude" if _has_anthropic_credentials() else ("gemini" if (os.getenv("GEMINI_API_KEY") or "").strip() else "local")
+    wanted = (os.getenv("NEXUS_AI_PROVIDER") or auto).strip().lower()
     try:
         if wanted == "claude":
             _provider = ClaudeProvider()
+        elif wanted == "gemini":
+            _provider = GeminiProvider()
         else:
             _provider_error = "local"
     except Exception as e:  # SDK no instalado o mal configurado

@@ -40,6 +40,7 @@ class MainActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_OPEN_NOTAS = "open_notas"
         const val EXTRA_OPEN_NOTA_ID = "open_nota_id"
+        const val EXTRA_OPEN_VIEW = "open_view"
     }
 
     private fun getServerUrl(): String {
@@ -69,6 +70,8 @@ class MainActivity : AppCompatActivity() {
         if (intent?.getBooleanExtra(EXTRA_OPEN_NOTAS, false) == true) {
             pendingNotaId = safeId(intent.getStringExtra(EXTRA_OPEN_NOTA_ID))
             webView.loadUrl(if (url.contains("#")) url else "$url#notas")
+        } else if (intent?.getStringExtra(EXTRA_OPEN_VIEW) == "ahora") {
+            webView.loadUrl(if (url.contains("#")) url else "$url#ahora")
         } else {
             webView.loadUrl(url)
         }
@@ -78,6 +81,11 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent.getStringExtra(EXTRA_OPEN_VIEW) == "ahora") {
+            // Solo la vista fija «ahora»: nada que venga del intent llega al JavaScript
+            if (pageReady) webView.evaluateJavascript("if(typeof app!=='undefined'&&app&&app.navigate)app.navigate('ahora');", null)
+            return
+        }
         if (!intent.getBooleanExtra(EXTRA_OPEN_NOTAS, false)) return
         pendingNotaId = safeId(intent.getStringExtra(EXTRA_OPEN_NOTA_ID))
         if (pageReady) openNotasInPage()

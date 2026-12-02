@@ -1,6 +1,6 @@
 # Hive Brain — especificación vigente del producto
 
-Este es el **único** documento que describe qué es la app y cómo debe comportarse. Las especificaciones anteriores (PDFs de Claude/GPT/DeepSeek, la descripción de los 9 colores, la v1.1) están en [archivo/](archivo/) solo como referencia histórica. La hoja de ruta está en [PROPUESTA_MEJORA.md](PROPUESTA_MEJORA.md).
+Este es el **único** documento que describe qué es la app y cómo debe comportarse. Las especificaciones anteriores (PDFs de Claude/GPT/DeepSeek, la descripción de los 9 colores, la v1.1) se retiraron el 2026-12-02; siguen en el historial de git (`git log -- docs/archivo`). La hoja de ruta está en [PROPUESTA_MEJORA.md](PROPUESTA_MEJORA.md).
 
 ## Para quién y para qué
 Una persona con TDAH que lleva varios proyectos a la vez. La app debe **quitar decisiones**, no añadirlas: capturar sin pensar, decir qué hacer ahora y recordar por ella. A medio plazo funciona como un asistente personal (Nexus) que conversa, recuerda y avisa por iniciativa propia.

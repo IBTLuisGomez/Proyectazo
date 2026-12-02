@@ -39,4 +39,14 @@
     <string name="config_titulo">¿Qué lista quieres ver?</string>
     <string name="config_vacio">Aún no hay listas. Coloca el widget y toca + para crear «Pendientes», o créalas en la app (Repasar → Listas).</string>
     <string name="config_aceptar">Colocar</string>
+    <string name="widget_ahora_nombre">Ahora</string>
+    <string name="widget_ahora_descripcion">La única tarea que toca ahora, según tu energía. Tócalo para empezar.</string>
+    <string name="widget_ahora_abrir">Abrir Ahora en Hive Brain</string>
+    <string name="widget_ahora_sin_datos">Abre Hive Brain una vez para ver aquí qué toca.</string>
+    <string name="widget_ahora_sin_tareas">Nada propuesto. Toca para elegir.</string>
+    <string name="widget_ahora_detalle">~%1$d min · %2$s</string>
+    <string name="widget_ahora_energia_baja">energía baja</string>
+    <string name="widget_ahora_energia_media">energía media</string>
+    <string name="widget_ahora_energia_alta">energía alta</string>
+    <string name="widget_ahora_antiguo">Propuesta de las %1$s: abre la app para ponerla al día</string>
 </resources>
