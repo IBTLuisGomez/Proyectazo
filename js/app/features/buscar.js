@@ -83,7 +83,15 @@ const BuscarCore = (() => {
   const gastos = docs => [['fecha', 'concepto', 'categoria', 'importe'],
     ...(docs || []).filter(d => d && !d.deleted).sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1)).map(d => [String(d.createdAt || '').slice(0, 10), d.note, d.category, Number(d.amount)])];
 
-  return { indice, buscar, markdown, csv, gastos };
+  // Fase 60: copia completa en JSON para guardarla aparte (los datos de la app, sin claves)
+  const COPIA = ['projects', 'pensadero', 'notas', 'modulos', 'energy', 'settings'];
+  function copia(state, fecha) {
+    const datos = {};
+    for (const k of COPIA) if (state && state[k] !== undefined) datos[k] = state[k];
+    return JSON.stringify({ app: 'Hive Brain', version: 1, fecha, datos }, null, 2);
+  }
+
+  return { indice, buscar, markdown, csv, gastos, copia };
 })();
 
 defineAppMethods({
@@ -152,6 +160,11 @@ defineAppMethods({
     this.descargarTexto(`hivebrain-${hoy}.md`, BuscarCore.markdown(this.state, hoy), 'text/markdown');
   },
 
+  exportarCopia() {
+    const hoy = new Date().toISOString().slice(0, 10);
+    this.descargarTexto(`hivebrain-copia-${hoy}.json`, BuscarCore.copia(this.state, hoy), 'application/json');
+  },
+
   exportarGastos() {
     this.descargarTexto(`gastos-${FocoCore.claveDia(Date.now())}.csv`, BuscarCore.csv(BuscarCore.gastos(this.modVivos('expenses'))), 'text/csv');
   },
@@ -162,7 +175,7 @@ defineAppMethods({
       <section class="p-4 rounded-3xl theme-card border theme-border space-y-3">
         <div><h3 class="font-display font-bold text-base">📤 Llevarte tus datos</h3>
         <p class="text-[11px] theme-text-muted mt-1">Para leer fuera de la app. El Baúl no se incluye. La copia completa está en Ajustes.</p></div>
-        <div class="flex gap-2 flex-wrap">${boton('exportarMarkdown', 'Proyectos y listas (.md)')}${this.moduloActivo('finanzas') ? boton('exportarGastos', 'Gastos (.csv)') : ''}</div>
+        <div class="flex gap-2 flex-wrap">${boton('exportarMarkdown', 'Proyectos y listas (.md)')}${boton('exportarCopia', 'Copia completa (.json)')}${this.moduloActivo('finanzas') ? boton('exportarGastos', 'Gastos (.csv)') : ''}</div>
       </section>`);
   }
 });

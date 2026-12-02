@@ -271,3 +271,56 @@ test('Nexus y la agenda: apunta, consulta y busca sin sacar el Baúl, gastos ni 
   assert.equal(run(app, 'buscar', { texto: 'secreto' }).content, 'Nada con eso.');
   assert.match(run(app, 'buscar', { texto: 'paper' }).content, /Leer paper/);
 });
+
+test('Fases 53-57: completar tareas y consultar Soltar, hábitos, personas y gastos', () => {
+  const app = appConModulos(['habitos', 'personas', 'finanzas']);
+  app.moveTaskToColumn = (pid, tid, col) => { app.state.projects.find(p => p.id === pid).tasks.find(t => t.id === tid).column = col; };
+  assert.match(run(app, 'completar_tarea', { proyecto: null, tarea: 'paper' }).content, /Hecha: Leer paper \(CytoHelix\)/);
+  assert.equal(app.state.projects[0].tasks[0].column, 'victorias');
+  assert.equal(run(app, 'completar_tarea', { proyecto: null, tarea: 'paper' }).is_error, true, 'ya estaba hecha');
+
+  assert.equal(run(app, 'ver_pensamientos', {}).content, 'Soltar está vacío.');
+  app.state.pensadero = [{ content: 'idea' }, { content: 'pagar luz', category: 'humo_rojo' }, { content: 'vieja', isResolved: true }, { content: 'oculta', inBaul: true }];
+  assert.equal(run(app, 'ver_pensamientos', {}).content, '2 sin repasar:\n🔴 pagar luz\nidea');
+
+  assert.equal(run(app, 'ver_habitos', {}).content, 'No hay hábitos.');
+  app.docs.habits.push(HabitosCore.crear({ name: 'Agua' }));
+  assert.match(run(app, 'ver_habitos', {}).content, /Faltan hoy: Agua\nAgua: racha 0, 0 de 7 días/);
+  run(app, 'marcar_habito', { habito: 'agua', hecho: true });
+  assert.match(run(app, 'ver_habitos', {}).content, /Hoy no falta ninguno\.\nAgua: racha 1, 1 de 7/);
+
+  assert.match(run(app, 'ver_personas', {}).content, /Nadie pendiente/);
+  const hace = new Date(Date.now() - 20 * 864e5).toISOString();
+  app.docs.people.push({ ...PersonasCore.crear({ name: 'Ana', everyDays: 7 }), createdAt: hace });
+  assert.match(run(app, 'ver_personas', {}).content, /Hace 20 días que no hablas con Ana/);
+
+  run(app, 'apuntar_gasto', { cantidad: 65, concepto: 'café' });
+  assert.match(run(app, 'ver_gastos', {}).content, /Semana: \$65\. Mes: \$65\.[\s\S]*comida \$65 \(100%\)/);
+
+  const apagado = appConModulos([]);
+  for (const n of ['ver_habitos', 'ver_personas', 'ver_gastos']) assert.match(run(apagado, n, {}).content, /apagado/);
+});
+
+test('Fase 58: el mes frente al anterior', () => {
+  const ahora = new Date(2026, 11, 15).getTime();
+  const g = (d, amount) => ({ ...FinanzasCore.crear({ amount, note: 'x' }), createdAt: new Date(d).toISOString() });
+  const t = FinanzasCore.totales([g(new Date(2026, 11, 2), 300), g(new Date(2026, 10, 20), 100), g(new Date(2026, 9, 20), 999)], ahora);
+  assert.deepEqual([t.mes, t.mesAnterior], [300, 100]);
+  assert.equal(FinanzasCore.comparacion(t), '$200 más que el mes pasado ($100).');
+  assert.equal(FinanzasCore.comparacion({ mes: 50, mesAnterior: 0 }), '');
+  assert.equal(FinanzasCore.comparacion({ mes: 50, mesAnterior: 80 }), '$30 menos que el mes pasado ($80).');
+});
+
+test('Fase 59: ver_agenda acepta los días (1 a 30)', () => {
+  const app = appConModulos(['agenda']);
+  const docs = [AgendaCore.crear({ title: 'Lejos', start: new Date(Date.now() + 20 * 864e5).toISOString() })];
+  app.modVivos = () => docs;
+  assert.equal(run(app, 'ver_agenda', { dias: null }).content, 'Nada en 7 días.');
+  assert.match(run(app, 'ver_agenda', { dias: 25 }).content, /Lejos/);
+  assert.equal(run(app, 'ver_agenda', { dias: 1 }).content, 'Nada en 1 día.');
+});
+
+test('Fase 60: la copia JSON guarda los datos y nada más', () => {
+  const c = JSON.parse(BuscarCore.copia({ projects: [{ id: 'p' }], notas: [], otro: 'no', settings: { theme: 't' } }, '2026-12-02'));
+  assert.deepEqual(c, { app: 'Hive Brain', version: 1, fecha: '2026-12-02', datos: { projects: [{ id: 'p' }], notas: [], settings: { theme: 't' } } });
+});

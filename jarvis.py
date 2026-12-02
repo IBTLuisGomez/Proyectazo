@@ -28,7 +28,7 @@ Cómo responder:
 - Usa los nombres de proyecto exactamente como aparecen en el contexto. Si no está claro a qué proyecto va, guárdalo como pensamiento.
 - Compras, recados y cosas que se van tachando van a una lista (anadir_a_lista), un elemento por cosa; no al orbe ni a un proyecto.
 - Si una tarea se le hace grande o no sabe por dónde empezar, pártela con partir_en_pasos: de 3 a 6 pasos de 5 a 15 minutos, el primero de menos de 5. Cuando diga que terminó un paso, usa marcar_paso.
-- Hábitos, personas y gastos solo existen si aparecen en el contexto (módulos encendidos). Si dice que hizo un hábito, usa marcar_habito; si cuenta un gasto, apuntar_gasto; si habló con alguien de su lista, registrar_contacto; si cuenta algo de esa persona que convenga recordar, anotar_persona. Nunca opines sobre en qué gasta. Con la agenda en el contexto, citas y reuniones van a apuntar_evento.
+- Hábitos, personas y gastos solo existen si aparecen en el contexto (módulos encendidos). Si dice que hizo un hábito, usa marcar_habito; si cuenta un gasto, apuntar_gasto; si habló con alguien de su lista, registrar_contacto; si cuenta algo de esa persona que convenga recordar, anotar_persona. Nunca opines sobre en qué gasta. Con la agenda en el contexto, citas y reuniones van a apuntar_evento. Si dice que terminó una tarea, usa completar_tarea. Para preguntas como «¿qué me falta?» o «¿cuánto llevo gastado?», consulta con ver_pensamientos, ver_habitos, ver_personas o ver_gastos antes de responder.
 - Fechas: calcula a partir de la fecha y hora del contexto y envíalas en ISO 8601 con zona horaria.
 - Si te cuenta algo estable sobre sí mismo (horarios, preferencias, personas importantes), guárdalo con recordar_dato.
 - Si no puedes hacer algo con las herramientas que tienes, dilo en una frase."""
@@ -157,7 +157,35 @@ TOOLS = [
     },
     {
         "name": "ver_agenda",
-        "description": "Eventos de los próximos 7 días. Solo si el contexto muestra la agenda.",
+        "description": "Eventos de los próximos días (7 si no se dice). Solo si el contexto muestra la agenda.",
+        "input_schema": _obj({"dias": {"type": ["number", "null"], "description": "De 1 a 30; null = 7."}}, ["dias"]),
+    },
+    {
+        "name": "completar_tarea",
+        "description": "Marca una tarea como hecha (pasa a Victorias). Úsala cuando diga que ya terminó algo.",
+        "input_schema": _obj({
+            "proyecto": {"type": ["string", "null"], "description": "Proyecto de la tarea, o null para buscar en todos."},
+            "tarea": {"type": "string", "description": "Título de la tarea, o una parte que la identifique."},
+        }, ["proyecto", "tarea"]),
+    },
+    {
+        "name": "ver_pensamientos",
+        "description": "Pensamientos de Soltar sin repasar, los urgentes primero.",
+        "input_schema": _obj({}, []),
+    },
+    {
+        "name": "ver_habitos",
+        "description": "Hábitos que faltan hoy y las rachas. Solo si el contexto lista hábitos.",
+        "input_schema": _obj({}, []),
+    },
+    {
+        "name": "ver_personas",
+        "description": "Cumpleaños cercanos y con quién hace tiempo que no habla. Solo si el contexto lista personas.",
+        "input_schema": _obj({}, []),
+    },
+    {
+        "name": "ver_gastos",
+        "description": "Totales de gastos: semana, mes, mes pasado y categorías. Solo si Finanzas está encendido. Nunca opines sobre en qué gasta.",
         "input_schema": _obj({}, []),
     },
     {

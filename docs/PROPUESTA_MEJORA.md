@@ -297,6 +297,21 @@ Con tests automáticos; **sin ver en un navegador real**, por eso van en 🟡.
 | **51. Nexus y la agenda** | 🟡 | `apuntar_evento`, `ver_agenda`, `buscar`; sin probar con la API real | `js/app/features/jarvis.js`, `jarvis.py` |
 | **52. MCP** | 🟡 | Claude u otro cliente lee y apunta ([GUIA_MCP.md](GUIA_MCP.md)) | `scripts/mcp_hivebrain.py` |
 
+### 7.3e Fases 53 a 62 (2026-12-02)
+
+| Fase | Estado | Qué hace | Dónde |
+|---|---|---|---|
+| **53. Terminar por voz** | 🟡 | Nexus: `completar_tarea` pasa una tarea a Victorias | `js/app/features/jarvis.js`, `jarvis.py` |
+| **54. ¿Qué tengo en Soltar?** | 🟡 | `ver_pensamientos`, lo urgente primero; el Baúl no sale | los mismos |
+| **55. ¿Qué hábitos me faltan?** | 🟡 | `ver_habitos`: lo que falta hoy, rachas y días de la semana | los mismos |
+| **56. ¿Con quién hablo?** | 🟡 | `ver_personas`: cumpleaños cercanos y contactos atrasados | los mismos |
+| **57. ¿Cuánto llevo?** | 🟡 | `ver_gastos`: semana, mes y categorías, sin juicios | los mismos |
+| **58. Mes frente al anterior** | 🟡 | Una línea en Finanzas y en `ver_gastos` | `js/app/modulos/finanzas.js` |
+| **59. Agenda a más días** | 🟡 | `ver_agenda` acepta de 1 a 30 días | `js/app/features/jarvis.js` |
+| **60. Copia completa** | 🟡 | Exportar todo en `.json` desde el buscador | `js/app/features/buscar.js` |
+| **61. APK 1.1.0** | 🟡 | `versionCode` 2: se instala encima de la 1.0.0 sin desinstalar | `android/app/build.gradle.kts` |
+| **62. Nexus sabe consultar** | 🟡 | Las instrucciones le dicen cuándo usar las herramientas nuevas | `jarvis.py` |
+
 ### 7.4 Lo que falta, por orden recomendado
 
 Las fases 0 a 42 están en `main` y las 43 a 52 en `development`, salvo la 5, que no ha empezado, y partes de la 4 y la 6. Android compila y tiene clave de firma fija (PR #29, 2026-11-30). No hay PRs abiertos. Última prueba: 113 tests JS, 61 Python y Docker 22/22 y 12/12, antes del PR #29, que solo toca Android. No conviene añadir fases antes del paso 5.

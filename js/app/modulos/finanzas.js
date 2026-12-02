@@ -89,14 +89,17 @@ const FinanzasCore = (() => {
   function totales(gastos, ahoraMs) {
     const semanaDesde = inicioSemana(ahoraMs);
     const mesDesde = inicioMes(ahoraMs);
+    const antesDesde = inicioMes(mesDesde - 1);
     let semana = 0;
     let mes = 0;
+    let mesAnterior = 0;
     let impulsos = 0;
     const cats = {};
     for (const g of gastos || []) {
       if (!g || g.deleted || !(g.amount > 0)) continue;
       const at = tiempo(g.createdAt);
       if (at >= semanaDesde) semana += g.amount;
+      if (at >= antesDesde && at < mesDesde) mesAnterior += g.amount;
       if (at >= mesDesde) {
         mes += g.amount;
         cats[g.category || 'otros'] = (cats[g.category || 'otros'] || 0) + g.amount;
@@ -104,14 +107,22 @@ const FinanzasCore = (() => {
       }
     }
     const porCategoria = Object.entries(cats).map(([categoriaId, total]) => ({ categoria: categoriaId, total: redondear(total), pct: mes ? Math.round((total / mes) * 100) : 0 })).sort((a, b) => b.total - a.total);
-    return { semana: redondear(semana), mes: redondear(mes), impulsos: redondear(impulsos), porCategoria };
+    return { semana: redondear(semana), mes: redondear(mes), mesAnterior: redondear(mesAnterior), impulsos: redondear(impulsos), porCategoria };
   }
 
   const recientes = (gastos, n = 15) => (gastos || []).filter(g => g && !g.deleted).sort((a, b) => tiempo(b.createdAt) - tiempo(a.createdAt)).slice(0, n);
 
+  // Fase 58: el mes en curso frente al anterior, solo como dato («$300 más que el mes pasado»)
+  function comparacion(t) {
+    if (!t.mesAnterior) return '';
+    const dif = redondear(t.mes - t.mesAnterior);
+    if (Math.abs(dif) < 1) return 'Igual que el mes pasado.';
+    return `${dinero(Math.abs(dif))} ${dif > 0 ? 'más' : 'menos'} que el mes pasado (${dinero(t.mesAnterior)}).`;
+  }
+
   const dinero = n => '$' + Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
-  return { UMBRAL_ALTO, ICONOS, interpretar, categoria, crear, esAlto, totales, recientes, dinero, inicioSemana, inicioMes };
+  return { UMBRAL_ALTO, ICONOS, interpretar, categoria, crear, esAlto, totales, comparacion, recientes, dinero, inicioSemana, inicioMes };
 })();
 
 if (typeof module !== 'undefined' && module.exports) {
@@ -153,7 +164,7 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
         </form>
         <div class="grid grid-cols-2 gap-2.5">
           <div class="p-3.5 rounded-2xl theme-card border theme-border"><p class="text-[11px] font-mono uppercase tracking-wider theme-text-muted">Esta semana</p><p class="text-xl font-display font-bold mt-0.5">${FinanzasCore.dinero(t.semana)}</p></div>
-          <div class="p-3.5 rounded-2xl theme-card border theme-border"><p class="text-[11px] font-mono uppercase tracking-wider theme-text-muted">Este mes</p><p class="text-xl font-display font-bold mt-0.5">${FinanzasCore.dinero(t.mes)}</p>${t.impulsos ? html`<p class="text-[11px] theme-text-muted">⚡ ${FinanzasCore.dinero(t.impulsos)} en impulsos</p>` : ''}</div>
+          <div class="p-3.5 rounded-2xl theme-card border theme-border"><p class="text-[11px] font-mono uppercase tracking-wider theme-text-muted">Este mes</p><p class="text-xl font-display font-bold mt-0.5">${FinanzasCore.dinero(t.mes)}</p>${t.impulsos ? html`<p class="text-[11px] theme-text-muted">⚡ ${FinanzasCore.dinero(t.impulsos)} en impulsos</p>` : ''}${t.mesAnterior ? html`<p class="text-[11px] theme-text-muted">${FinanzasCore.comparacion(t)}</p>` : ''}</div>
         </div>
         ${t.porCategoria.length ? html`
           <div class="p-3.5 rounded-2xl theme-card border theme-border space-y-2">

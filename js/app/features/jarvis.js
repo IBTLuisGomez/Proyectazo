@@ -475,8 +475,42 @@ defineAppMethods({
         }
         case 'ver_agenda': {
           if (!this.moduloActivo('agenda')) return fail('El módulo Agenda está apagado. Se enciende en Repasar → Ajustes → Módulos.');
-          const lista = AgendaCore.proximos(this.modVivos('events'), Date.now(), 7).slice(0, 20);
-          return ok(lista.map(e => `${e.title}: ${e.allDay ? `${e.start.slice(0, 10)} (todo el día)` : `${e.start} a ${e.end}`}`).join('\n') || 'Nada en 7 días.');
+          const dias = Math.min(30, Math.max(1, Math.round(Number(input.dias)) || 7));
+          const lista = AgendaCore.proximos(this.modVivos('events'), Date.now(), dias).slice(0, 30);
+          return ok(lista.map(e => `${e.title}: ${e.allDay ? `${e.start.slice(0, 10)} (todo el día)` : `${e.start} a ${e.end}`}`).join('\n') || `Nada en ${dias} ${dias === 1 ? 'día' : 'días'}.`);
+        }
+        // Fases 53 a 57: terminar tareas y consultar lo que ya hay, sin abrir la app
+        case 'completar_tarea': {
+          const found = this.jarvisFindTask(input.tarea, input.proyecto);
+          if (!found) return fail(`No encuentro la tarea "${str(input.tarea)}" pendiente. Usa ver_tareas para ver los títulos.`);
+          this.moveTaskToColumn(found.project.id, found.task.id, 'victorias');
+          return ok(`Hecha: ${found.task.title} (${found.project.name}).`);
+        }
+        case 'ver_pensamientos': {
+          const vivos = (this.state.pensadero || []).filter(x => x && !x.inBaul && !x.isResolved && !x.deleted);
+          const orden = x => (x.category === 'humo_rojo' ? 0 : 1);
+          const lista = [...vivos].sort((a, b) => orden(a) - orden(b)).slice(0, 25);
+          return ok(lista.length ? `${vivos.length} sin repasar:\n${lista.map(x => `${x.category === 'humo_rojo' ? '🔴 ' : ''}${String(x.content || '').slice(0, 200)}`).join('\n')}` : 'Soltar está vacío.');
+        }
+        case 'ver_habitos': {
+          if (!this.moduloActivo('habitos')) return fail('El módulo Hábitos está apagado. Se enciende en Repasar → Ajustes → Módulos.');
+          const ahora = Date.now();
+          const habitos = this.modVivos('habits');
+          if (!habitos.length) return ok('No hay hábitos.');
+          const faltan = HabitosCore.pendientesHoy(habitos, ahora);
+          const rachas = habitos.map(h => `${h.name}: racha ${HabitosCore.racha(h, ahora)}, ${HabitosCore.hechosEn(h, ahora, 7)} de 7 días`);
+          return ok(`${faltan.length ? `Faltan hoy: ${faltan.map(h => h.name).join(', ')}` : 'Hoy no falta ninguno.'}\n${rachas.join('\n')}`);
+        }
+        case 'ver_personas': {
+          if (!this.moduloActivo('personas')) return fail('El módulo Personas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
+          const sug = PersonasCore.sugerencias(this.modVivos('people'), Date.now()).slice(0, 10);
+          return ok(sug.map(x => x.texto).join('\n') || 'Nadie pendiente: ni cumpleaños cerca ni contactos atrasados.');
+        }
+        case 'ver_gastos': {
+          if (!this.moduloActivo('finanzas')) return fail('El módulo Finanzas rápidas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
+          const t = FinanzasCore.totales(this.modVivos('expenses'), Date.now());
+          const cats = t.porCategoria.slice(0, 5).map(c => `${c.categoria} ${FinanzasCore.dinero(c.total)} (${c.pct}%)`).join(', ');
+          return ok(`Semana: ${FinanzasCore.dinero(t.semana)}. Mes: ${FinanzasCore.dinero(t.mes)}. ${FinanzasCore.comparacion(t)}${cats ? `\nPor categoría este mes: ${cats}.` : ''}`.trim());
         }
         case 'buscar': {
           // Los gastos y las notas sobre personas no salen del dispositivo
