@@ -691,6 +691,75 @@ defineAppMethods({
           this.modBorrar('people', persona.id);
           return ok(`${persona.name} ya no está en Personas.`);
         }
+        // Fases 93 a 101
+        case 'deshacer_tarea': {
+          const n = str(input.tarea, 200).toLowerCase();
+          const filas = [];
+          (this.state.projects || []).filter(p => !p.inBaul).forEach(p => (p.tasks || []).filter(t => t.column === 'victorias').forEach(t => filas.push({ p, t })));
+          const tt = x => String(x.t.title || '').toLowerCase();
+          const found = n && (filas.find(x => tt(x) === n) || filas.find(x => tt(x).includes(n)));
+          if (!found) return fail(`No encuentro "${str(input.tarea)}" en Victorias.`);
+          this.moveTaskToColumn(found.p.id, found.t.id, 'proximo');
+          return ok(`"${found.t.title}" vuelve a Próximo paso.`);
+        }
+        case 'marcar_todo_lista': {
+          const lista = this.jarvisFindList(input.lista);
+          if (!lista) return fail(`No existe la lista "${str(input.lista)}".`);
+          const pend = NotasCore.pendientes(lista);
+          if (!pend.length) return ok(`${lista.title} no tiene pendientes.`);
+          const ahora = new Date().toISOString();
+          pend.forEach(i => { i.done = true; i.updatedAt = ahora; });
+          this.notaCambiada(lista);
+          this.refrescarNotas();
+          return ok(`${pend.length} hechos en ${lista.title}.`);
+        }
+        case 'ultima_vez_persona': {
+          if (!this.moduloActivo('personas')) return fail('El módulo Personas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
+          const persona = PersonasCore.buscar(this.modVivos('people'), input.persona);
+          if (!persona) return fail(`No tengo a "${str(input.persona)}" en Personas.`);
+          const dias = PersonasCore.diasSinContacto(persona, Date.now());
+          return ok(persona.lastContactAt ? `Hace ${dias} ${dias === 1 ? 'día' : 'días'} que hablaste con ${persona.name}.` : `No hay ningún contacto apuntado con ${persona.name} (está en la lista desde hace ${dias} días).`);
+        }
+        case 'ver_habito': {
+          if (!this.moduloActivo('habitos')) return fail('El módulo Hábitos está apagado. Se enciende en Repasar → Ajustes → Módulos.');
+          const habito = HabitosCore.buscar(this.modVivos('habits'), input.habito);
+          if (!habito) return fail(`No existe el hábito "${str(input.habito)}".`);
+          const dias = HabitosCore.mapa(habito, Date.now(), 14).map(d => `${d.clave}: ${d.done ? 'hecho' : d.toca ? 'no' : 'no tocaba'}`);
+          return ok(`${habito.name}\n${dias.join('\n')}`);
+        }
+        case 'gastos_de': {
+          if (!this.moduloActivo('finanzas')) return fail('El módulo Finanzas rápidas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
+          const n = str(input.texto, 80).toLowerCase();
+          if (!n) return fail('Falta qué buscar.');
+          const desde = FinanzasCore.inicioMes(Date.now());
+          const lista = this.modVivos('expenses').filter(g => new Date(g.createdAt).getTime() >= desde && (g.category === n || String(g.note).toLowerCase().includes(n)));
+          if (!lista.length) return ok(`Nada de "${str(input.texto)}" este mes.`);
+          const total = lista.reduce((s, g) => s + g.amount, 0);
+          return ok(`${lista.length} ${lista.length === 1 ? 'gasto' : 'gastos'} este mes, ${FinanzasCore.dinero(total)} en total.`);
+        }
+        case 'pausar_foco': {
+          if (!this.timer || !this.timer.isRunning) return ok('El foco no estaba en marcha.');
+          this.startPauseTimer();
+          return ok(`Foco en pausa; quedan ${Math.ceil(this.timer.secondsLeft / 60)} min.`);
+        }
+        case 'ver_semana': {
+          const r = FocoCore.resumenSemana(this.state, Date.now());
+          return ok(`Esta semana: ${r.minutosFoco || 0} min de foco, ${r.victorias.length} tareas cerradas, ${r.tachados || 0} pendientes tachados, ${r.cierres || 0} días cerrados.`);
+        }
+        case 'etiquetar_lista': {
+          const lista = this.jarvisFindList(input.lista);
+          if (!lista) return fail(`No existe la lista "${str(input.lista)}".`);
+          lista.labels = NotasCore.limpiarEtiquetas(Array.isArray(input.etiquetas) ? input.etiquetas : []);
+          this.notaCambiada(lista, { meta: true });
+          this.refrescarNotas();
+          return ok(lista.labels.length ? `${lista.title}: ${lista.labels.join(', ')}.` : `${lista.title} sin etiquetas.`);
+        }
+        case 'listas_con_etiqueta': {
+          const [e] = NotasCore.limpiarEtiquetas([str(input.etiqueta, 40)]);
+          if (!e) return fail('Falta la etiqueta.');
+          const listas = NotasCore.visibles(this.listaNotas()).filter(x => NotasCore.etiquetas(x).includes(e));
+          return ok(listas.map(x => x.title || 'Sin título').join('\n') || `Ninguna lista con «${e}».`);
+        }
         case 'ver_pensamientos': {
           const vivos = (this.state.pensadero || []).filter(x => x && !x.inBaul && !x.isResolved && !x.deleted);
           const orden = x => (x.category === 'humo_rojo' ? 0 : 1);
