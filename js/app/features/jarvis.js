@@ -606,6 +606,91 @@ defineAppMethods({
           }
           return ok(dias.join('\n'));
         }
+        // Fases 83 a 91: el día, los proyectos y ordenar listas y módulos
+        case 'ver_para_hoy': {
+          const fin = new Date();
+          fin.setHours(23, 59, 59, 999);
+          const filas = [];
+          (this.state.projects || []).filter(p => !p.inBaul).forEach(p => (p.tasks || []).forEach(t => {
+            const due = t.dueAt ? new Date(t.dueAt).getTime() : NaN;
+            if (t.column !== 'victorias' && Number.isFinite(due) && due <= fin.getTime()) filas.push({ p, t, due });
+          }));
+          filas.sort((a, b) => a.due - b.due);
+          const inicio = new Date(fin);
+          inicio.setHours(0, 0, 0, 0);
+          return ok(filas.map(x => `${x.due < inicio.getTime() ? 'Vencida' : 'Hoy'}: ${x.t.title} (${x.p.name})`).join('\n') || 'Nada con fecha para hoy.');
+        }
+        case 'aplazar_tarea': {
+          const dias = Math.round(Number(input.dias));
+          if (!(dias >= 1 && dias <= 60)) return fail('Días no válidos (1 a 60).');
+          const found = this.jarvisFindTask(input.tarea, null);
+          if (!found) return fail(`No encuentro la tarea "${str(input.tarea)}" pendiente.`);
+          const antes = found.task.dueAt ? new Date(found.task.dueAt).getTime() : NaN;
+          const base = Number.isFinite(antes) && antes > Date.now() ? antes : Date.now();
+          const cuando = new Date(base + dias * 864e5).toISOString();
+          found.task.dueAt = cuando;
+          this._guardarTarea(found.task, { dueAt: cuando });
+          return ok(`"${found.task.title}" aplazada a ${this.formatDue(cuando)}. Sin culpa.`);
+        }
+        case 'ver_proyectos': {
+          const projects = (this.state.projects || []).filter(p => !p.inBaul);
+          if (!projects.length) return ok('No hay proyectos.');
+          return ok(projects.map(p => {
+            const pend = (p.tasks || []).filter(t => t.column !== 'victorias').length;
+            const dias = this.daysSince ? this.daysSince(p.lastActivity) : null;
+            return `${p.name} [${p.status || 'activo'}]: ${pend} pendientes${Number.isFinite(dias) ? `, ${dias} días sin tocar` : ''}`;
+          }).join('\n'));
+        }
+        case 'que_hago_ahora': {
+          const prop = this.propuestaAhora ? this.propuestaAhora() : null;
+          if (!prop || !prop.task) return ok('No hay nada propuesto ahora. Puedes soltar una idea o elegir un proyecto.');
+          const sig = PasosCore.siguiente(PasosCore.normalizar(prop.task.steps));
+          return ok(`Con energía ${prop.energy}: ${prop.task.title} (${prop.project.name}).${sig ? ` Primer paso: ${sig.text}` : ' Empieza por 2 minutos.'}`);
+        }
+        case 'tiempo_libre': {
+          if (!this.moduloActivo('agenda')) return fail('El módulo Agenda está apagado. Se enciende en Repasar → Ajustes → Módulos.');
+          const h = AgendaCore.hueco(this.modVivos('events'), Date.now());
+          if (!h) return ok('No hay más eventos con hora hoy: el resto del día está libre.');
+          if (h.ahora) return ok(`Ahora mismo estás en: ${h.ahora.title}.`);
+          return ok(`Quedan ${h.libre} minutos hasta ${h.siguiente.title}; ${h.util} útiles dejando margen.`);
+        }
+        case 'vaciar_hechos': {
+          const lista = this.jarvisFindList(input.lista);
+          if (!lista) return fail(`No existe la lista "${str(input.lista)}".`);
+          const hechos = NotasCore.itemsVivos(lista).filter(i => i.done);
+          if (!hechos.length) return ok(`${lista.title} no tiene nada hecho.`);
+          const ahora = new Date().toISOString();
+          hechos.forEach(i => { i.deleted = true; i.updatedAt = ahora; });
+          this.notaCambiada(lista);
+          this.refrescarNotas();
+          return ok(`${hechos.length} ${hechos.length === 1 ? 'elemento quitado' : 'elementos quitados'} de ${lista.title}.`);
+        }
+        case 'renombrar_lista': {
+          const nombre = str(input.nuevo_nombre, 300);
+          const lista = this.jarvisFindList(input.lista);
+          if (!lista) return fail(`No existe la lista "${str(input.lista)}".`);
+          if (!nombre) return fail('Falta el nombre nuevo.');
+          const antes = lista.title;
+          lista.title = nombre;
+          this.notaCambiada(lista, { meta: true });
+          this.refrescarNotas();
+          return ok(`La lista "${antes}" ahora se llama "${nombre}".`);
+        }
+        case 'quitar_habito': {
+          if (!this.moduloActivo('habitos')) return fail('El módulo Hábitos está apagado. Se enciende en Repasar → Ajustes → Módulos.');
+          const habito = HabitosCore.buscar(this.modVivos('habits'), input.habito);
+          if (!habito) return fail(`No existe el hábito "${str(input.habito)}".`);
+          this.modBorrar('habits', habito.id);
+          if (this.programarAvisosHabitos) this.programarAvisosHabitos();
+          return ok(`Hábito quitado: ${habito.name}.`);
+        }
+        case 'quitar_persona': {
+          if (!this.moduloActivo('personas')) return fail('El módulo Personas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
+          const persona = PersonasCore.buscar(this.modVivos('people'), input.persona);
+          if (!persona) return fail(`No tengo a "${str(input.persona)}" en Personas.`);
+          this.modBorrar('people', persona.id);
+          return ok(`${persona.name} ya no está en Personas.`);
+        }
         case 'ver_pensamientos': {
           const vivos = (this.state.pensadero || []).filter(x => x && !x.inBaul && !x.isResolved && !x.deleted);
           const orden = x => (x.category === 'humo_rojo' ? 0 : 1);

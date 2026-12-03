@@ -342,6 +342,23 @@ Con tests automáticos; **sin ver en un navegador real**, por eso van en 🟡.
 | **81. Próximos cumpleaños** | 🟡 | Los de los próximos 60 días en `ver_personas` | `js/app/modulos/personas.js` |
 | **82. Instrucciones** | 🟡 | Nexus sabe cuándo usar cada herramienta nueva | `jarvis.py` |
 
+### 7.3h Fases 83 a 92 (2026-12-03)
+
+| Fase | Estado | Qué hace |
+|---|---|---|
+| **83. Para hoy** | 🟡 | Nexus: `ver_para_hoy`, tareas de hoy y vencidas |
+| **84. Aplazar sin culpa** | 🟡 | `aplazar_tarea` N días (desde hoy si ya venció) |
+| **85. Proyectos** | 🟡 | `ver_proyectos`: estado, pendientes y días quieto |
+| **86. ¿Qué hago ahora?** | 🟡 | `que_hago_ahora`: la propuesta de Ahora y su primer paso |
+| **87. Tiempo libre** | 🟡 | `tiempo_libre` hasta el próximo evento |
+| **88. Vaciar hechos** | 🟡 | `vaciar_hechos` limpia lo marcado de una lista |
+| **89. Renombrar listas** | 🟡 | `renombrar_lista` |
+| **90. Quitar hábitos** | 🟡 | `quitar_habito`, confirmando antes |
+| **91. Quitar personas** | 🟡 | `quitar_persona`, confirmando antes |
+| **92. Instrucciones** | 🟡 | Nexus sabe cuándo usar cada herramienta nueva |
+
+Todas en `js/app/features/jarvis.js` y `jarvis.py`.
+
 ### 7.4 Lo que falta, por orden recomendado
 
 Las fases 0 a 42 están en `main` y las 43 a 52 en `development`, salvo la 5, que no ha empezado, y partes de la 4 y la 6. Android compila y tiene clave de firma fija (PR #29, 2026-11-30). No hay PRs abiertos. Última prueba: 113 tests JS, 61 Python y Docker 22/22 y 12/12, antes del PR #29, que solo toca Android. No conviene añadir fases antes del paso 5.

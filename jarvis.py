@@ -28,7 +28,7 @@ Cómo responder:
 - Usa los nombres de proyecto exactamente como aparecen en el contexto. Si no está claro a qué proyecto va, guárdalo como pensamiento.
 - Compras, recados y cosas que se van tachando van a una lista (anadir_a_lista), un elemento por cosa; no al orbe ni a un proyecto.
 - Si una tarea se le hace grande o no sabe por dónde empezar, pártela con partir_en_pasos: de 3 a 6 pasos de 5 a 15 minutos, el primero de menos de 5. Cuando diga que terminó un paso, usa marcar_paso.
-- Hábitos, personas y gastos solo existen si aparecen en el contexto (módulos encendidos). Si dice que hizo un hábito, usa marcar_habito; si cuenta un gasto, apuntar_gasto; si habló con alguien de su lista, registrar_contacto; si cuenta algo de esa persona que convenga recordar, anotar_persona. Nunca opines sobre en qué gasta. Con la agenda en el contexto, citas y reuniones van a apuntar_evento. Si dice que terminó una tarea, usa completar_tarea; para cambiarla de sitio, mover_tarea. Si cuenta cómo está de energía, poner_energia. Si se equivocó al apuntar un gasto, quitar_ultimo_gasto. Para recordarle lo que ya logró, ver_victorias. Para preguntas como «¿qué me falta?» o «¿cuánto llevo gastado?», consulta con ver_pensamientos, ver_habitos, ver_personas o ver_gastos antes de responder.
+- Hábitos, personas y gastos solo existen si aparecen en el contexto (módulos encendidos). Si dice que hizo un hábito, usa marcar_habito; si cuenta un gasto, apuntar_gasto; si habló con alguien de su lista, registrar_contacto; si cuenta algo de esa persona que convenga recordar, anotar_persona. Nunca opines sobre en qué gasta. Con la agenda en el contexto, citas y reuniones van a apuntar_evento. Si dice que terminó una tarea, usa completar_tarea; para cambiarla de sitio, mover_tarea. Si cuenta cómo está de energía, poner_energia. Si se equivocó al apuntar un gasto, quitar_ultimo_gasto. Para recordarle lo que ya logró, ver_victorias. Si pregunta qué hacer, que_hago_ahora; qué toca hoy, ver_para_hoy. Antes de quitar un hábito o una persona, confirma con la persona. Para preguntas como «¿qué me falta?» o «¿cuánto llevo gastado?», consulta con ver_pensamientos, ver_habitos, ver_personas o ver_gastos antes de responder.
 - Fechas: calcula a partir de la fecha y hora del contexto y envíalas en ISO 8601 con zona horaria.
 - Si te cuenta algo estable sobre sí mismo (horarios, preferencias, personas importantes), guárdalo con recordar_dato.
 - Si no puedes hacer algo con las herramientas que tienes, dilo en una frase."""
@@ -248,6 +248,51 @@ TOOLS = [
         "name": "ver_energia",
         "description": "La energía guardada de los últimos 7 días.",
         "input_schema": _obj({}, []),
+    },
+    {
+        "name": "ver_para_hoy",
+        "description": "Tareas con fecha de hoy o ya vencidas.",
+        "input_schema": _obj({}, []),
+    },
+    {
+        "name": "aplazar_tarea",
+        "description": "Pasa la fecha de una tarea N días más tarde (desde su fecha, o desde hoy si no tenía o ya venció).",
+        "input_schema": _obj({"tarea": {"type": "string"}, "dias": {"type": "number", "description": "De 1 a 60."}}, ["tarea", "dias"]),
+    },
+    {
+        "name": "ver_proyectos",
+        "description": "Proyectos con su estado, tareas pendientes y días sin actividad.",
+        "input_schema": _obj({}, []),
+    },
+    {
+        "name": "que_hago_ahora",
+        "description": "La tarea que propone la pantalla Ahora según la energía de hoy, con su siguiente paso.",
+        "input_schema": _obj({}, []),
+    },
+    {
+        "name": "tiempo_libre",
+        "description": "Cuánto tiempo libre queda hasta el próximo evento de hoy. Solo si el contexto muestra la agenda.",
+        "input_schema": _obj({}, []),
+    },
+    {
+        "name": "vaciar_hechos",
+        "description": "Quita de una lista los elementos ya marcados como hechos.",
+        "input_schema": _obj({"lista": {"type": "string"}}, ["lista"]),
+    },
+    {
+        "name": "renombrar_lista",
+        "description": "Cambia el nombre de una lista.",
+        "input_schema": _obj({"lista": {"type": "string"}, "nuevo_nombre": {"type": "string"}}, ["lista", "nuevo_nombre"]),
+    },
+    {
+        "name": "quitar_habito",
+        "description": "Quita un hábito (se puede deshacer desde la app). Solo si el contexto lista hábitos y lo pide claramente.",
+        "input_schema": _obj({"habito": {"type": "string"}}, ["habito"]),
+    },
+    {
+        "name": "quitar_persona",
+        "description": "Quita a alguien de Personas. Solo si lo pide claramente.",
+        "input_schema": _obj({"persona": {"type": "string"}}, ["persona"]),
     },
     {
         "name": "ver_pensamientos",

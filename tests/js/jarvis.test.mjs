@@ -413,3 +413,43 @@ test('Fases 80-81: gastos más altos y próximos cumpleaños', () => {
   const p = (name, birthday) => PersonasCore.crear({ name, birthday });
   assert.deepEqual(PersonasCore.cumpleanos([p('A', '12-20'), p('B', '01-05'), p('C', '06-01'), p('D', '')], ahora), [{ name: 'A', dias: 10 }, { name: 'B', dias: 26 }]);
 });
+
+test('Fases 83-91: el día, proyectos, Ahora, tiempo libre, listas y quitar de módulos', () => {
+  const app = appConModulos(['agenda', 'habitos', 'personas']);
+  app._guardarTarea = () => {};
+  const tareas = app.state.projects[0].tasks;
+  assert.equal(run(app, 'ver_para_hoy', {}).content, 'Nada con fecha para hoy.');
+  tareas.push({ id: 'a', title: 'Pagar luz', column: 'proximo', dueAt: new Date(Date.now() - 3 * 864e5).toISOString() });
+  assert.match(run(app, 'ver_para_hoy', {}).content, /^Vencida: Pagar luz \(CytoHelix\)$/);
+
+  assert.equal(run(app, 'aplazar_tarea', { tarea: 'luz', dias: 0 }).is_error, true);
+  assert.match(run(app, 'aplazar_tarea', { tarea: 'luz', dias: 2 }).content, /aplazada/);
+  const dif = new Date(tareas[1].dueAt).getTime() - Date.now();
+  assert.ok(dif > 1.9 * 864e5 && dif < 2.1 * 864e5, 'vencida: cuenta desde hoy');
+
+  app.daysSince = () => 4;
+  assert.equal(run(app, 'ver_proyectos', {}).content, 'CytoHelix [activo]: 2 pendientes, 4 días sin tocar');
+
+  app.propuestaAhora = () => ({ project: app.state.projects[0], task: { title: 'Leer paper', steps: [{ text: 'Abrir PDF' }] }, energy: 'baja' });
+  assert.equal(run(app, 'que_hago_ahora', {}).content, 'Con energía baja: Leer paper (CytoHelix). Primer paso: Abrir PDF');
+
+  const eventos = [];
+  app.modVivos = col => (col === 'events' ? eventos : col === 'habits' ? app.docs.habits.filter(d => !d.deleted) : col === 'people' ? app.docs.people.filter(d => !d.deleted) : []);
+  assert.match(run(app, 'tiempo_libre', {}).content, /libre/);
+  eventos.push(AgendaCore.crear({ title: 'Reunión', start: new Date(Date.now() + 90 * 60000).toISOString() }));
+  if (new Date(Date.now() + 90 * 60000).getDate() === new Date().getDate()) assert.match(run(app, 'tiempo_libre', {}).content, /Quedan (89|90) minutos hasta Reunión/);
+
+  run(app, 'anadir_a_lista', { lista: 'Compra', elementos: ['pan', 'leche'] });
+  run(app, 'marcar_en_lista', { lista: 'Compra', elemento: 'pan', hecho: true });
+  assert.match(run(app, 'vaciar_hechos', { lista: 'compra' }).content, /1 elemento quitado de Compra/);
+  assert.match(run(app, 'vaciar_hechos', { lista: 'compra' }).content, /no tiene nada hecho/);
+  assert.match(run(app, 'renombrar_lista', { lista: 'compra', nuevo_nombre: 'Súper' }).content, /ahora se llama "Súper"/);
+  assert.match(run(app, 'ver_listas', { lista: 'Súper' }).content, /Súper: leche$/);
+
+  app.modBorrar = (col, id) => { app.docs[col].find(d => d.id === id).deleted = true; };
+  app.docs.habits.push(HabitosCore.crear({ name: 'Agua' }));
+  app.docs.people.push(PersonasCore.crear({ name: 'Ana' }));
+  assert.match(run(app, 'quitar_habito', { habito: 'agua' }).content, /Hábito quitado: Agua/);
+  assert.equal(run(app, 'quitar_habito', { habito: 'agua' }).is_error, true);
+  assert.match(run(app, 'quitar_persona', { persona: 'ana' }).content, /Ana ya no está/);
+});
