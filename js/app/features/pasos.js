@@ -56,6 +56,20 @@ defineAppMethods({
   },
 
   // Guarda y avisa al servidor solo de los pasos (PUT parcial). Sin red, la sincronización lo sube luego.
+  // Guarda cambios sueltos de una tarea (título, fecha…) aquí y en el servidor (Fases 73 y 74)
+  _guardarTarea(task, campos) {
+    task.updatedAt = new Date().toISOString();
+    this.saveState();
+    if (this.render) this.render();
+    if (this.backendAvailable) {
+      fetch(`${this.API_BASE}/tasks/${task.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(campos)
+      }).catch(() => {});
+    }
+  },
+
   _guardarPasos(task) {
     task.updatedAt = new Date().toISOString();
     this.saveState();

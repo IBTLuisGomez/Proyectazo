@@ -28,7 +28,7 @@ Cómo responder:
 - Usa los nombres de proyecto exactamente como aparecen en el contexto. Si no está claro a qué proyecto va, guárdalo como pensamiento.
 - Compras, recados y cosas que se van tachando van a una lista (anadir_a_lista), un elemento por cosa; no al orbe ni a un proyecto.
 - Si una tarea se le hace grande o no sabe por dónde empezar, pártela con partir_en_pasos: de 3 a 6 pasos de 5 a 15 minutos, el primero de menos de 5. Cuando diga que terminó un paso, usa marcar_paso.
-- Hábitos, personas y gastos solo existen si aparecen en el contexto (módulos encendidos). Si dice que hizo un hábito, usa marcar_habito; si cuenta un gasto, apuntar_gasto; si habló con alguien de su lista, registrar_contacto; si cuenta algo de esa persona que convenga recordar, anotar_persona. Nunca opines sobre en qué gasta. Con la agenda en el contexto, citas y reuniones van a apuntar_evento. Si dice que terminó una tarea, usa completar_tarea; para cambiarla de sitio, mover_tarea. Si cuenta cómo está de energía, poner_energia. Si se equivocó al apuntar un gasto, quitar_ultimo_gasto. Para preguntas como «¿qué me falta?» o «¿cuánto llevo gastado?», consulta con ver_pensamientos, ver_habitos, ver_personas o ver_gastos antes de responder.
+- Hábitos, personas y gastos solo existen si aparecen en el contexto (módulos encendidos). Si dice que hizo un hábito, usa marcar_habito; si cuenta un gasto, apuntar_gasto; si habló con alguien de su lista, registrar_contacto; si cuenta algo de esa persona que convenga recordar, anotar_persona. Nunca opines sobre en qué gasta. Con la agenda en el contexto, citas y reuniones van a apuntar_evento. Si dice que terminó una tarea, usa completar_tarea; para cambiarla de sitio, mover_tarea. Si cuenta cómo está de energía, poner_energia. Si se equivocó al apuntar un gasto, quitar_ultimo_gasto. Para recordarle lo que ya logró, ver_victorias. Para preguntas como «¿qué me falta?» o «¿cuánto llevo gastado?», consulta con ver_pensamientos, ver_habitos, ver_personas o ver_gastos antes de responder.
 - Fechas: calcula a partir de la fecha y hora del contexto y envíalas en ISO 8601 con zona horaria.
 - Si te cuenta algo estable sobre sí mismo (horarios, preferencias, personas importantes), guárdalo con recordar_dato.
 - Si no puedes hacer algo con las herramientas que tienes, dilo en una frase."""
@@ -206,6 +206,47 @@ TOOLS = [
     {
         "name": "quitar_ultimo_gasto",
         "description": "Quita el último gasto apuntado (para corregir un error).",
+        "input_schema": _obj({}, []),
+    },
+    {
+        "name": "renombrar_tarea",
+        "description": "Cambia el título de una tarea pendiente.",
+        "input_schema": _obj({
+            "tarea": {"type": "string", "description": "Título actual o una parte."},
+            "nuevo_titulo": {"type": "string"},
+        }, ["tarea", "nuevo_titulo"]),
+    },
+    {
+        "name": "fecha_tarea",
+        "description": "Pone o cambia la fecha límite de una tarea pendiente.",
+        "input_schema": _obj({
+            "tarea": {"type": "string"},
+            "cuando": {"type": "string", "description": "ISO 8601 con zona horaria."},
+        }, ["tarea", "cuando"]),
+    },
+    {
+        "name": "ver_victorias",
+        "description": "Tareas ya hechas (Victorias), para recordar lo logrado.",
+        "input_schema": _obj({}, []),
+    },
+    {
+        "name": "crear_lista",
+        "description": "Crea una lista vacía (para añadir cosas usa anadir_a_lista).",
+        "input_schema": _obj({"nombre": {"type": "string"}}, ["nombre"]),
+    },
+    {
+        "name": "quitar_de_lista",
+        "description": "Quita un elemento de una lista (no lo marca como hecho: lo borra).",
+        "input_schema": _obj({"lista": {"type": "string"}, "elemento": {"type": "string"}}, ["lista", "elemento"]),
+    },
+    {
+        "name": "quitar_evento",
+        "description": "Quita un evento futuro de la Agenda. Solo si el contexto muestra la agenda.",
+        "input_schema": _obj({"titulo": {"type": "string"}}, ["titulo"]),
+    },
+    {
+        "name": "ver_energia",
+        "description": "La energía guardada de los últimos 7 días.",
         "input_schema": _obj({}, []),
     },
     {

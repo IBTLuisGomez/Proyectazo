@@ -537,6 +537,75 @@ defineAppMethods({
           this.borrarGasto(ultimo.id, true);
           return ok(`Quitado: ${FinanzasCore.dinero(ultimo.amount)} en ${ultimo.note}.`);
         }
+        // Fases 73 a 79: corregir tareas, listas y agenda; mirar lo logrado y la energía
+        case 'renombrar_tarea': {
+          const titulo = str(input.nuevo_titulo, 200);
+          if (!titulo) return fail('Falta el título nuevo.');
+          const found = this.jarvisFindTask(input.tarea, null);
+          if (!found) return fail(`No encuentro la tarea "${str(input.tarea)}" pendiente.`);
+          const antes = found.task.title;
+          found.task.title = titulo;
+          this._guardarTarea(found.task, { title: titulo });
+          return ok(`"${antes}" ahora se llama "${titulo}".`);
+        }
+        case 'fecha_tarea': {
+          const cuando = isoOrNull(input.cuando);
+          if (!cuando) return fail('Fecha no válida.');
+          const found = this.jarvisFindTask(input.tarea, null);
+          if (!found) return fail(`No encuentro la tarea "${str(input.tarea)}" pendiente.`);
+          found.task.dueAt = cuando;
+          this._guardarTarea(found.task, { dueAt: cuando });
+          return ok(`"${found.task.title}" para ${this.formatDue(cuando)}.`);
+        }
+        case 'ver_victorias': {
+          const filas = [];
+          (this.state.projects || []).filter(p => !p.inBaul).forEach(p => (p.tasks || []).filter(t => t.column === 'victorias').forEach(t => filas.push({ p, t })));
+          if (!filas.length) return ok('Todavía no hay victorias. La primera está a un paso.');
+          filas.sort((a, b) => String(b.t.updatedAt || '').localeCompare(String(a.t.updatedAt || '')));
+          return ok(`${filas.length} ${filas.length === 1 ? 'victoria' : 'victorias'}. Las últimas:\n${filas.slice(0, 15).map(x => `${x.t.title} (${x.p.name})`).join('\n')}`);
+        }
+        case 'crear_lista': {
+          const nombre = str(input.nombre, 300);
+          if (!nombre) return fail('Falta el nombre.');
+          if (this.jarvisFindList(nombre)?.title?.toLowerCase() === nombre.toLowerCase()) return ok(`La lista ${nombre} ya existe.`);
+          const lista = NotasCore.crear({ kind: 'lista', title: nombre });
+          this.listaNotas().push(lista);
+          this.notaCambiada(lista, { meta: true });
+          this.refrescarNotas();
+          return ok(`Lista creada: ${nombre}.`);
+        }
+        case 'quitar_de_lista': {
+          const lista = this.jarvisFindList(input.lista);
+          const buscado = str(input.elemento, 2000).toLowerCase();
+          if (!lista) return fail(`No existe la lista "${str(input.lista)}".`);
+          if (!buscado) return fail('Falta el elemento.');
+          const vivos = NotasCore.itemsVivos(lista);
+          const item = vivos.find(i => i.text.trim().toLowerCase() === buscado) || vivos.find(i => i.text.toLowerCase().includes(buscado));
+          if (!item) return fail(`No encuentro "${str(input.elemento)}" en ${lista.title}.`);
+          item.deleted = true;
+          item.updatedAt = new Date().toISOString();
+          this.notaCambiada(lista);
+          this.refrescarNotas();
+          return ok(`Quitado de ${lista.title}: ${item.text}`);
+        }
+        case 'quitar_evento': {
+          if (!this.moduloActivo('agenda')) return fail('El módulo Agenda está apagado. Se enciende en Repasar → Ajustes → Módulos.');
+          const n = str(input.titulo, 120).toLowerCase();
+          const futuros = AgendaCore.proximos(this.modVivos('events'), Date.now(), 90);
+          const evento = n && (futuros.find(e => e.title.toLowerCase() === n) || futuros.find(e => e.title.toLowerCase().includes(n)));
+          if (!evento) return fail(`No encuentro "${str(input.titulo)}" en la agenda.`);
+          this.borrarEvento(evento.id);
+          return ok(`Quitado de la agenda: ${evento.title} (${this.formatDue(evento.start)}).`);
+        }
+        case 'ver_energia': {
+          const porDia = new Map(this.modVivos('energy').map(d => [d.id, d.level]));
+          const dias = [];
+          for (let i = 6; i >= 0; i--) {
+            const clave = FocoCore.claveDia(Date.now() - i * 864e5);
+            dias.push(`${clave}: ${porDia.get(clave) || 'sin dato'}`);
+          }
+          return ok(dias.join('\n'));
+        }
         case 'ver_pensamientos': {
           const vivos = (this.state.pensadero || []).filter(x => x && !x.inBaul && !x.isResolved && !x.deleted);
           const orden = x => (x.category === 'humo_rojo' ? 0 : 1);
@@ -555,13 +624,16 @@ defineAppMethods({
         case 'ver_personas': {
           if (!this.moduloActivo('personas')) return fail('El módulo Personas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
           const sug = PersonasCore.sugerencias(this.modVivos('people'), Date.now()).slice(0, 10);
-          return ok(sug.map(x => x.texto).join('\n') || 'Nadie pendiente: ni cumpleaños cerca ni contactos atrasados.');
+          const cumples = PersonasCore.cumpleanos(this.modVivos('people'), Date.now(), 60).filter(c => c.dias > PersonasCore.AVISO_CUMPLE_DIAS).map(c => `${c.name} en ${c.dias} días`).join(', ');
+          const texto = [sug.map(x => x.texto).join('\n'), cumples ? `Próximos cumpleaños: ${cumples}.` : ''].filter(Boolean).join('\n');
+          return ok(texto || 'Nadie pendiente: ni cumpleaños cerca ni contactos atrasados.');
         }
         case 'ver_gastos': {
           if (!this.moduloActivo('finanzas')) return fail('El módulo Finanzas rápidas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
           const t = FinanzasCore.totales(this.modVivos('expenses'), Date.now());
+          const mayores = FinanzasCore.mayores(this.modVivos('expenses'), Date.now(), 3).map(g => `${g.note} ${FinanzasCore.dinero(g.amount)}`).join(', ');
           const cats = t.porCategoria.slice(0, 5).map(c => `${c.categoria} ${FinanzasCore.dinero(c.total)} (${c.pct}%)`).join(', ');
-          return ok(`Semana: ${FinanzasCore.dinero(t.semana)}. Mes: ${FinanzasCore.dinero(t.mes)} (${FinanzasCore.dinero(t.mediaDia)} al día). ${FinanzasCore.comparacion(t)}${cats ? `\nPor categoría este mes: ${cats}.` : ''}`.trim());
+          return ok(`Semana: ${FinanzasCore.dinero(t.semana)}. Mes: ${FinanzasCore.dinero(t.mes)} (${FinanzasCore.dinero(t.mediaDia)} al día). ${FinanzasCore.comparacion(t)}${cats ? `\nPor categoría este mes: ${cats}.` : ''}${mayores ? `\nLos más altos: ${mayores}.` : ''}`.trim());
         }
         case 'buscar': {
           // Los gastos y las notas sobre personas no salen del dispositivo

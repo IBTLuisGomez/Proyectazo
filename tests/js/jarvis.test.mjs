@@ -19,11 +19,12 @@ const HabitosCore = req('../../js/app/modulos/habitos.js');
 const PersonasCore = req('../../js/app/modulos/personas.js');
 const FinanzasCore = req('../../js/app/modulos/finanzas.js');
 const AgendaCore = req('../../js/app/modulos/agenda.js');
+const FocoCore = req('../../js/foco-core.js');
 globalThis.defineAppMethods = () => {};
 const BuscarCore = req('../../js/app/features/buscar.js');
 delete globalThis.defineAppMethods;
-new Function('defineAppMethods', 'localStorage', 'html', 'NotasCore', 'PasosCore', 'HabitosCore', 'PersonasCore', 'FinanzasCore', 'CapturaParser', 'AgendaCore', 'BuscarCore', src)(
-  m => Object.assign(methods, m), localStorage, html, NotasCore, PasosCore, HabitosCore, PersonasCore, FinanzasCore, CapturaParser, AgendaCore, BuscarCore);
+new Function('defineAppMethods', 'localStorage', 'html', 'NotasCore', 'PasosCore', 'HabitosCore', 'PersonasCore', 'FinanzasCore', 'CapturaParser', 'AgendaCore', 'BuscarCore', 'FocoCore', src)(
+  m => Object.assign(methods, m), localStorage, html, NotasCore, PasosCore, HabitosCore, PersonasCore, FinanzasCore, CapturaParser, AgendaCore, BuscarCore, req('../../js/foco-core.js'));
 
 function fakeApp() {
   const calls = [];
@@ -370,4 +371,45 @@ test('Fases 69-71: media diaria, mejor racha y hábitos en CSV', () => {
   const filas = BuscarCore.habitos([h, { deleted: true }]);
   assert.equal(filas.length, 7);
   assert.deepEqual(filas[1], ['2026-12-01', 'Agua']);
+});
+
+test('Fases 73-79: renombrar y fechar tareas, victorias, listas, agenda y energía', () => {
+  const app = appConModulos(['agenda']);
+  const guardadas = [];
+  app._guardarTarea = (t, c) => guardadas.push(c);
+  assert.match(run(app, 'renombrar_tarea', { tarea: 'paper', nuevo_titulo: 'Leer el paper de Ana' }).content, /ahora se llama "Leer el paper de Ana"/);
+  assert.deepEqual(guardadas.pop(), { title: 'Leer el paper de Ana' });
+  assert.equal(run(app, 'fecha_tarea', { tarea: 'paper', cuando: 'mañana' }).is_error, true);
+  assert.match(run(app, 'fecha_tarea', { tarea: 'paper', cuando: '2030-01-02T10:00:00Z' }).content, /para 2030-01-02/);
+  assert.equal(app.state.projects[0].tasks[0].dueAt, '2030-01-02T10:00:00.000Z');
+
+  assert.match(run(app, 'ver_victorias', {}).content, /Todavía no hay/);
+  app.state.projects[0].tasks.push({ id: 'v', title: 'Enviar CV', column: 'victorias' });
+  assert.match(run(app, 'ver_victorias', {}).content, /1 victoria\. Las últimas:\nEnviar CV \(CytoHelix\)/);
+
+  assert.match(run(app, 'crear_lista', { nombre: 'Viaje' }).content, /Lista creada: Viaje/);
+  assert.match(run(app, 'crear_lista', { nombre: 'viaje' }).content, /ya existe/);
+  run(app, 'anadir_a_lista', { lista: 'Viaje', elementos: ['pasaporte', 'cargador'] });
+  assert.match(run(app, 'quitar_de_lista', { lista: 'viaje', elemento: 'carga' }).content, /Quitado de Viaje: cargador/);
+  assert.equal(run(app, 'quitar_de_lista', { lista: 'viaje', elemento: 'carga' }).is_error, true);
+  assert.match(run(app, 'ver_listas', { lista: 'Viaje' }).content, /Viaje: pasaporte$/);
+
+  const eventos = [AgendaCore.crear({ title: 'Dentista', start: new Date(Date.now() + 864e5).toISOString() })];
+  app.modVivos = col => (col === 'events' ? eventos.filter(e => !e.deleted) : col === 'energy' ? [{ id: FocoCore.claveDia(Date.now()), level: 'alta' }] : []);
+  app.borrarEvento = id => { eventos.find(e => e.id === id).deleted = true; };
+  assert.match(run(app, 'quitar_evento', { titulo: 'denti' }).content, /Quitado de la agenda: Dentista/);
+  assert.equal(run(app, 'quitar_evento', { titulo: 'denti' }).is_error, true);
+
+  const energia = run(app, 'ver_energia', {}).content.split('\n');
+  assert.equal(energia.length, 7);
+  assert.match(energia[6], /alta$/);
+  assert.match(energia[0], /sin dato$/);
+});
+
+test('Fases 80-81: gastos más altos y próximos cumpleaños', () => {
+  const ahora = new Date(2026, 11, 10, 12).getTime();
+  const g = (amount, d = 5) => ({ ...FinanzasCore.crear({ amount, note: 'n' + amount }), createdAt: new Date(2026, 11, d).toISOString() });
+  assert.deepEqual(FinanzasCore.mayores([g(10), g(500), g(80), g(9999, 1 - 40), g(200)], ahora).map(x => x.amount), [500, 200, 80]);
+  const p = (name, birthday) => PersonasCore.crear({ name, birthday });
+  assert.deepEqual(PersonasCore.cumpleanos([p('A', '12-20'), p('B', '01-05'), p('C', '06-01'), p('D', '')], ahora), [{ name: 'A', dias: 10 }, { name: 'B', dias: 26 }]);
 });
