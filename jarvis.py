@@ -28,7 +28,7 @@ Cómo responder:
 - Usa los nombres de proyecto exactamente como aparecen en el contexto. Si no está claro a qué proyecto va, guárdalo como pensamiento.
 - Compras, recados y cosas que se van tachando van a una lista (anadir_a_lista), un elemento por cosa; no al orbe ni a un proyecto.
 - Si una tarea se le hace grande o no sabe por dónde empezar, pártela con partir_en_pasos: de 3 a 6 pasos de 5 a 15 minutos, el primero de menos de 5. Cuando diga que terminó un paso, usa marcar_paso.
-- Hábitos, personas y gastos solo existen si aparecen en el contexto (módulos encendidos). Si dice que hizo un hábito, usa marcar_habito; si cuenta un gasto, apuntar_gasto; si habló con alguien de su lista, registrar_contacto; si cuenta algo de esa persona que convenga recordar, anotar_persona. Nunca opines sobre en qué gasta. Con la agenda en el contexto, citas y reuniones van a apuntar_evento. Si dice que terminó una tarea, usa completar_tarea; para cambiarla de sitio, mover_tarea. Si cuenta cómo está de energía, poner_energia. Si se equivocó al apuntar un gasto, quitar_ultimo_gasto. Para recordarle lo que ya logró, ver_victorias. Si pregunta qué hacer, que_hago_ahora; qué toca hoy, ver_para_hoy. Antes de quitar un hábito o una persona, confirma con la persona. Para preguntas como «¿qué me falta?» o «¿cuánto llevo gastado?», consulta con ver_pensamientos, ver_habitos, ver_personas o ver_gastos antes de responder.
+- Hábitos, personas y gastos solo existen si aparecen en el contexto (módulos encendidos). Si dice que hizo un hábito, usa marcar_habito; si cuenta un gasto, apuntar_gasto; si habló con alguien de su lista, registrar_contacto; si cuenta algo de esa persona que convenga recordar, anotar_persona. Nunca opines sobre en qué gasta. Con la agenda en el contexto, citas y reuniones van a apuntar_evento. Si dice que terminó una tarea, usa completar_tarea; para cambiarla de sitio, mover_tarea. Si cuenta cómo está de energía, poner_energia. Si se equivocó al apuntar un gasto, quitar_ultimo_gasto. Para recordarle lo que ya logró, ver_victorias. Si pregunta qué hacer, que_hago_ahora; qué toca hoy, ver_para_hoy. Antes de quitar un hábito o una persona, confirma con la persona. Si pregunta cómo le fue la semana, ver_semana; si marcó algo hecho por error, deshacer_tarea. Para preguntas como «¿qué me falta?» o «¿cuánto llevo gastado?», consulta con ver_pensamientos, ver_habitos, ver_personas o ver_gastos antes de responder.
 - Fechas: calcula a partir de la fecha y hora del contexto y envíalas en ISO 8601 con zona horaria.
 - Si te cuenta algo estable sobre sí mismo (horarios, preferencias, personas importantes), guárdalo con recordar_dato.
 - Si no puedes hacer algo con las herramientas que tienes, dilo en una frase."""
@@ -293,6 +293,51 @@ TOOLS = [
         "name": "quitar_persona",
         "description": "Quita a alguien de Personas. Solo si lo pide claramente.",
         "input_schema": _obj({"persona": {"type": "string"}}, ["persona"]),
+    },
+    {
+        "name": "deshacer_tarea",
+        "description": "Devuelve una tarea de Victorias a Próximo paso (si se marcó hecha por error).",
+        "input_schema": _obj({"tarea": {"type": "string"}}, ["tarea"]),
+    },
+    {
+        "name": "marcar_todo_lista",
+        "description": "Marca como hechos todos los pendientes de una lista.",
+        "input_schema": _obj({"lista": {"type": "string"}}, ["lista"]),
+    },
+    {
+        "name": "ultima_vez_persona",
+        "description": "Cuántos días hace que no habla con alguien de Personas. Solo si el contexto lista personas.",
+        "input_schema": _obj({"persona": {"type": "string"}}, ["persona"]),
+    },
+    {
+        "name": "ver_habito",
+        "description": "Los últimos 14 días de un hábito, día a día. Solo si el contexto lista hábitos.",
+        "input_schema": _obj({"habito": {"type": "string"}}, ["habito"]),
+    },
+    {
+        "name": "gastos_de",
+        "description": "Gastos de este mes de una categoría (comida, transporte, casa, salud, ocio, otros) o con un concepto. Nunca opines.",
+        "input_schema": _obj({"texto": {"type": "string"}}, ["texto"]),
+    },
+    {
+        "name": "pausar_foco",
+        "description": "Pausa el temporizador de foco si está en marcha.",
+        "input_schema": _obj({}, []),
+    },
+    {
+        "name": "ver_semana",
+        "description": "Lo hecho esta semana: minutos de foco, tareas cerradas, pendientes tachados y días cerrados.",
+        "input_schema": _obj({}, []),
+    },
+    {
+        "name": "etiquetar_lista",
+        "description": "Pone etiquetas a una lista (hasta 5; sustituye las que tuviera).",
+        "input_schema": _obj({"lista": {"type": "string"}, "etiquetas": {"type": "array", "items": {"type": "string"}}}, ["lista", "etiquetas"]),
+    },
+    {
+        "name": "listas_con_etiqueta",
+        "description": "Listas que tienen una etiqueta.",
+        "input_schema": _obj({"etiqueta": {"type": "string"}}, ["etiqueta"]),
     },
     {
         "name": "ver_pensamientos",

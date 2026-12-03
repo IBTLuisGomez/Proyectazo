@@ -453,3 +453,42 @@ test('Fases 83-91: el día, proyectos, Ahora, tiempo libre, listas y quitar de m
   assert.equal(run(app, 'quitar_habito', { habito: 'agua' }).is_error, true);
   assert.match(run(app, 'quitar_persona', { persona: 'ana' }).content, /Ana ya no está/);
 });
+
+test('Fases 93-101: deshacer, listas enteras, personas, hábitos, gastos, foco, semana y etiquetas', () => {
+  const app = appConModulos(['personas', 'habitos', 'finanzas']);
+  app.moveTaskToColumn = (pid, tid, col) => { app.state.projects.find(p => p.id === pid).tasks.find(t => t.id === tid).column = col; };
+  assert.equal(run(app, 'deshacer_tarea', { tarea: 'paper' }).is_error, true);
+  app.state.projects[0].tasks[0].column = 'victorias';
+  assert.match(run(app, 'deshacer_tarea', { tarea: 'paper' }).content, /vuelve a Próximo paso/);
+  assert.equal(app.state.projects[0].tasks[0].column, 'proximo');
+
+  run(app, 'anadir_a_lista', { lista: 'Compra', elementos: ['pan', 'leche'] });
+  assert.match(run(app, 'marcar_todo_lista', { lista: 'compra' }).content, /2 hechos en Compra/);
+  assert.match(run(app, 'marcar_todo_lista', { lista: 'compra' }).content, /no tiene pendientes/);
+
+  app.docs.people.push({ ...PersonasCore.crear({ name: 'Ana' }), lastContactAt: new Date(Date.now() - 3 * 864e5).toISOString() });
+  assert.match(run(app, 'ultima_vez_persona', { persona: 'ana' }).content, /Hace 3 días que hablaste con Ana/);
+
+  app.docs.habits.push(HabitosCore.crear({ name: 'Agua' }));
+  run(app, 'marcar_habito', { habito: 'agua', hecho: true });
+  const mapa = run(app, 'ver_habito', { habito: 'agua' }).content.split('\n');
+  assert.equal(mapa.length, 15);
+  assert.match(mapa[14], /hecho$/);
+
+  run(app, 'apuntar_gasto', { cantidad: 65, concepto: 'café' });
+  run(app, 'apuntar_gasto', { cantidad: 35, concepto: 'pan' });
+  assert.match(run(app, 'gastos_de', { texto: 'comida' }).content, /2 gastos este mes, \$100/);
+  assert.match(run(app, 'gastos_de', { texto: 'café' }).content, /1 gasto este mes, \$65/);
+  assert.match(run(app, 'gastos_de', { texto: 'uber' }).content, /Nada/);
+
+  assert.match(run(app, 'pausar_foco', {}).content, /no estaba/);
+  app.timer = { isRunning: true, secondsLeft: 600 };
+  app.startPauseTimer = () => { app.timer.isRunning = false; };
+  assert.match(run(app, 'pausar_foco', {}).content, /quedan 10 min/);
+
+  assert.match(run(app, 'ver_semana', {}).content, /^Esta semana: \d+ min de foco, \d+ tareas cerradas/);
+
+  assert.match(run(app, 'etiquetar_lista', { lista: 'compra', etiquetas: ['#Casa', 'súper', 'casa'] }).content, /Compra: casa, súper\./);
+  assert.equal(run(app, 'listas_con_etiqueta', { etiqueta: 'Casa' }).content, 'Compra');
+  assert.match(run(app, 'listas_con_etiqueta', { etiqueta: 'trabajo' }).content, /Ninguna/);
+});

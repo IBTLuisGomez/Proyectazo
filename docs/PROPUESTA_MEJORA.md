@@ -359,6 +359,23 @@ Con tests automáticos; **sin ver en un navegador real**, por eso van en 🟡.
 
 Todas en `js/app/features/jarvis.js` y `jarvis.py`.
 
+### 7.3i Fases 93 a 102 (2026-12-03)
+
+| Fase | Estado | Qué hace |
+|---|---|---|
+| **93. Deshacer una victoria** | 🟡 | Nexus: `deshacer_tarea` la devuelve a Próximo paso |
+| **94. Lista entera hecha** | 🟡 | `marcar_todo_lista` |
+| **95. Última vez** | 🟡 | `ultima_vez_persona`: días sin hablar con alguien |
+| **96. Un hábito de cerca** | 🟡 | `ver_habito`: los últimos 14 días |
+| **97. Gastos de algo** | 🟡 | `gastos_de` una categoría o concepto este mes |
+| **98. Pausar el foco** | 🟡 | `pausar_foco` |
+| **99. Mi semana** | 🟡 | `ver_semana`: foco, tareas cerradas, tachados y días cerrados |
+| **100. Etiquetar listas** | 🟡 | `etiquetar_lista` (hasta 5) |
+| **101. Listas por etiqueta** | 🟡 | `listas_con_etiqueta` |
+| **102. Instrucciones** | 🟡 | Nexus sabe cuándo usar cada herramienta nueva |
+
+Todas en `js/app/features/jarvis.js` y `jarvis.py`.
+
 ### 7.4 Lo que falta, por orden recomendado
 
 Las fases 0 a 42 están en `main` y las 43 a 52 en `development`, salvo la 5, que no ha empezado, y partes de la 4 y la 6. Android compila y tiene clave de firma fija (PR #29, 2026-11-30). No hay PRs abiertos. Última prueba: 113 tests JS, 61 Python y Docker 22/22 y 12/12, antes del PR #29, que solo toca Android. No conviene añadir fases antes del paso 5.
