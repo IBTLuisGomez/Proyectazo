@@ -760,6 +760,73 @@ defineAppMethods({
           const listas = NotasCore.visibles(this.listaNotas()).filter(x => NotasCore.etiquetas(x).includes(e));
           return ok(listas.map(x => x.title || 'Sin título').join('\n') || `Ninguna lista con «${e}».`);
         }
+        // Fases 103 a 111: ordenar listas, el plan del día, el foco y ajustes de personas y hábitos
+        case 'archivar_lista':
+        case 'fijar_lista': {
+          const archivar = call.name === 'archivar_lista';
+          const valor = (archivar ? input.archivar : input.fijar) !== false;
+          const n = str(input.lista, 300).toLowerCase();
+          const todas = (this.listaNotas() || []).filter(x => x && !x.deleted && x.kind === 'lista');
+          const lista = n && (todas.find(x => String(x.title || '').toLowerCase() === n) || todas.find(x => String(x.title || '').toLowerCase().includes(n)));
+          if (!lista) return fail(`No existe la lista "${str(input.lista)}".`);
+          lista[archivar ? 'archived' : 'pinned'] = valor;
+          this.notaCambiada(lista, { meta: true });
+          this.refrescarNotas();
+          return ok(`${lista.title}: ${archivar ? (valor ? 'archivada' : 'recuperada') : (valor ? 'fijada arriba' : 'ya no está fijada')}.`);
+        }
+        case 'ver_plan_de_hoy': {
+          const primero = this.primeroDeHoy ? this.primeroDeHoy() : '';
+          const semana = this.semanaActual ? this.semanaActual() : null;
+          const partes = [primero ? `Ayer dejaste dicho que lo primero es: ${primero}` : '', semana && semana.focos ? `Foco de la semana: ${semana.focos}` : ''].filter(Boolean);
+          return ok(partes.join('\n') || 'No dejaste nada dicho. Puedes cerrar el día esta noche para tenerlo mañana.');
+        }
+        case 'reanudar_foco': {
+          if (!this.timer) return fail('No hay temporizador.');
+          if (this.timer.isRunning) return ok('El foco ya está en marcha.');
+          if (!(this.timer.secondsLeft > 0) || this.timer.secondsLeft >= (this.timer.durationMinutes || 0) * 60) return ok('No hay un foco en pausa. Usa empezar_foco.');
+          this.startPauseTimer();
+          return ok(`Foco en marcha otra vez; quedan ${Math.ceil(this.timer.secondsLeft / 60)} min.`);
+        }
+        case 'reiniciar_foco': {
+          if (!this.timer) return fail('No hay temporizador.');
+          this.resetTimer();
+          return ok('Temporizador reiniciado.');
+        }
+        case 'cumple_persona':
+        case 'cada_cuanto_persona': {
+          if (!this.moduloActivo('personas')) return fail('El módulo Personas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
+          const persona = PersonasCore.buscar(this.modVivos('people'), input.persona);
+          if (!persona) return fail(`No tengo a "${str(input.persona)}" en Personas.`);
+          if (call.name === 'cumple_persona') {
+            const birthday = PersonasCore.limpiarCumple(input.fecha);
+            if (!birthday) return fail('Fecha no válida: usa MM-DD.');
+            this.modGuardar('people', PersonasCore.editar(persona, { birthday }));
+            return ok(`Cumpleaños de ${persona.name}: ${birthday}.`);
+          }
+          const dias = Number(input.dias);
+          if (!PersonasCore.CADA.includes(dias)) return fail('Días no válidos: 7, 14, 30, 90 o 0.');
+          this.modGuardar('people', PersonasCore.editar(persona, { everyDays: dias }));
+          return ok(dias ? `Te recordaré hablar con ${persona.name} cada ${dias} días.` : `Sin recordatorio para ${persona.name}.`);
+        }
+        case 'hora_habito':
+        case 'dias_habito': {
+          if (!this.moduloActivo('habitos')) return fail('El módulo Hábitos está apagado. Se enciende en Repasar → Ajustes → Módulos.');
+          const habito = HabitosCore.buscar(this.modVivos('habits'), input.habito);
+          if (!habito) return fail(`No existe el hábito "${str(input.habito)}".`);
+          let cambios;
+          if (call.name === 'hora_habito') {
+            const time = input.hora ? HabitosCore.limpiarHora(input.hora) : '';
+            if (input.hora && !time) return fail('Hora no válida: usa HH:MM.');
+            if (!time && habito.med) return fail('La medicación necesita una hora.');
+            cambios = { time };
+          } else {
+            cambios = { days: HabitosCore.limpiarDias(input.dias) };
+          }
+          const nuevo = HabitosCore.editar(habito, cambios);
+          this.modGuardar('habits', nuevo);
+          if (this.programarAvisosHabitos) this.programarAvisosHabitos();
+          return ok(call.name === 'hora_habito' ? (nuevo.time ? `${nuevo.name}: aviso a las ${nuevo.time}.` : `${nuevo.name}: sin aviso.`) : `${nuevo.name}: ${HabitosCore.textoDias(nuevo)}.`);
+        }
         case 'ver_pensamientos': {
           const vivos = (this.state.pensadero || []).filter(x => x && !x.inBaul && !x.isResolved && !x.deleted);
           const orden = x => (x.category === 'humo_rojo' ? 0 : 1);
