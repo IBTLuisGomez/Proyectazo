@@ -105,6 +105,21 @@ const HabitosCore = (() => {
     return n;
   }
 
+  // Fase 70: la racha más larga de los días guardados (con la misma tolerancia de un fallo)
+  function mejorRacha(habito, ahoraMs) {
+    let mejor = 0;
+    let n = 0;
+    let fallos = 0;
+    for (let i = DIAS_GUARDADOS - 1; i >= 0; i--) {
+      const ms = diaAtras(ahoraMs, i);
+      if (!toca(habito, ms)) continue;
+      if (hecho(habito, claveDia(ms))) { n++; fallos = 0; mejor = Math.max(mejor, n); continue; }
+      if (i === 0) continue;
+      if (++fallos >= 2) { n = 0; fallos = 0; }
+    }
+    return mejor;
+  }
+
   // Veces hecho en los últimos `dias` días (hoy incluido)
   function hechosEn(habito, ahoraMs, dias = 7) {
     let n = 0;
@@ -141,7 +156,7 @@ const HabitosCore = (() => {
     return vivos.find(h => h.name.toLowerCase() === n) || vivos.find(h => h.name.toLowerCase().includes(n) || n.includes(h.name.toLowerCase())) || null;
   }
 
-  return { LETRAS, claveDia, crear, editar, limpiarDias, limpiarHora, avisos, sugeribles, toca, hecho, marcar, racha, hechosEn, mapa, pendientesHoy, textoDias, buscar };
+  return { LETRAS, claveDia, crear, editar, limpiarDias, limpiarHora, avisos, sugeribles, toca, hecho, marcar, racha, mejorRacha, hechosEn, mapa, pendientesHoy, textoDias, buscar };
 })();
 
 if (typeof module !== 'undefined' && module.exports) {

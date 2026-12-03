@@ -475,8 +475,93 @@ defineAppMethods({
         }
         case 'ver_agenda': {
           if (!this.moduloActivo('agenda')) return fail('El módulo Agenda está apagado. Se enciende en Repasar → Ajustes → Módulos.');
-          const lista = AgendaCore.proximos(this.modVivos('events'), Date.now(), 7).slice(0, 20);
-          return ok(lista.map(e => `${e.title}: ${e.allDay ? `${e.start.slice(0, 10)} (todo el día)` : `${e.start} a ${e.end}`}`).join('\n') || 'Nada en 7 días.');
+          const dias = Math.min(30, Math.max(1, Math.round(Number(input.dias)) || 7));
+          const lista = AgendaCore.proximos(this.modVivos('events'), Date.now(), dias).slice(0, 30);
+          return ok(lista.map(e => `${e.title}: ${e.allDay ? `${e.start.slice(0, 10)} (todo el día)` : `${e.start} a ${e.end}`}`).join('\n') || `Nada en ${dias} ${dias === 1 ? 'día' : 'días'}.`);
+        }
+        // Fases 53 a 57: terminar tareas y consultar lo que ya hay, sin abrir la app
+        case 'completar_tarea': {
+          const found = this.jarvisFindTask(input.tarea, input.proyecto);
+          if (!found) return fail(`No encuentro la tarea "${str(input.tarea)}" pendiente. Usa ver_tareas para ver los títulos.`);
+          this.moveTaskToColumn(found.project.id, found.task.id, 'victorias');
+          return ok(`Hecha: ${found.task.title} (${found.project.name}).`);
+        }
+        // Fases 63 a 68: cambiar cosas, no solo consultarlas
+        case 'mover_tarea': {
+          const columna = ['enfoco', 'proximo', 'esperando', 'buzon'].includes(input.columna) ? input.columna : null;
+          if (!columna) return fail('Columna no válida.');
+          const found = this.jarvisFindTask(input.tarea, input.proyecto);
+          if (!found) return fail(`No encuentro la tarea "${str(input.tarea)}" pendiente.`);
+          this.moveTaskToColumn(found.project.id, found.task.id, columna);
+          return ok(`"${found.task.title}" ahora está en ${{ enfoco: 'En foco', proximo: 'Próximo paso', esperando: 'En espera', buzon: 'Buzón' }[columna]}.`);
+        }
+        case 'resolver_pensamiento': {
+          const n = str(input.texto, 200).toLowerCase();
+          if (!n) return fail('Falta el texto.');
+          const vivos = (this.state.pensadero || []).filter(x => x && !x.inBaul && !x.isResolved && !x.deleted);
+          const c = x => String(x.content || '').trim().toLowerCase();
+          const item = vivos.find(x => c(x) === n) || vivos.find(x => c(x).includes(n));
+          if (!item) return fail(`No encuentro "${str(input.texto)}" en Soltar.`);
+          item.isResolved = true;
+          item.updatedAt = new Date().toISOString();
+          this.saveState();
+          return ok(`Resuelto: ${String(item.content).slice(0, 120)}`);
+        }
+        case 'poner_energia': {
+          if (!['baja', 'media', 'alta'].includes(input.nivel)) return fail('Nivel no válido.');
+          this.setEnergyToday(input.nivel);
+          return ok(`Energía de hoy: ${input.nivel}. Ahora te propondré cosas a tu medida.`);
+        }
+        case 'crear_habito': {
+          if (!this.moduloActivo('habitos')) return fail('El módulo Hábitos está apagado. Se enciende en Repasar → Ajustes → Módulos.');
+          if (HabitosCore.buscar(this.modVivos('habits'), input.nombre)?.name.toLowerCase() === str(input.nombre).toLowerCase()) return ok('Ese hábito ya existe.');
+          const habito = HabitosCore.crear({ name: str(input.nombre, 60), time: input.hora || '' });
+          if (!habito) return fail('Falta el nombre.');
+          this.modGuardar('habits', habito);
+          if (this.programarAvisosHabitos) this.programarAvisosHabitos();
+          return ok(`Hábito añadido: ${habito.name}${habito.time ? ` (aviso a las ${habito.time})` : ''}.`);
+        }
+        case 'anadir_persona': {
+          if (!this.moduloActivo('personas')) return fail('El módulo Personas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
+          const ya = PersonasCore.buscar(this.modVivos('people'), input.nombre);
+          if (ya && ya.name.toLowerCase() === str(input.nombre).toLowerCase()) return ok(`${ya.name} ya está en Personas.`);
+          const persona = PersonasCore.crear({ name: str(input.nombre, 80), everyDays: input.cada_dias || 0 });
+          if (!persona) return fail('Falta el nombre.');
+          this.modGuardar('people', persona);
+          return ok(`Añadido a Personas: ${persona.name}${persona.everyDays ? `, cada ${persona.everyDays} días` : ''}.`);
+        }
+        case 'quitar_ultimo_gasto': {
+          if (!this.moduloActivo('finanzas')) return fail('El módulo Finanzas rápidas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
+          const [ultimo] = FinanzasCore.recientes(this.modVivos('expenses'), 1);
+          if (!ultimo) return fail('No hay gastos.');
+          this.borrarGasto(ultimo.id, true);
+          return ok(`Quitado: ${FinanzasCore.dinero(ultimo.amount)} en ${ultimo.note}.`);
+        }
+        case 'ver_pensamientos': {
+          const vivos = (this.state.pensadero || []).filter(x => x && !x.inBaul && !x.isResolved && !x.deleted);
+          const orden = x => (x.category === 'humo_rojo' ? 0 : 1);
+          const lista = [...vivos].sort((a, b) => orden(a) - orden(b)).slice(0, 25);
+          return ok(lista.length ? `${vivos.length} sin repasar:\n${lista.map(x => `${x.category === 'humo_rojo' ? '🔴 ' : ''}${String(x.content || '').slice(0, 200)}`).join('\n')}` : 'Soltar está vacío.');
+        }
+        case 'ver_habitos': {
+          if (!this.moduloActivo('habitos')) return fail('El módulo Hábitos está apagado. Se enciende en Repasar → Ajustes → Módulos.');
+          const ahora = Date.now();
+          const habitos = this.modVivos('habits');
+          if (!habitos.length) return ok('No hay hábitos.');
+          const faltan = HabitosCore.pendientesHoy(habitos, ahora);
+          const rachas = habitos.map(h => `${h.name}: racha ${HabitosCore.racha(h, ahora)} (mejor ${HabitosCore.mejorRacha(h, ahora)}), ${HabitosCore.hechosEn(h, ahora, 7)} de 7 días`);
+          return ok(`${faltan.length ? `Faltan hoy: ${faltan.map(h => h.name).join(', ')}` : 'Hoy no falta ninguno.'}\n${rachas.join('\n')}`);
+        }
+        case 'ver_personas': {
+          if (!this.moduloActivo('personas')) return fail('El módulo Personas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
+          const sug = PersonasCore.sugerencias(this.modVivos('people'), Date.now()).slice(0, 10);
+          return ok(sug.map(x => x.texto).join('\n') || 'Nadie pendiente: ni cumpleaños cerca ni contactos atrasados.');
+        }
+        case 'ver_gastos': {
+          if (!this.moduloActivo('finanzas')) return fail('El módulo Finanzas rápidas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
+          const t = FinanzasCore.totales(this.modVivos('expenses'), Date.now());
+          const cats = t.porCategoria.slice(0, 5).map(c => `${c.categoria} ${FinanzasCore.dinero(c.total)} (${c.pct}%)`).join(', ');
+          return ok(`Semana: ${FinanzasCore.dinero(t.semana)}. Mes: ${FinanzasCore.dinero(t.mes)} (${FinanzasCore.dinero(t.mediaDia)} al día). ${FinanzasCore.comparacion(t)}${cats ? `\nPor categoría este mes: ${cats}.` : ''}`.trim());
         }
         case 'buscar': {
           // Los gastos y las notas sobre personas no salen del dispositivo
