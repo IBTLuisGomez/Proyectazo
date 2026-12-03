@@ -107,7 +107,9 @@ const FinanzasCore = (() => {
       }
     }
     const porCategoria = Object.entries(cats).map(([categoriaId, total]) => ({ categoria: categoriaId, total: redondear(total), pct: mes ? Math.round((total / mes) * 100) : 0 })).sort((a, b) => b.total - a.total);
-    return { semana: redondear(semana), mes: redondear(mes), mesAnterior: redondear(mesAnterior), impulsos: redondear(impulsos), porCategoria };
+    // Fase 69: media por día de lo que va de mes
+    const diaDelMes = new Date(ahoraMs).getDate();
+    return { semana: redondear(semana), mes: redondear(mes), mediaDia: redondear(mes / diaDelMes), mesAnterior: redondear(mesAnterior), impulsos: redondear(impulsos), porCategoria };
   }
 
   const recientes = (gastos, n = 15) => (gastos || []).filter(g => g && !g.deleted).sort((a, b) => tiempo(b.createdAt) - tiempo(a.createdAt)).slice(0, n);
@@ -164,7 +166,7 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
         </form>
         <div class="grid grid-cols-2 gap-2.5">
           <div class="p-3.5 rounded-2xl theme-card border theme-border"><p class="text-[11px] font-mono uppercase tracking-wider theme-text-muted">Esta semana</p><p class="text-xl font-display font-bold mt-0.5">${FinanzasCore.dinero(t.semana)}</p></div>
-          <div class="p-3.5 rounded-2xl theme-card border theme-border"><p class="text-[11px] font-mono uppercase tracking-wider theme-text-muted">Este mes</p><p class="text-xl font-display font-bold mt-0.5">${FinanzasCore.dinero(t.mes)}</p>${t.impulsos ? html`<p class="text-[11px] theme-text-muted">⚡ ${FinanzasCore.dinero(t.impulsos)} en impulsos</p>` : ''}${t.mesAnterior ? html`<p class="text-[11px] theme-text-muted">${FinanzasCore.comparacion(t)}</p>` : ''}</div>
+          <div class="p-3.5 rounded-2xl theme-card border theme-border"><p class="text-[11px] font-mono uppercase tracking-wider theme-text-muted">Este mes</p><p class="text-xl font-display font-bold mt-0.5">${FinanzasCore.dinero(t.mes)}</p>${t.impulsos ? html`<p class="text-[11px] theme-text-muted">⚡ ${FinanzasCore.dinero(t.impulsos)} en impulsos</p>` : ''}${t.mes ? html`<p class="text-[11px] theme-text-muted">${FinanzasCore.dinero(t.mediaDia)} al día</p>` : ''}${t.mesAnterior ? html`<p class="text-[11px] theme-text-muted">${FinanzasCore.comparacion(t)}</p>` : ''}</div>
         </div>
         ${t.porCategoria.length ? html`
           <div class="p-3.5 rounded-2xl theme-card border theme-border space-y-2">

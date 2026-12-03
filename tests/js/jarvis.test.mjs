@@ -285,9 +285,9 @@ test('Fases 53-57: completar tareas y consultar Soltar, hábitos, personas y gas
 
   assert.equal(run(app, 'ver_habitos', {}).content, 'No hay hábitos.');
   app.docs.habits.push(HabitosCore.crear({ name: 'Agua' }));
-  assert.match(run(app, 'ver_habitos', {}).content, /Faltan hoy: Agua\nAgua: racha 0, 0 de 7 días/);
+  assert.match(run(app, 'ver_habitos', {}).content, /Faltan hoy: Agua\nAgua: racha 0 \(mejor 0\), 0 de 7 días/);
   run(app, 'marcar_habito', { habito: 'agua', hecho: true });
-  assert.match(run(app, 'ver_habitos', {}).content, /Hoy no falta ninguno\.\nAgua: racha 1, 1 de 7/);
+  assert.match(run(app, 'ver_habitos', {}).content, /Hoy no falta ninguno\.\nAgua: racha 1 \(mejor 1\), 1 de 7/);
 
   assert.match(run(app, 'ver_personas', {}).content, /Nadie pendiente/);
   const hace = new Date(Date.now() - 20 * 864e5).toISOString();
@@ -295,7 +295,7 @@ test('Fases 53-57: completar tareas y consultar Soltar, hábitos, personas y gas
   assert.match(run(app, 'ver_personas', {}).content, /Hace 20 días que no hablas con Ana/);
 
   run(app, 'apuntar_gasto', { cantidad: 65, concepto: 'café' });
-  assert.match(run(app, 'ver_gastos', {}).content, /Semana: \$65\. Mes: \$65\.[\s\S]*comida \$65 \(100%\)/);
+  assert.match(run(app, 'ver_gastos', {}).content, /Semana: \$65\. Mes: \$65 \(\$[\d.,]+ al día\)\.[\s\S]*comida \$65 \(100%\)/);
 
   const apagado = appConModulos([]);
   for (const n of ['ver_habitos', 'ver_personas', 'ver_gastos']) assert.match(run(apagado, n, {}).content, /apagado/);
@@ -323,4 +323,51 @@ test('Fase 59: ver_agenda acepta los días (1 a 30)', () => {
 test('Fase 60: la copia JSON guarda los datos y nada más', () => {
   const c = JSON.parse(BuscarCore.copia({ projects: [{ id: 'p' }], notas: [], otro: 'no', settings: { theme: 't' } }, '2026-12-02'));
   assert.deepEqual(c, { app: 'Hive Brain', version: 1, fecha: '2026-12-02', datos: { projects: [{ id: 'p' }], notas: [], settings: { theme: 't' } } });
+});
+
+test('Fases 63-68: mover tareas, resolver pensamientos, energía, crear hábitos y personas, quitar gasto', () => {
+  const app = appConModulos(['habitos', 'personas', 'finanzas']);
+  app.moveTaskToColumn = (pid, tid, col) => { app.state.projects.find(p => p.id === pid).tasks.find(t => t.id === tid).column = col; };
+  assert.match(run(app, 'mover_tarea', { proyecto: null, tarea: 'paper', columna: 'enfoco' }).content, /En foco/);
+  assert.equal(app.state.projects[0].tasks[0].column, 'enfoco');
+  assert.equal(run(app, 'mover_tarea', { proyecto: null, tarea: 'paper', columna: 'victorias' }).is_error, true);
+
+  app.saveState = () => app.calls.push(['save']);
+  app.state.pensadero = [{ content: 'Pagar la luz' }];
+  assert.match(run(app, 'resolver_pensamiento', { texto: 'luz' }).content, /Resuelto: Pagar la luz/);
+  assert.equal(app.state.pensadero[0].isResolved, true);
+  assert.equal(run(app, 'resolver_pensamiento', { texto: 'luz' }).is_error, true);
+
+  app.setEnergyToday = n => app.calls.push(['energia', n]);
+  assert.match(run(app, 'poner_energia', { nivel: 'baja' }).content, /baja/);
+  assert.deepEqual(app.calls.at(-1), ['energia', 'baja']);
+  assert.equal(run(app, 'poner_energia', { nivel: 'roja' }).is_error, true);
+
+  assert.match(run(app, 'crear_habito', { nombre: 'Leer', hora: '21:00' }).content, /Hábito añadido: Leer \(aviso a las 21:00\)/);
+  assert.match(run(app, 'crear_habito', { nombre: 'leer', hora: null }).content, /ya existe/);
+  assert.equal(app.docs.habits.length, 1);
+
+  assert.match(run(app, 'anadir_persona', { nombre: 'Luis', cada_dias: 14 }).content, /Luis, cada 14 días/);
+  assert.match(run(app, 'anadir_persona', { nombre: 'luis', cada_dias: null }).content, /ya está/);
+
+  assert.equal(run(app, 'quitar_ultimo_gasto', {}).is_error, true);
+  app.borrarGasto = id => { app.docs.expenses = app.docs.expenses.filter(g => g.id !== id); };
+  run(app, 'apuntar_gasto', { cantidad: 65, concepto: 'café' });
+  assert.match(run(app, 'quitar_ultimo_gasto', {}).content, /Quitado: \$65 en café/);
+  assert.equal(app.docs.expenses.length, 0);
+});
+
+test('Fases 69-71: media diaria, mejor racha y hábitos en CSV', () => {
+  const ahora = new Date(2026, 11, 10, 12).getTime();
+  const t = FinanzasCore.totales([{ ...FinanzasCore.crear({ amount: 100, note: 'x' }), createdAt: new Date(2026, 11, 2).toISOString() }], ahora);
+  assert.equal(t.mediaDia, 10);
+
+  let h = HabitosCore.crear({ name: 'Agua' });
+  for (const d of [1, 2, 3, 4, 7, 8]) h = HabitosCore.marcar(h, HabitosCore.claveDia(new Date(2026, 11, d, 12).getTime()), true);
+  assert.equal(HabitosCore.mejorRacha(h, ahora), 4);
+  assert.equal(HabitosCore.racha(h, ahora), 2);
+
+  const filas = BuscarCore.habitos([h, { deleted: true }]);
+  assert.equal(filas.length, 7);
+  assert.deepEqual(filas[1], ['2026-12-01', 'Agua']);
 });

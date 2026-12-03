@@ -312,6 +312,21 @@ Con tests automáticos; **sin ver en un navegador real**, por eso van en 🟡.
 | **61. APK 1.1.0** | 🟡 | `versionCode` 2: se instala encima de la 1.0.0 sin desinstalar | `android/app/build.gradle.kts` |
 | **62. Nexus sabe consultar** | 🟡 | Las instrucciones le dicen cuándo usar las herramientas nuevas | `jarvis.py` |
 
+### 7.3f Fases 63 a 72 (2026-12-02)
+
+| Fase | Estado | Qué hace | Dónde |
+|---|---|---|---|
+| **63. Mover tareas** | 🟡 | Nexus: `mover_tarea` a En foco, Próximo, En espera o Buzón | `js/app/features/jarvis.js`, `jarvis.py` |
+| **64. Resolver pensamientos** | 🟡 | `resolver_pensamiento` da por resuelto algo de Soltar | los mismos |
+| **65. Energía por voz** | 🟡 | `poner_energia` guarda la energía de hoy | los mismos |
+| **66. Crear hábitos** | 🟡 | `crear_habito`, con hora de aviso opcional; no duplica | los mismos |
+| **67. Añadir personas** | 🟡 | `anadir_persona`, cada 7/14/30/90 días; no duplica | los mismos |
+| **68. Corregir un gasto** | 🟡 | `quitar_ultimo_gasto` | los mismos |
+| **69. Media diaria** | 🟡 | Gasto medio por día del mes, en Finanzas y en `ver_gastos` | `js/app/modulos/finanzas.js` |
+| **70. Mejor racha** | 🟡 | La racha más larga de cada hábito, en `ver_habitos` | `js/app/modulos/habitos.js` |
+| **71. Hábitos en CSV** | 🟡 | Exportar los días hechos desde el buscador | `js/app/features/buscar.js` |
+| **72. Instrucciones** | 🟡 | Nexus sabe cuándo usar cada herramienta nueva | `jarvis.py` |
+
 ### 7.4 Lo que falta, por orden recomendado
 
 Las fases 0 a 42 están en `main` y las 43 a 52 en `development`, salvo la 5, que no ha empezado, y partes de la 4 y la 6. Android compila y tiene clave de firma fija (PR #29, 2026-11-30). No hay PRs abiertos. Última prueba: 113 tests JS, 61 Python y Docker 22/22 y 12/12, antes del PR #29, que solo toca Android. No conviene añadir fases antes del paso 5.

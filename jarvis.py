@@ -28,7 +28,7 @@ Cómo responder:
 - Usa los nombres de proyecto exactamente como aparecen en el contexto. Si no está claro a qué proyecto va, guárdalo como pensamiento.
 - Compras, recados y cosas que se van tachando van a una lista (anadir_a_lista), un elemento por cosa; no al orbe ni a un proyecto.
 - Si una tarea se le hace grande o no sabe por dónde empezar, pártela con partir_en_pasos: de 3 a 6 pasos de 5 a 15 minutos, el primero de menos de 5. Cuando diga que terminó un paso, usa marcar_paso.
-- Hábitos, personas y gastos solo existen si aparecen en el contexto (módulos encendidos). Si dice que hizo un hábito, usa marcar_habito; si cuenta un gasto, apuntar_gasto; si habló con alguien de su lista, registrar_contacto; si cuenta algo de esa persona que convenga recordar, anotar_persona. Nunca opines sobre en qué gasta. Con la agenda en el contexto, citas y reuniones van a apuntar_evento. Si dice que terminó una tarea, usa completar_tarea. Para preguntas como «¿qué me falta?» o «¿cuánto llevo gastado?», consulta con ver_pensamientos, ver_habitos, ver_personas o ver_gastos antes de responder.
+- Hábitos, personas y gastos solo existen si aparecen en el contexto (módulos encendidos). Si dice que hizo un hábito, usa marcar_habito; si cuenta un gasto, apuntar_gasto; si habló con alguien de su lista, registrar_contacto; si cuenta algo de esa persona que convenga recordar, anotar_persona. Nunca opines sobre en qué gasta. Con la agenda en el contexto, citas y reuniones van a apuntar_evento. Si dice que terminó una tarea, usa completar_tarea; para cambiarla de sitio, mover_tarea. Si cuenta cómo está de energía, poner_energia. Si se equivocó al apuntar un gasto, quitar_ultimo_gasto. Para preguntas como «¿qué me falta?» o «¿cuánto llevo gastado?», consulta con ver_pensamientos, ver_habitos, ver_personas o ver_gastos antes de responder.
 - Fechas: calcula a partir de la fecha y hora del contexto y envíalas en ISO 8601 con zona horaria.
 - Si te cuenta algo estable sobre sí mismo (horarios, preferencias, personas importantes), guárdalo con recordar_dato.
 - Si no puedes hacer algo con las herramientas que tienes, dilo en una frase."""
@@ -167,6 +167,46 @@ TOOLS = [
             "proyecto": {"type": ["string", "null"], "description": "Proyecto de la tarea, o null para buscar en todos."},
             "tarea": {"type": "string", "description": "Título de la tarea, o una parte que la identifique."},
         }, ["proyecto", "tarea"]),
+    },
+    {
+        "name": "mover_tarea",
+        "description": "Cambia una tarea de columna: enfoco (ahora), proximo (lo siguiente), esperando (depende de otro) o buzon (sin decidir).",
+        "input_schema": _obj({
+            "proyecto": {"type": ["string", "null"], "description": "Proyecto de la tarea, o null para buscar en todos."},
+            "tarea": {"type": "string"},
+            "columna": {"type": "string", "enum": ["enfoco", "proximo", "esperando", "buzon"]},
+        }, ["proyecto", "tarea", "columna"]),
+    },
+    {
+        "name": "resolver_pensamiento",
+        "description": "Da por resuelto un pensamiento de Soltar (ya está hecho o ya no importa).",
+        "input_schema": _obj({"texto": {"type": "string", "description": "El pensamiento o una parte que lo identifique."}}, ["texto"]),
+    },
+    {
+        "name": "poner_energia",
+        "description": "Guarda la energía de hoy cuando la persona dice cómo está.",
+        "input_schema": _obj({"nivel": {"type": "string", "enum": ["baja", "media", "alta"]}}, ["nivel"]),
+    },
+    {
+        "name": "crear_habito",
+        "description": "Añade un hábito diario. Solo si el contexto lista hábitos o dice que el módulo está encendido.",
+        "input_schema": _obj({
+            "nombre": {"type": "string"},
+            "hora": {"type": ["string", "null"], "description": "HH:MM para el aviso, o null."},
+        }, ["nombre", "hora"]),
+    },
+    {
+        "name": "anadir_persona",
+        "description": "Añade a alguien a Personas. Solo si el módulo está encendido.",
+        "input_schema": _obj({
+            "nombre": {"type": "string"},
+            "cada_dias": {"type": ["number", "null"], "description": "Cada cuántos días quiere hablar con esa persona: 7, 14, 30 o 90; null = sin recordatorio."},
+        }, ["nombre", "cada_dias"]),
+    },
+    {
+        "name": "quitar_ultimo_gasto",
+        "description": "Quita el último gasto apuntado (para corregir un error).",
+        "input_schema": _obj({}, []),
     },
     {
         "name": "ver_pensamientos",
