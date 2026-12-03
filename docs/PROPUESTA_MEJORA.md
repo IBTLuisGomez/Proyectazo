@@ -327,6 +327,21 @@ Con tests automáticos; **sin ver en un navegador real**, por eso van en 🟡.
 | **71. Hábitos en CSV** | 🟡 | Exportar los días hechos desde el buscador | `js/app/features/buscar.js` |
 | **72. Instrucciones** | 🟡 | Nexus sabe cuándo usar cada herramienta nueva | `jarvis.py` |
 
+### 7.3g Fases 73 a 82 (2026-12-03)
+
+| Fase | Estado | Qué hace | Dónde |
+|---|---|---|---|
+| **73. Renombrar tareas** | 🟡 | Nexus: `renombrar_tarea`, también en el servidor | `js/app/features/jarvis.js`, `js/app/features/pasos.js`, `jarvis.py` |
+| **74. Fechas por voz** | 🟡 | `fecha_tarea` pone o cambia la fecha límite | los mismos |
+| **75. Victorias** | 🟡 | `ver_victorias`: lo ya logrado, lo último primero | `jarvis.js`, `jarvis.py` |
+| **76. Listas nuevas** | 🟡 | `crear_lista` vacía; no duplica | los mismos |
+| **77. Quitar de una lista** | 🟡 | `quitar_de_lista` borra (no marca) un elemento | los mismos |
+| **78. Quitar eventos** | 🟡 | `quitar_evento` de la agenda (próximos 90 días) | los mismos |
+| **79. Energía de la semana** | 🟡 | `ver_energia`: los últimos 7 días | los mismos |
+| **80. Gastos más altos** | 🟡 | Los tres mayores del mes en `ver_gastos` | `js/app/modulos/finanzas.js` |
+| **81. Próximos cumpleaños** | 🟡 | Los de los próximos 60 días en `ver_personas` | `js/app/modulos/personas.js` |
+| **82. Instrucciones** | 🟡 | Nexus sabe cuándo usar cada herramienta nueva | `jarvis.py` |
+
 ### 7.4 Lo que falta, por orden recomendado
 
 Las fases 0 a 42 están en `main` y las 43 a 52 en `development`, salvo la 5, que no ha empezado, y partes de la 4 y la 6. Android compila y tiene clave de firma fija (PR #29, 2026-11-30). No hay PRs abiertos. Última prueba: 113 tests JS, 61 Python y Docker 22/22 y 12/12, antes del PR #29, que solo toca Android. No conviene añadir fases antes del paso 5.

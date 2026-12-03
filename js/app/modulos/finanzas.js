@@ -122,9 +122,12 @@ const FinanzasCore = (() => {
     return `${dinero(Math.abs(dif))} ${dif > 0 ? 'más' : 'menos'} que el mes pasado (${dinero(t.mesAnterior)}).`;
   }
 
+  // Fase 80: los gastos más altos del mes en curso
+  const mayores = (gastos, ahoraMs, n = 3) => (gastos || []).filter(g => g && !g.deleted && tiempo(g.createdAt) >= inicioMes(ahoraMs)).sort((a, b) => b.amount - a.amount).slice(0, n);
+
   const dinero = n => '$' + Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
-  return { UMBRAL_ALTO, ICONOS, interpretar, categoria, crear, esAlto, totales, comparacion, recientes, dinero, inicioSemana, inicioMes };
+  return { UMBRAL_ALTO, ICONOS, interpretar, categoria, crear, esAlto, totales, comparacion, mayores, recientes, dinero, inicioSemana, inicioMes };
 })();
 
 if (typeof module !== 'undefined' && module.exports) {

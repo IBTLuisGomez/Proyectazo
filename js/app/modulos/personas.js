@@ -97,6 +97,10 @@ const PersonasCore = (() => {
     return out.sort((a, b) => a.orden - b.orden);
   }
 
+  // Fase 81: cumpleaños de los próximos `dias` días, el más cercano primero
+  const cumpleanos = (personas, ahoraMs, dias = 60) => (personas || []).filter(p => p && !p.deleted)
+    .map(p => ({ name: p.name, dias: diasParaCumple(p, ahoraMs) })).filter(c => c.dias !== null && c.dias <= dias).sort((a, b) => a.dias - b.dias);
+
   function buscar(personas, nombre) {
     const n = String(nombre || '').trim().toLowerCase();
     if (!n) return null;
@@ -104,7 +108,7 @@ const PersonasCore = (() => {
     return vivas.find(p => p.name.toLowerCase() === n) || vivas.find(p => p.name.toLowerCase().includes(n) || n.includes(p.name.toLowerCase())) || null;
   }
 
-  return { CADA, AVISO_CUMPLE_DIAS, crear, editar, notas, anotar, quitarNota, limpiarCumple, diasSinContacto, tocaContactar, diasParaCumple, registrarContacto, sugerencias, buscar };
+  return { CADA, AVISO_CUMPLE_DIAS, crear, editar, notas, anotar, quitarNota, limpiarCumple, diasSinContacto, tocaContactar, diasParaCumple, registrarContacto, sugerencias, cumpleanos, buscar };
 })();
 
 if (typeof module !== 'undefined' && module.exports) {
