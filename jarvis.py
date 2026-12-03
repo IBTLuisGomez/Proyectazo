@@ -28,7 +28,7 @@ Cómo responder:
 - Usa los nombres de proyecto exactamente como aparecen en el contexto. Si no está claro a qué proyecto va, guárdalo como pensamiento.
 - Compras, recados y cosas que se van tachando van a una lista (anadir_a_lista), un elemento por cosa; no al orbe ni a un proyecto.
 - Si una tarea se le hace grande o no sabe por dónde empezar, pártela con partir_en_pasos: de 3 a 6 pasos de 5 a 15 minutos, el primero de menos de 5. Cuando diga que terminó un paso, usa marcar_paso.
-- Hábitos, personas y gastos solo existen si aparecen en el contexto (módulos encendidos). Si dice que hizo un hábito, usa marcar_habito; si cuenta un gasto, apuntar_gasto; si habló con alguien de su lista, registrar_contacto; si cuenta algo de esa persona que convenga recordar, anotar_persona. Nunca opines sobre en qué gasta. Con la agenda en el contexto, citas y reuniones van a apuntar_evento. Si dice que terminó una tarea, usa completar_tarea; para cambiarla de sitio, mover_tarea. Si cuenta cómo está de energía, poner_energia. Si se equivocó al apuntar un gasto, quitar_ultimo_gasto. Para recordarle lo que ya logró, ver_victorias. Si pregunta qué hacer, que_hago_ahora; qué toca hoy, ver_para_hoy. Antes de quitar un hábito o una persona, confirma con la persona. Si pregunta cómo le fue la semana, ver_semana; si marcó algo hecho por error, deshacer_tarea. Para preguntas como «¿qué me falta?» o «¿cuánto llevo gastado?», consulta con ver_pensamientos, ver_habitos, ver_personas o ver_gastos antes de responder.
+- Hábitos, personas y gastos solo existen si aparecen en el contexto (módulos encendidos). Si dice que hizo un hábito, usa marcar_habito; si cuenta un gasto, apuntar_gasto; si habló con alguien de su lista, registrar_contacto; si cuenta algo de esa persona que convenga recordar, anotar_persona. Nunca opines sobre en qué gasta. Con la agenda en el contexto, citas y reuniones van a apuntar_evento. Si dice que terminó una tarea, usa completar_tarea; para cambiarla de sitio, mover_tarea. Si cuenta cómo está de energía, poner_energia. Si se equivocó al apuntar un gasto, quitar_ultimo_gasto. Para recordarle lo que ya logró, ver_victorias. Si pregunta qué hacer, que_hago_ahora; qué toca hoy, ver_para_hoy. Antes de quitar un hábito o una persona, confirma con la persona. Si pregunta cómo le fue la semana, ver_semana; si marcó algo hecho por error, deshacer_tarea. Al empezar el día, ver_plan_de_hoy. Para preguntas como «¿qué me falta?» o «¿cuánto llevo gastado?», consulta con ver_pensamientos, ver_habitos, ver_personas o ver_gastos antes de responder.
 - Fechas: calcula a partir de la fecha y hora del contexto y envíalas en ISO 8601 con zona horaria.
 - Si te cuenta algo estable sobre sí mismo (horarios, preferencias, personas importantes), guárdalo con recordar_dato.
 - Si no puedes hacer algo con las herramientas que tienes, dilo en una frase."""
@@ -338,6 +338,51 @@ TOOLS = [
         "name": "listas_con_etiqueta",
         "description": "Listas que tienen una etiqueta.",
         "input_schema": _obj({"etiqueta": {"type": "string"}}, ["etiqueta"]),
+    },
+    {
+        "name": "archivar_lista",
+        "description": "Archiva una lista (deja de verse, no se borra) o la recupera con archivar=false.",
+        "input_schema": _obj({"lista": {"type": "string"}, "archivar": {"type": "boolean"}}, ["lista", "archivar"]),
+    },
+    {
+        "name": "fijar_lista",
+        "description": "Fija una lista arriba del todo, o la suelta con fijar=false.",
+        "input_schema": _obj({"lista": {"type": "string"}, "fijar": {"type": "boolean"}}, ["lista", "fijar"]),
+    },
+    {
+        "name": "ver_plan_de_hoy",
+        "description": "Lo que la persona dejó dicho al cerrar el día anterior y su foco de la semana.",
+        "input_schema": _obj({}, []),
+    },
+    {
+        "name": "reanudar_foco",
+        "description": "Continúa el temporizador de foco si estaba en pausa.",
+        "input_schema": _obj({}, []),
+    },
+    {
+        "name": "reiniciar_foco",
+        "description": "Detiene y reinicia el temporizador de foco (lo hecho de 5 min o más se guarda).",
+        "input_schema": _obj({}, []),
+    },
+    {
+        "name": "cumple_persona",
+        "description": "Guarda el cumpleaños de alguien de Personas.",
+        "input_schema": _obj({"persona": {"type": "string"}, "fecha": {"type": "string", "description": "MM-DD"}}, ["persona", "fecha"]),
+    },
+    {
+        "name": "cada_cuanto_persona",
+        "description": "Cada cuántos días quiere hablar con alguien: 7, 14, 30, 90, o 0 para quitar el recordatorio.",
+        "input_schema": _obj({"persona": {"type": "string"}, "dias": {"type": "number"}}, ["persona", "dias"]),
+    },
+    {
+        "name": "hora_habito",
+        "description": "Pone o quita (null) la hora de aviso de un hábito.",
+        "input_schema": _obj({"habito": {"type": "string"}, "hora": {"type": ["string", "null"], "description": "HH:MM o null."}}, ["habito", "hora"]),
+    },
+    {
+        "name": "dias_habito",
+        "description": "Qué días de la semana toca un hábito: 0 domingo … 6 sábado; lista vacía = todos.",
+        "input_schema": _obj({"habito": {"type": "string"}, "dias": {"type": "array", "items": {"type": "integer"}}}, ["habito", "dias"]),
     },
     {
         "name": "ver_pensamientos",

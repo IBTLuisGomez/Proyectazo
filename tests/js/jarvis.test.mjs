@@ -492,3 +492,39 @@ test('Fases 93-101: deshacer, listas enteras, personas, hábitos, gastos, foco, 
   assert.equal(run(app, 'listas_con_etiqueta', { etiqueta: 'Casa' }).content, 'Compra');
   assert.match(run(app, 'listas_con_etiqueta', { etiqueta: 'trabajo' }).content, /Ninguna/);
 });
+
+test('Fases 103-111: archivar y fijar listas, plan de hoy, foco, personas y hábitos', () => {
+  const app = appConModulos(['personas', 'habitos']);
+  run(app, 'anadir_a_lista', { lista: 'Compra', elementos: ['pan'] });
+  assert.match(run(app, 'fijar_lista', { lista: 'compra', fijar: true }).content, /fijada arriba/);
+  assert.match(run(app, 'archivar_lista', { lista: 'compra', archivar: true }).content, /archivada/);
+  assert.equal(app.state.notas[0].archived, true);
+  assert.match(run(app, 'archivar_lista', { lista: 'compra', archivar: false }).content, /recuperada/);
+
+  assert.match(run(app, 'ver_plan_de_hoy', {}).content, /No dejaste nada dicho/);
+  app.primeroDeHoy = () => 'Llamar al banco';
+  app.semanaActual = () => ({ focos: 'Tesis' });
+  assert.equal(run(app, 'ver_plan_de_hoy', {}).content, 'Ayer dejaste dicho que lo primero es: Llamar al banco\nFoco de la semana: Tesis');
+
+  app.timer = { isRunning: false, secondsLeft: 1500, durationMinutes: 25 };
+  assert.match(run(app, 'reanudar_foco', {}).content, /No hay un foco en pausa/);
+  app.timer.secondsLeft = 600;
+  app.startPauseTimer = () => { app.timer.isRunning = true; };
+  assert.match(run(app, 'reanudar_foco', {}).content, /quedan 10 min/);
+  app.resetTimer = () => { app.timer.isRunning = false; };
+  assert.match(run(app, 'reiniciar_foco', {}).content, /reiniciado/);
+
+  app.docs.people.push(PersonasCore.crear({ name: 'Ana' }));
+  assert.equal(run(app, 'cumple_persona', { persona: 'ana', fecha: '31-12' }).is_error, true);
+  assert.match(run(app, 'cumple_persona', { persona: 'ana', fecha: '12-31' }).content, /12-31/);
+  assert.equal(run(app, 'cada_cuanto_persona', { persona: 'ana', dias: 5 }).is_error, true);
+  assert.match(run(app, 'cada_cuanto_persona', { persona: 'ana', dias: 14 }).content, /cada 14 días/);
+  assert.deepEqual([app.docs.people[0].birthday, app.docs.people[0].everyDays], ['12-31', 14]);
+
+  app.docs.habits.push(HabitosCore.crear({ name: 'Agua' }));
+  assert.equal(run(app, 'hora_habito', { habito: 'agua', hora: '25:00' }).is_error, true);
+  assert.match(run(app, 'hora_habito', { habito: 'agua', hora: '08:30' }).content, /aviso a las 08:30/);
+  assert.match(run(app, 'hora_habito', { habito: 'agua', hora: null }).content, /sin aviso/);
+  assert.match(run(app, 'dias_habito', { habito: 'agua', dias: [1, 3, 5] }).content, /Agua: /);
+  assert.deepEqual(app.docs.habits[0].days, [1, 3, 5]);
+});

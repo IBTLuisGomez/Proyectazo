@@ -376,6 +376,23 @@ Todas en `js/app/features/jarvis.js` y `jarvis.py`.
 
 Todas en `js/app/features/jarvis.js` y `jarvis.py`.
 
+### 7.3j Fases 103 a 112 (2026-12-03)
+
+| Fase | Estado | Qué hace |
+|---|---|---|
+| **103. Archivar listas** | 🟡 | Nexus: `archivar_lista` (y recuperar) |
+| **104. Fijar listas** | 🟡 | `fijar_lista` |
+| **105. Plan de hoy** | 🟡 | `ver_plan_de_hoy`: lo dicho al cerrar el día y el foco de la semana |
+| **106. Reanudar el foco** | 🟡 | `reanudar_foco` |
+| **107. Reiniciar el foco** | 🟡 | `reiniciar_foco` (guarda lo de 5 min o más) |
+| **108. Cumpleaños por voz** | 🟡 | `cumple_persona` (MM-DD) |
+| **109. Cada cuánto** | 🟡 | `cada_cuanto_persona`: 7, 14, 30, 90 o sin recordatorio |
+| **110. Hora del hábito** | 🟡 | `hora_habito`; la medicación no se queda sin hora |
+| **111. Días del hábito** | 🟡 | `dias_habito` |
+| **112. Instrucciones** | 🟡 | Nexus sabe cuándo usar cada herramienta nueva |
+
+Todas en `js/app/features/jarvis.js` y `jarvis.py`. Con esto Nexus ya hace por voz casi todo lo que se hace con botones.
+
 ### 7.4 Lo que falta, por orden recomendado
 
 Las fases 0 a 42 están en `main` y las 43 a 52 en `development`, salvo la 5, que no ha empezado, y partes de la 4 y la 6. Android compila y tiene clave de firma fija (PR #29, 2026-11-30). No hay PRs abiertos. Última prueba: 113 tests JS, 61 Python y Docker 22/22 y 12/12, antes del PR #29, que solo toca Android. No conviene añadir fases antes del paso 5.
