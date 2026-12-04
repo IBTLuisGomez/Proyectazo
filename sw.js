@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nexus-orb-v3.32';
+const CACHE_NAME = 'nexus-orb-v3.33';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -84,7 +84,7 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
   // Ignore API requests and video media streaming in cache
   const url = new URL(event.request.url);
-  if (url.pathname.startsWith('/api') || url.pathname.startsWith('/nexus') || url.pathname.endsWith('.mp4')) {
+  if (url.pathname.startsWith('/api') || url.pathname.startsWith('/nexus') || url.pathname.startsWith('/descargas') || url.pathname.endsWith('.mp4')) {
     return;
   }
 

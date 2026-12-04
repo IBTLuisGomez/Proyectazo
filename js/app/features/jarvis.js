@@ -766,7 +766,7 @@ defineAppMethods({
           const archivar = call.name === 'archivar_lista';
           const valor = (archivar ? input.archivar : input.fijar) !== false;
           const n = str(input.lista, 300).toLowerCase();
-          const todas = (this.listaNotas() || []).filter(x => x && !x.deleted && x.kind === 'lista');
+          const todas = (this.listaNotas() || []).filter(x => x && !x.deleted && !x.inBaul && x.kind === 'lista');
           const lista = n && (todas.find(x => String(x.title || '').toLowerCase() === n) || todas.find(x => String(x.title || '').toLowerCase().includes(n)));
           if (!lista) return fail(`No existe la lista "${str(input.lista)}".`);
           lista[archivar ? 'archived' : 'pinned'] = valor;

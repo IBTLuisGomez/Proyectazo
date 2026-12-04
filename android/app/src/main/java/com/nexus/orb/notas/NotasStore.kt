@@ -79,7 +79,7 @@ object NotasStore {
     }
 
     private fun toNota(json: JSONObject?): Nota? {
-        if (json == null || json.optBoolean("deleted") || json.optBoolean("archived")) return null
+        if (json == null || json.optBoolean("deleted") || json.optBoolean("archived") || json.optBoolean("inBaul")) return null
         val id = json.optString("id")
         if (id.isBlank()) return null
         val array = json.optJSONArray("items") ?: JSONArray()

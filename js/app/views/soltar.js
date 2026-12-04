@@ -1372,6 +1372,16 @@ defineAppMethods({
               <button onclick="app.openEditThoughtModal('${id}')" class="${menuBtn}">✏️ Editar</button>
               <button onclick="app.togglePinPensadero('${id}')" class="${menuBtn}">📌 ${item.isPinned ? 'Desfijar' : 'Fijar arriba'}</button>
               <button onclick="app.sendThoughtToBaul('${id}')" class="${menuBtn}">🔒 Mover al Baúl</button>
+              <p class="px-3 pt-2 text-[11px] theme-text-muted">Convertir en</p>
+              <button onclick="app.pensamientoANota('${id}', 'nota')" class="${menuBtn}">📝 Nota</button>
+              <button onclick="app.pensamientoANota('${id}', 'lista')" class="${menuBtn}">☑ Lista</button>
+              <button onclick="app.quickDispatchThoughtToProject('${id}')" class="${menuBtn}">✅ Tarea de un proyecto</button>
+              ${NotasCore.visibles(this.state.notas || []).length ? `
+                <label class="block px-3 pt-2 text-[11px] theme-text-muted">Añadir a una lista o nota</label>
+                <select onchange="if(this.value) app.pensamientoANota('${id}', 'anadir', this.value)" class="w-full theme-card-subtle border theme-border text-xs rounded-lg px-2 py-1.5 mb-1 cursor-pointer" aria-label="Añadir a una lista o nota">
+                  <option value="">Elegir…</option>
+                  ${NotasCore.visibles(this.state.notas || []).map(n => `<option value="${n.id}">${n.kind === 'lista' ? '☑' : '📝'} ${this.escapeHtml(n.title || 'Sin título')}</option>`).join('')}
+                </select>` : ''}
               ${projects.length ? `
                 <p class="px-3 pt-2 text-[11px] theme-text-muted">Mandar a</p>
                 ${projects.map(p => `<button onclick="app.executeDispatchThought('${id}', '${p.id}', 'buzon')" class="${menuBtn}"><span>${p.emoji || '🎯'}</span><span class="truncate">${this.escapeHtml(p.name)}</span></button>`).join('')}
@@ -1381,6 +1391,29 @@ defineAppMethods({
         </div>
       </div>
     `;
+  },
+
+  // Pensamiento -> nota o lista nueva, o añadido a una que ya existe. Sale del Pensadero (con Deshacer).
+  pensamientoANota(target, modo, notaId) {
+    const item = this.getPensaderoItem(target);
+    if (!item) return;
+    let nota;
+    if (modo === 'anadir') {
+      nota = this.buscarNota(notaId);
+      if (!nota || !NotasCore.anadirTexto(nota, item.content)) return;
+    } else {
+      nota = NotasCore.desdePensamiento(item.content, modo === 'lista' ? 'lista' : 'nota');
+      if (!nota) return;
+      this.listaNotas().push(nota);
+    }
+    this.notaCambiada(nota, { meta: true });
+    const idx = this.getPensaderoIndex(item.id);
+    if (idx >= 0) this.state.pensadero.splice(idx, 1);
+    this.deleteOnServer('pensadero', item.id);
+    this.saveState();
+    this.render();
+    const texto = modo === 'anadir' ? `Añadido a ${nota.title || 'la nota'}.` : modo === 'lista' ? 'Ahora es una lista.' : 'Ahora es una nota.';
+    this.showToast(`📝 ${texto}`, () => this.irANota(nota.id), 'Abrir');
   },
 
   togglePinPensadero(target) {

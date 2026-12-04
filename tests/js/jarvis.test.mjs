@@ -528,3 +528,24 @@ test('Fases 103-111: archivar y fijar listas, plan de hoy, foco, personas y háb
   assert.match(run(app, 'dias_habito', { habito: 'agua', dias: [1, 3, 5] }).content, /Agua: /);
   assert.deepEqual(app.docs.habits[0].days, [1, 3, 5]);
 });
+
+test('Notas: Baúl, proyecto y pensamientos convertidos', () => {
+  const a = NotasCore.crear({ kind: 'lista', title: 'Súper' });
+  const b = NotasCore.crear({ kind: 'nota', title: 'Secreta' });
+  b.inBaul = true;
+  a.projectId = 'p1';
+  assert.deepEqual(NotasCore.visibles([a, b]).map(n => n.title), ['Súper']);
+  assert.deepEqual(NotasCore.visibles([a, b], { baul: true }).map(n => n.title), ['Secreta']);
+  assert.equal(NotasCore.visibles([a, b], { proyecto: 'p2' }).length, 0);
+  const lista = NotasCore.desdePensamiento('Viaje\npasaporte\nmaleta', 'lista');
+  assert.equal(lista.title, 'Viaje');
+  assert.deepEqual(lista.items.map(i => i.text), ['pasaporte', 'maleta']);
+  assert.equal(NotasCore.desdePensamiento('comprar pan', 'lista').items[0].text, 'comprar pan');
+  assert.equal(NotasCore.desdePensamiento('una idea suelta', 'nota').text, 'una idea suelta');
+  assert.equal(NotasCore.desdePensamiento('   ', 'nota'), null);
+  assert.equal(NotasCore.anadirTexto(a, 'leche'), true);
+  assert.equal(NotasCore.pendientes(a).at(-1).text, 'leche');
+  const n = NotasCore.crear({ kind: 'nota', text: 'hola' });
+  NotasCore.anadirTexto(n, 'adiós');
+  assert.equal(n.text, 'hola\nadiós');
+});

@@ -43,6 +43,7 @@ defineAppMethods({
 
   refrescarNotas() {
     if (this.currentView === 'notas') this.renderNotasGrid();
+    if (this.currentView === 'baul' && this.baulUnlocked && this.baulTab === 'listas' && !this.notaAbiertaId) this.render();
     if (this.notaAbiertaId) this.renderNotaEditor();
   },
 
@@ -53,7 +54,17 @@ defineAppMethods({
 
   estiloNota(nota) {
     const color = NotasCore.COLORES[nota.color] || NotasCore.COLORES.ninguno;
-    return color.rgb ? `background-color: rgba(${color.rgb}, 0.16); border-color: rgba(${color.rgb}, 0.55);` : '';
+    return color.rgb ? `--nota-rgb: ${color.rgb};` : '';
+  },
+
+  // assets/contraste.css fija el texto legible sobre cada color, en tema claro y oscuro
+  claseNota(nota) {
+    return NotasCore.COLORES[nota.color] && NotasCore.COLORES[nota.color].rgb ? 'nota-color' : '';
+  },
+
+  nombreProyecto(id) {
+    const p = id ? (this.state.projects || []).find(x => x.id === id && !x.inBaul) : null;
+    return p ? `${p.emoji || '📁'} ${p.name}` : '';
   },
 
   // ---------------- Vista ----------------
@@ -150,7 +161,7 @@ defineAppMethods({
 
     return html`
       <article data-on-click="${accion('abrirNota', nota.id)}" style="${this.estiloNota(nota)}"
-        class="break-inside-avoid mb-3 p-4 rounded-2xl theme-card border cursor-pointer hover:shadow-lg transition">
+        class="break-inside-avoid mb-3 p-4 rounded-2xl theme-card border cursor-pointer hover:shadow-lg transition ${this.claseNota(nota)}">
         <div class="flex items-start gap-2">
           <h3 class="flex-1 min-w-0 font-display font-bold text-base break-words">${nota.title || (nota.kind === 'lista' ? 'Lista sin título' : '')}</h3>
           ${boton('fijarNota', nota.pinned ? '📌' : '📍', nota.pinned ? 'Dejar de fijar' : 'Fijar arriba')}
@@ -159,6 +170,7 @@ defineAppMethods({
         ${filas.length ? html`<div class="mt-2">${filas}</div>` : ''}
         ${resto > 0 ? html`<p class="mt-1 text-xs text-slate-400">y ${resto} más…</p>` : ''}
         ${hechos.length ? html`<p class="mt-2 text-xs text-slate-400">✓ ${hechos.length} ${hechos.length === 1 ? 'completado' : 'completados'}</p>` : ''}
+        ${this.nombreProyecto(nota.projectId) ? html`<p class="mt-2 text-[11px] font-semibold text-slate-400 break-words">${this.nombreProyecto(nota.projectId)}</p>` : ''}
         ${NotasCore.etiquetas(nota).length ? html`<p class="mt-2 text-[11px] text-slate-400 break-words">${NotasCore.etiquetas(nota).map(e => `#${e}`).join(' ')}</p>` : ''}
         <div class="mt-2 -mb-2 -mx-1 flex items-center justify-end gap-1">
           ${boton('archivarNota', nota.archived ? '📤' : '📦', nota.archived ? 'Sacar del archivo' : 'Archivar')}
@@ -205,7 +217,13 @@ defineAppMethods({
 
   abrirNota(id) {
     if (!this.buscarNota(id)) return;
+    const yaAbierta = this.notaAbiertaId;
     this.notaAbiertaId = id;
+    if (!yaAbierta && typeof history !== 'undefined' && history.pushState) {
+      // Atrás (Android) cierra el editor y se queda en la misma pantalla
+      history.pushState({ view: this.currentView, nota: id }, '', location.hash);
+      this._notaEnHistorial = true;
+    }
     this.renderNotaEditor();
     // Solo al crear: en el móvil, abrir una lista para marcar algo no debe sacar el teclado
     if (this._notaRecienCreada !== id) return;
@@ -214,9 +232,17 @@ defineAppMethods({
     setTimeout(() => document.getElementById(foco)?.focus(), 50);
   },
 
-  cerrarNota() {
+  cerrarNota(desdeAtras = false) {
     const id = this.notaAbiertaId;
     this.notaAbiertaId = null;
+    if (this._notaEnHistorial) {
+      this._notaEnHistorial = false;
+      // Con «Listo» se quita la entrada que puso abrirNota; con Atrás ya la quitó el navegador
+      if (desdeAtras !== true && history.state && history.state.nota) {
+        this._notaIgnorarPop = true;
+        history.back();
+      }
+    }
     document.getElementById('nota-editor')?.remove();
     const nota = id ? this.buscarNota(id) : null;
     // Como en Keep: una nota que se abre y se cierra vacía no se guarda
@@ -228,6 +254,7 @@ defineAppMethods({
     }
     this._notaRecienCreada = null;
     if (this.currentView === 'notas') this.renderNotasGrid();
+    if (this.currentView === 'baul' && this.baulUnlocked) this.render();
   },
 
   abrirDesdeWidget(id) {
@@ -256,7 +283,10 @@ defineAppMethods({
       document.body.appendChild(overlay);
       if (!this._notaPopstate) {
         // Botón atrás de Android: cierra el editor
-        this._notaPopstate = () => { if (this.notaAbiertaId) this.cerrarNota(); };
+        this._notaPopstate = () => {
+          if (this._notaIgnorarPop) { this._notaIgnorarPop = false; return; }
+          if (this.notaAbiertaId) this.cerrarNota(true);
+        };
         window.addEventListener('popstate', this._notaPopstate);
       }
     }
@@ -282,7 +312,7 @@ defineAppMethods({
       class="min-h-[40px] px-3 rounded-xl text-xs font-semibold opacity-80 hover:opacity-100 hover:bg-slate-500/20 transition">${texto}</button>`;
 
     overlay.innerHTML = html`
-      <div style="${this.estiloNota(nota)}" class="w-full sm:max-w-lg max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-3xl theme-card border shadow-2xl">
+      <div style="${this.estiloNota(nota)}" class="w-full sm:max-w-lg max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-3xl theme-card border shadow-2xl ${this.claseNota(nota)}">
         <div class="flex items-center gap-2 px-4 pt-4">
           <input id="nota-editor-titulo" type="text" value="${nota.title || ''}" maxlength="300" placeholder="Título" autocomplete="off"
             data-on-input="${accion('setNotaTitulo', id, '$value')}" data-on-enter="${accion('enfocarNuevoItemNota')}"
@@ -320,9 +350,16 @@ defineAppMethods({
             aria-label="Etiquetas" data-on-change="${accion('setNotaEtiquetas', id, '$value')}"
             class="w-full min-h-[40px] bg-transparent text-xs outline-none border-b border-slate-500/30 focus:border-cyan-500">
           <div class="flex items-center gap-2 overflow-x-auto py-1" role="group" aria-label="Color">${colores}</div>
+          ${nota.inBaul ? '' : html`<label class="flex items-center gap-2 text-xs"><span class="shrink-0 opacity-80">📁 Proyecto</span>
+            <select aria-label="Proyecto" data-on-change="${accion('setNotaProyecto', id, '$value')}"
+              class="flex-1 min-w-0 min-h-[36px] rounded-lg theme-card border px-2 text-xs">
+              <option value="">Ninguno</option>
+              ${(this.state.projects || []).filter(p => !p.inBaul).map(p => html`<option value="${p.id}" ${nota.projectId === p.id ? raw('selected') : ''}>${p.emoji || '📁'} ${p.name}</option>`)}
+            </select></label>`}
           <div class="flex flex-wrap items-center gap-1">
             ${accionPie('alternarTipoNota', esLista ? '📝 Pasar a texto' : '☑ Pasar a casillas')}
-            ${accionPie('archivarNota', nota.archived ? '📤 Sacar del archivo' : '📦 Archivar')}
+            ${nota.inBaul ? '' : accionPie('archivarNota', nota.archived ? '📤 Sacar del archivo' : '📦 Archivar')}
+            ${accionPie('notaAlBaul', nota.inBaul ? '📤 Sacar del Baúl' : '🔒 Al Baúl')}
             ${accionPie('borrarNota', '🗑️ Borrar')}
             <button type="button" data-on-click="${accion('cerrarNota')}"
               class="ml-auto min-h-[40px] px-5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-sm font-bold transition">Listo</button>
@@ -355,6 +392,29 @@ defineAppMethods({
     if (!nota) return;
     nota.text = String(texto || '').slice(0, 20000);
     this.notaCambiada(nota, { meta: true, alEscribir: true });
+  },
+
+  setNotaProyecto(id, projectId) {
+    const nota = this.buscarNota(id);
+    if (!nota) return;
+    const p = (this.state.projects || []).find(x => x.id === projectId && !x.inBaul);
+    nota.projectId = p ? p.id : null;
+    this.notaCambiada(nota, { meta: true });
+    this.refrescarNotas();
+  },
+
+  // El Baúl guarda notas y listas tras el PIN: no salen en Notas, la búsqueda, Nexus ni los widgets
+  notaAlBaul(id, ev) {
+    this.detenerClic(ev);
+    const nota = this.buscarNota(id);
+    if (!nota) return;
+    nota.inBaul = !nota.inBaul;
+    if (nota.inBaul) Object.assign(nota, { pinned: false, archived: false, projectId: null });
+    this.notaCambiada(nota, { meta: true });
+    if (this.notaAbiertaId === id) this.cerrarNota();
+    this.refrescarNotas();
+    if (this.currentView === 'baul') this.render();
+    this.showToast(nota.inBaul ? '🔒 Guardada en el Baúl.' : '📤 De vuelta en tus listas.', () => this.notaAlBaul(id), 'Deshacer');
   },
 
   setNotaColor(id, color) {
