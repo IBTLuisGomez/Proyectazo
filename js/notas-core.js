@@ -118,10 +118,13 @@ const NotasCore = (() => {
     return [...notas].sort((a, b) => (b.pinned === true) - (a.pinned === true) || tiempo(b.createdAt) - tiempo(a.createdAt));
   }
 
-  function visibles(notas, { archivo = false, busqueda = '', etiqueta = '' } = {}) {
+  // Las del Baúl solo se ven con baul: true (y entonces da igual si están archivadas)
+  function visibles(notas, { archivo = false, busqueda = '', etiqueta = '', baul = false, proyecto = '' } = {}) {
     const q = busqueda.trim().toLowerCase();
     return ordenar((notas || []).filter(n => {
-      if (!n || n.deleted || (n.archived === true) !== archivo) return false;
+      if (!n || n.deleted || (n.inBaul === true) !== baul) return false;
+      if (!baul && (n.archived === true) !== archivo) return false;
+      if (proyecto && n.projectId !== proyecto) return false;
       if (etiqueta && !etiquetas(n).includes(etiqueta)) return false;
       if (!q) return true;
       return [n.title, n.text, ...etiquetas(n), ...itemsVivos(n).map(i => i.text)].some(t => String(t || '').toLowerCase().includes(q));
@@ -146,6 +149,25 @@ const NotasCore = (() => {
       }
     });
     n.kind = 'nota';
+  }
+
+  // Un pensamiento convertido en nota de texto o en lista (cada línea, un pendiente)
+  function desdePensamiento(texto, kind = 'nota', now = ahora()) {
+    const lineas = String(texto || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    if (!lineas.length) return null;
+    if (kind === 'lista') return crear({ kind: 'lista', title: lineas.length > 1 ? lineas[0].slice(0, 300) : '', items: lineas.length > 1 ? lineas.slice(1) : lineas }, now);
+    return crear({ kind: 'nota', title: lineas[0].length <= 60 && lineas.length > 1 ? lineas[0] : '', text: lineas.length > 1 && lineas[0].length <= 60 ? lineas.slice(1).join('\n') : lineas.join('\n') }, now);
+  }
+
+  // Añade un texto a una nota existente: en una lista, como pendiente; en una nota, como línea nueva
+  function anadirTexto(n, texto, now = ahora()) {
+    const t = String(texto || '').trim();
+    if (!t || !n || n.deleted) return false;
+    if (n.kind === 'lista') n.items = [...(n.items || []), crearItem(t.slice(0, 2000), now)];
+    else n.text = [n.text, t].filter(Boolean).join('\n').slice(0, 20000);
+    n.updatedAt = now;
+    n.metaAt = now;
+    return true;
   }
 
   // Cambios hechos en el widget de Android mientras la app estaba cerrada.
@@ -178,7 +200,8 @@ const NotasCore = (() => {
 
   return {
     COLORES, tiempo, uid, crear, crearItem, mezclar, mezclarListas, itemsVivos, pendientes, hechos,
-    limpiarEtiquetas, etiquetas, todasEtiquetas, estaVacia, ordenar, visibles, aLista, aTexto, aplicarOperacion
+    limpiarEtiquetas, etiquetas, todasEtiquetas, estaVacia, ordenar, visibles, aLista, aTexto, aplicarOperacion,
+    desdePensamiento, anadirTexto
   };
 })();
 

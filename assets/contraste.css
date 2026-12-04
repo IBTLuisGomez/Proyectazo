@@ -123,3 +123,11 @@ html.theme-light .on-light.text-brand-500 { color: #047857 !important; }
 html.theme-light .on-light.text-slate-200 { color: #475569 !important; }
 html.theme-light .on-light.text-slate-300 { color: #475569 !important; }
 html.theme-light .on-light.text-slate-400 { color: #475569 !important; }
+
+/* Notas de colores: fondo tintado y texto siempre legible (tema oscuro y claro) */
+.nota-color { background-image: linear-gradient(rgba(var(--nota-rgb), 0.30), rgba(var(--nota-rgb), 0.30)) !important; border-color: rgba(var(--nota-rgb), 0.85) !important; color: #f8fafc !important; }
+.nota-color input, .nota-color textarea, .nota-color select, .nota-color h3, .nota-color p, .nota-color span, .nota-color summary { color: inherit !important; }
+.nota-color input::placeholder, .nota-color textarea::placeholder { color: currentColor !important; opacity: 0.6; }
+.nota-color .text-slate-400 { opacity: 0.85; }
+.nota-color select option { color: #0f172a; }
+.theme-light .nota-color { background-image: linear-gradient(rgba(var(--nota-rgb), 0.22), rgba(var(--nota-rgb), 0.22)) !important; color: #0f172a !important; }

@@ -1920,6 +1920,28 @@ class NexusHiveBrainApp {
     }
   }
 
+  // Listas y notas guardadas en el Baúl (se mandan desde el editor de la nota: «🔒 Al Baúl»)
+  renderBaulNotas(notas) {
+    return `
+      <div class="space-y-3">
+        <p class="text-xs text-slate-400">Para guardar aquí una lista o nota, ábrela en Listas y pulsa «🔒 Al Baúl». No aparecen en Listas, la búsqueda, Nexus ni los widgets.</p>
+        <button onclick="app.crearNotaEnBaul('lista')" class="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs transition">+ Lista secreta</button>
+        <button onclick="app.crearNotaEnBaul('nota')" class="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs transition">+ Nota secreta</button>
+        ${notas.length ? `<div class="columns-1 sm:columns-2 gap-3">${notas.map(n => this.renderNotaCard(n)).join('')}</div>`
+          : `<div class="p-8 text-center rounded-2xl border border-dashed border-slate-800 bg-slate-950/40 text-slate-400"><span class="text-3xl block mb-2">☑</span><p class="font-semibold text-sm">No hay listas ni notas en el Baúl.</p></div>`}
+      </div>`;
+  }
+
+  crearNotaEnBaul(kind) {
+    const nota = NotasCore.crear({ kind });
+    nota.inBaul = true;
+    this.state.notas = this.state.notas || [];
+    this.state.notas.push(nota);
+    this._notaRecienCreada = nota.id;
+    this.notaCambiada(nota, { meta: true });
+    this.abrirNota(nota.id);
+  }
+
   renderViewBaul(container) {
     if (!this.baulUnlocked) {
       this.openBaul();
@@ -1930,6 +1952,7 @@ class NexusHiveBrainApp {
 
     const baulThoughts = (this.state.pensadero || []).filter(x => x.inBaul);
     const baulProjects = (this.state.projects || []).filter(p => p.inBaul);
+    const baulNotas = NotasCore.visibles(this.state.notas || [], { baul: true });
 
     container.innerHTML = `
       <div class="max-w-4xl mx-auto space-y-4 py-2">
@@ -1964,10 +1987,13 @@ class NexusHiveBrainApp {
           <button onclick="app.setBaulTab('proyectos')" class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${this.baulTab === 'proyectos' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow' : 'text-slate-400 hover:text-white bg-slate-900/60'}">
             <span>💼</span> <span>Proyectos Confidenciales (${baulProjects.length})</span>
           </button>
+          <button onclick="app.setBaulTab('listas')" class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${this.baulTab === 'listas' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow' : 'text-slate-400 hover:text-white bg-slate-900/60'}">
+            <span>☑</span> <span>Listas y notas (${baulNotas.length})</span>
+          </button>
         </div>
 
         <!-- TAB 1: PENSAMIENTOS DEL BAÚL -->
-        ${this.baulTab === 'pensamientos' ? `
+        ${this.baulTab === 'listas' ? this.renderBaulNotas(baulNotas) : this.baulTab === 'pensamientos' ? `
           <div class="space-y-3">
             <!-- Captura directa al Baúl -->
             <div class="p-3 rounded-2xl bg-slate-900/90 border border-amber-500/30 shadow-md flex gap-2">

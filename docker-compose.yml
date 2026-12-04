@@ -44,6 +44,8 @@ services:
     depends_on:
       app:
         condition: service_healthy
+    volumes:
+      - ./descargas:/usr/share/nginx/descargas:ro   # APK para instalar desde la tableta o el móvil
     ports:
       # Con HTTPS, HTTP_BIND=127.0.0.1 deja el acceso sin cifrar solo para este equipo
       - "${HTTP_BIND:-0.0.0.0}:${PORT:-8080}:80"
