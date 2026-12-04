@@ -86,3 +86,36 @@ El aviso de medicación no sustituye una alarma médica. No dependas de él dura
 - [ ] Repasar → Buscar en todo: encuentra una tarea y una lista; nada del Baúl.
 - [ ] Ajustes: letra grande, sin animaciones, exportar `.md` y «Comprobar que todo funciona».
 - [ ] Ahora → ⋯ → «Hoy no puedo»: mueve lo marcado a mañana; «Deshacer» lo devuelve.
+
+## Bloque F. Fases 53 a 112: Nexus y extras (25 min)
+
+Enciende antes los módulos Agenda, Hábitos, Personas y Finanzas (Repasar → Ajustes → Módulos). Di o escribe cada frase a Nexus y comprueba que la pantalla cambia.
+
+**Tareas**
+- [ ] «¿Qué tengo en la agenda esta semana?» → lista los próximos 7 días.
+- [ ] «Terminé el informe» → la tarea pasa a Victorias. «Me equivoqué, deshazlo» → vuelve a Próximo paso.
+- [ ] «Pon el informe en foco» → columna En foco (máximo 3).
+- [ ] «Cambia "informe" por "informe final"» y «ponle fecha el viernes a las 10».
+- [ ] «Aplaza lo del banco 2 días» → fecha +2 días, sin regaño.
+- [ ] «¿Qué toca hoy?», «¿Qué hago ahora?», «¿Cómo van mis proyectos?», «¿Qué he logrado?».
+- [ ] «¿Cómo me fue la semana?» → minutos de foco, tareas, tachados, días cerrados.
+
+**Foco y energía**
+- [ ] «Tengo energía baja» y «¿cómo ha ido mi energía?» → 7 días.
+- [ ] Empieza un foco; «pausa el foco», «sigue», «reinícialo».
+- [ ] «¿Qué dejé dicho ayer?» (cierra el día antes para tener algo).
+
+**Listas**
+- [ ] «Crea la lista Viaje», «renómbrala a Viaje Oaxaca», «etiquétala con vacaciones», «¿qué listas tienen vacaciones?».
+- [ ] «Quita pasaporte de Viaje Oaxaca», «marca todo como hecho», «vacía los hechos».
+- [ ] «Fija la lista arriba», «archívala» y «recupérala».
+
+**Módulos**
+- [ ] Pensamientos: «¿qué pensamientos tengo?» y «resuelve el de la luz».
+- [ ] Hábitos: «crea el hábito Leer a las 21:00», «solo lunes a viernes», «cambia la hora a las 22:00», «¿cómo voy con Leer?», «quítalo» (debe confirmar antes).
+- [ ] Personas: «añade a Ana, cada 14 días», «su cumpleaños es el 05-20», «¿cuándo hablé con Ana?», «quítala» (confirma antes).
+- [ ] Finanzas: «gasté 65 en café», «¿cuánto llevo en comida?», «quita el último gasto». La tarjeta muestra media diaria y comparación con el mes pasado.
+- [ ] Agenda: «¿cuánto tiempo libre tengo?» y «quita la cita del dentista».
+
+**Exportar**
+- [ ] Repasar → Buscar en todo → «Copia completa» (JSON) y «Hábitos» (CSV) descargan archivo.
