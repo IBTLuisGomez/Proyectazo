@@ -404,17 +404,21 @@ defineAppMethods({
   },
 
   // El Baúl guarda notas y listas tras el PIN: no salen en Notas, la búsqueda, Nexus ni los widgets
-  notaAlBaul(id, ev) {
+  async notaAlBaul(id, ev) {
     this.detenerClic(ev);
     const nota = this.buscarNota(id);
     if (!nota) return;
+    // Entrar o salir del Baúl exige la frase: dentro se guarda cifrada y para sacarla hay que descifrarla
+    if (!this.baulAbierto() && !(await this.pedirFraseBaul())) return;
+    if (BaulCore.estaSellado(nota)) return this.avisar('No se pudo descifrar esta nota.');
     nota.inBaul = !nota.inBaul;
     if (nota.inBaul) Object.assign(nota, { pinned: false, archived: false, projectId: null });
     this.notaCambiada(nota, { meta: true });
     if (this.notaAbiertaId === id) this.cerrarNota();
     this.refrescarNotas();
     if (this.currentView === 'baul') this.render();
-    this.showToast(nota.inBaul ? '🔒 Guardada en el Baúl.' : '📤 De vuelta en tus listas.', () => this.notaAlBaul(id), 'Deshacer');
+    if (nota.inBaul) await this._guardarEnBaulYCerrar();
+    this.showToast(nota.inBaul ? '🔒 Guardada cifrada en el Baúl.' : '📤 De vuelta en tus listas.', () => this.notaAlBaul(id), 'Deshacer');
   },
 
   setNotaColor(id, color) {

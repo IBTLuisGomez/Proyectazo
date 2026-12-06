@@ -79,7 +79,7 @@ defineAppMethods({
   },
 
   exportDataJSON() {
-    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(this.state, null, 2));
+    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(this.estadoSellado(), null, 2));
     const a = document.createElement('a');
     a.setAttribute("href", dataStr);
     a.setAttribute("download", `nexushivebrain_backup_${new Date().toISOString().slice(0, 10)}.json`);
@@ -116,12 +116,12 @@ defineAppMethods({
           this.saveState();
           this.closeModal('modal-settings');
           this.render();
-          alert("✓ Copia de seguridad importada con éxito.");
+          this.avisar('✓ Copia de seguridad importada.');
         } else {
-          alert("El archivo JSON no tiene el formato esperado.");
+          this.avisar('El archivo JSON no tiene el formato esperado.');
         }
       } catch (err) {
-        alert("Error al leer el archivo JSON.");
+        this.avisar('No se pudo leer el archivo JSON.');
       }
     };
     reader.readAsText(file);
@@ -131,8 +131,8 @@ defineAppMethods({
     window.print();
   },
 
-  resetDemoData() {
-    if (confirm("¿Restaurar los datos de demostración? Se reemplazarán tus proyectos actuales.")) {
+  async resetDemoData() {
+    if (await this.confirmar({ titulo: '¿Restaurar los datos de demostración?', mensaje: 'Se reemplazarán tus proyectos actuales. No se puede deshacer.', aceptar: 'Restaurar', peligro: true })) {
       this.state = this.getSeedData();
       this.saveState();
       this.closeModal('modal-settings');

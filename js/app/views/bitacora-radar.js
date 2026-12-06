@@ -169,10 +169,10 @@ defineAppMethods({
                         </div>
                       </div>
                       <div class="flex items-center gap-1.5">
-                        <button data-on-click="${accion('cycleProjectStatus', p.id)}" class="px-2.5 py-1 rounded-lg theme-card-subtle text-[10px] font-semibold hover:brightness-110" title="Rotar estado">
+                        <button data-on-click="${accion('cycleProjectStatus', p.id)}" class="px-2.5 py-1 rounded-lg theme-card-subtle text-[10px] font-semibold hover:brightness-110" title="Rotar estado" aria-label="Rotar estado">
                           Rotar ↺
                         </button>
-                        <button data-on-click="${accion('openProjectModal', p.id)}" class="p-1 theme-text-muted hover:text-white text-xs" title="Editar proyecto">
+                        <button data-on-click="${accion('openProjectModal', p.id)}" class="p-1 theme-text-muted hover:text-white text-xs" title="Editar proyecto" aria-label="Editar proyecto">
                           ⚙️
                         </button>
                       </div>

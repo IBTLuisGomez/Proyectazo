@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nexus-orb-v3.35';
+const CACHE_NAME = 'nexus-orb-v3.37';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -32,6 +32,9 @@ const ASSETS_TO_CACHE = [
   './js/app/features/crud.js',
   './js/app/views/tareas.js',
   './js/app/features/temporizador.js',
+  './js/baul-core.js',
+  './js/app/features/baul-cifrado.js',
+  './js/app/ui/dialogo.js',
   './js/app/ui/modales-ajustes.js',
   './js/app/views/lienzo.js',
   './js/app/features/movil.js',

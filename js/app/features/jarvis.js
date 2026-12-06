@@ -46,8 +46,8 @@ defineAppMethods({
               <p id="jarvis-mode" class="text-[11px] text-slate-400 truncate">Cuéntame qué tienes en la cabeza</p>
             </div>
             <div class="flex items-center gap-1">
-              <button type="button" data-on-click="${accion('toggleJarvisVoice')}" id="jarvis-voice-btn" class="min-w-[44px] min-h-[44px] rounded-xl text-slate-300 hover:bg-slate-800" title="Leer respuestas en voz alta"></button>
-              <button type="button" data-on-click="${accion('newJarvisConversation')}" class="min-w-[44px] min-h-[44px] rounded-xl text-slate-300 hover:bg-slate-800 text-xs" title="Conversación nueva">🧹</button>
+              <button type="button" data-on-click="${accion('toggleJarvisVoice')}" id="jarvis-voice-btn" class="min-w-[44px] min-h-[44px] rounded-xl text-slate-300 hover:bg-slate-800" title="Leer respuestas en voz alta" aria-label="Leer respuestas en voz alta"></button>
+              <button type="button" data-on-click="${accion('newJarvisConversation')}" class="min-w-[44px] min-h-[44px] rounded-xl text-slate-300 hover:bg-slate-800 text-xs" title="Conversación nueva" aria-label="Conversación nueva">🧹</button>
               <button type="button" data-on-click="${accion('closeJarvis')}" class="min-w-[44px] min-h-[44px] rounded-xl text-slate-300 hover:bg-slate-800" aria-label="Cerrar">✕</button>
             </div>
           </header>

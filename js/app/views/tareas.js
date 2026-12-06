@@ -125,7 +125,7 @@ defineAppMethods({
           <span class="text-[11px] text-amber-300 font-semibold block">📥 Buzón</span>
           <span class="text-xl font-display font-extrabold text-amber-400 mt-0.5 block">${buzonCount}</span>
         </button>
-        <button data-on-click="${accion('setTareasFilter', 'cooling')}" class="p-3 rounded-2xl theme-card border ${this.tareasFilter === 'cooling' ? 'border-sky-500 ring-2 ring-sky-500/30' : 'theme-border'} text-left transition hover:brightness-105" title="Tareas estancadas por más de 7 días">
+        <button data-on-click="${accion('setTareasFilter', 'cooling')}" class="p-3 rounded-2xl theme-card border ${this.tareasFilter === 'cooling' ? 'border-sky-500 ring-2 ring-sky-500/30' : 'theme-border'} text-left transition hover:brightness-105" title="Tareas estancadas por más de 7 días" aria-label="Tareas estancadas por más de 7 días">
           <span class="text-[11px] text-sky-300 font-semibold block">❄️ Enfriándose</span>
           <span class="text-xl font-display font-extrabold text-sky-400 mt-0.5 block">${coolingCount}</span>
         </button>
@@ -156,7 +156,7 @@ defineAppMethods({
             `).join('')}
           </select>
 
-          <button data-on-click="${accion('resetTareasFilters')}" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold shrink-0" title="Restablecer filtros">
+          <button data-on-click="${accion('resetTareasFilters')}" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold shrink-0" title="Restablecer filtros" aria-label="Restablecer filtros">
             ↺ Limpiar
           </button>
         </div>
@@ -191,7 +191,7 @@ defineAppMethods({
                       ${colMeta.label}
                     </span>
 
-                    <button data-on-click="${accion('openKanbanProject', t.projectId)}" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 flex items-center gap-1 transition" title="Ir al Kanban de este proyecto">
+                    <button data-on-click="${accion('openKanbanProject', t.projectId)}" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 flex items-center gap-1 transition" title="Ir al Kanban de este proyecto" aria-label="Ir al Kanban de este proyecto">
                       <span>${t.projectEmoji}</span>
                       <span class="max-w-[120px] truncate">${this.escapeHtml(t.projectName)}</span>
                     </button>
@@ -225,33 +225,33 @@ defineAppMethods({
 
                 <!-- Botones de Acción de Tarea -->
                 <div class="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
-                  <button data-on-click="${accion('openEditTaskModal', t.projectId, t.id)}" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/30 text-xs font-semibold transition active:scale-95 flex items-center gap-1" title="Editar Tarea (CRUD)">
+                  <button data-on-click="${accion('openEditTaskModal', t.projectId, t.id)}" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/30 text-xs font-semibold transition active:scale-95 flex items-center gap-1" title="Editar Tarea (CRUD)" aria-label="Editar Tarea (CRUD)">
                     <span>✏️</span> <span class="hidden sm:inline">Editar</span>
                   </button>
 
-                  <button data-on-click="${accion('openOneThingMode', t.projectId, t.id)}" class="p-1.5 rounded-xl theme-card-subtle border theme-border theme-text-muted hover:text-purple-300 text-xs" title="Modo Solo 1 Cosa">
+                  <button data-on-click="${accion('openOneThingMode', t.projectId, t.id)}" class="p-1.5 rounded-xl theme-card-subtle border theme-border theme-text-muted hover:text-purple-300 text-xs" title="Modo Solo 1 Cosa" aria-label="Modo Solo 1 Cosa">
                     👁️
                   </button>
 
-                  <button data-on-click="${accion('openDeepWork', t.projectId, t.id)}" class="p-1.5 rounded-xl theme-card-subtle border theme-border theme-text-muted hover:text-sky-300 text-xs" title="Notas Deep Work">
+                  <button data-on-click="${accion('openDeepWork', t.projectId, t.id)}" class="p-1.5 rounded-xl theme-card-subtle border theme-border theme-text-muted hover:text-sky-300 text-xs" title="Notas Deep Work" aria-label="Notas Deep Work">
                     💻
                   </button>
 
-                  <button data-on-click="${accion('moveTaskPrev', t.projectId, t.id)}" class="p-1.5 rounded-xl theme-card-subtle border theme-border theme-text-muted hover:text-white text-xs font-bold" title="Mover a columna anterior">
+                  <button data-on-click="${accion('moveTaskPrev', t.projectId, t.id)}" class="p-1.5 rounded-xl theme-card-subtle border theme-border theme-text-muted hover:text-white text-xs font-bold" title="Mover a columna anterior" aria-label="Mover a columna anterior">
                     ←
                   </button>
 
-                  <button data-on-click="${accion('moveTaskNext', t.projectId, t.id)}" class="p-1.5 rounded-xl theme-card-subtle border theme-border theme-text-muted hover:text-white text-xs font-bold" title="Avanzar de columna">
+                  <button data-on-click="${accion('moveTaskNext', t.projectId, t.id)}" class="p-1.5 rounded-xl theme-card-subtle border theme-border theme-text-muted hover:text-white text-xs font-bold" title="Avanzar de columna" aria-label="Avanzar de columna">
                     →
                   </button>
 
                   ${t.column !== 'victorias' ? `
-                    <button data-on-click="${t.isBureaucratic ? accion('completeBureaucraticTask', t.projectId, t.id) : accion('moveTaskToColumn', t.projectId, t.id, 'victorias')}" class="px-2.5 py-1.5 rounded-xl bg-emerald-600/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-600/30 text-xs font-bold transition flex items-center gap-1 active:scale-95" title="Marcar como Victoria">
+                    <button data-on-click="${t.isBureaucratic ? accion('completeBureaucraticTask', t.projectId, t.id) : accion('moveTaskToColumn', t.projectId, t.id, 'victorias')}" class="px-2.5 py-1.5 rounded-xl bg-emerald-600/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-600/30 text-xs font-bold transition flex items-center gap-1 active:scale-95" title="Marcar como Victoria" aria-label="Marcar como Victoria">
                       <span>✓</span> <span class="hidden sm:inline">Victoria</span>
                     </button>
                   ` : ''}
 
-                  <button data-on-click="${accion('deleteTask', t.projectId, t.id)}" class="p-1.5 rounded-xl theme-card-subtle border theme-border theme-text-muted hover:text-rose-400 text-xs" title="Eliminar tarea">
+                  <button data-on-click="${accion('deleteTask', t.projectId, t.id)}" class="p-1.5 rounded-xl theme-card-subtle border theme-border theme-text-muted hover:text-rose-400 text-xs" title="Eliminar tarea" aria-label="Eliminar tarea">
                     🗑️
                   </button>
                 </div>

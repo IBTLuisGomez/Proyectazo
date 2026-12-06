@@ -227,7 +227,7 @@ defineAppMethods({
     this.closeModal('modal-ai-deconstruction');
     this.selectedKanbanProjectId = p.id;
     this.navigate('kanban');
-    alert(`✓ ¡${steps.length} micro-pasos inyectados en el Kanban de "${p.name}"!`);
+    this.avisar(`✓ ${steps.length} micro-pasos añadidos al Kanban de "${p.name}"`);
   },
 
   // ==========================================
@@ -532,8 +532,8 @@ defineAppMethods({
     `).join('');
   },
 
-  addDeepworkSubstep() {
-    const text = prompt("Micro-paso concreto (≤5 min):");
+  async addDeepworkSubstep() {
+    const text = await this.pedirTexto({ titulo: 'Nuevo micro-paso', mensaje: 'Algo concreto de 5 minutos o menos.', aceptar: 'Añadir' });
     if (!text || !text.trim()) return;
     const t = this._deepworkTask();
     if (!t) return;
@@ -591,13 +591,13 @@ defineAppMethods({
     this.triggerDopamineReward();
     setTimeout(() => this.triggerDopamineReward(), 200);
 
-    alert(`🎉 ¡VICTORIA ÉPICA CONTRA EL ABURRIMIENTO!\n\nHas completado una tarea burocrática/administrativa:\n"${t.title}"\n\n+100 Puntos de Dopamina. Tu yo del futuro te agradece haber vencido la fricción.`);
+    this.avisar(`🎉 ¡Victoria épica! Terminaste "${t.title}". Tu yo del futuro te lo agradece.`);
   },
 
   // ==========================================
   // ALGORITMO GAP FILLING (TIMEBLOCKING AUTOMÁTICO)
   // ==========================================
-  generateTimeblockForNextAction() {
+  async generateTimeblockForNextAction() {
     const actionInput = document.getElementById('checkout-next-action');
     let taskTitle = actionInput ? actionInput.value.trim() : '';
     const pId = document.getElementById('checkout-project-id')?.value || this.selectedKanbanProjectId;
@@ -607,7 +607,7 @@ defineAppMethods({
       taskTitle = p.nextAction;
     }
     if (!taskTitle) {
-      taskTitle = prompt("¿Qué micro-paso deseas agendar en tu calendario?", "Próxima acción clave");
+      taskTitle = await this.pedirTexto({ titulo: '¿Qué quieres agendar?', mensaje: 'El micro-paso que irá a tu calendario.', valor: 'Próxima acción clave', aceptar: 'Agendar' });
       if (!taskTitle) return;
     }
 
@@ -642,7 +642,7 @@ defineAppMethods({
     link.click();
     link.remove();
 
-    alert(`✓ ¡Bloque agendado con éxito!\n\n📅 Fecha: ${targetDate.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })} a las 10:00 AM.\n⏱️ Duración: 90 min + 15 min buffer.\nSe abrió Google Calendar y se descargó el evento .ics.`);
+    this.avisar(`✓ Bloque agendado: ${targetDate.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}, 10:00 (90 min + 15 de margen). Se abrió Google Calendar y se descargó el .ics.`);
   },
 
   dictateField(fieldId) {
@@ -705,7 +705,7 @@ defineAppMethods({
     const gcalUrl = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${formatGCal(start)}/${formatGCal(end)}&details=${encodeURIComponent(details)}`;
 
     window.open(gcalUrl, '_blank');
-    alert(`✓ Sincronizando con Google:\nSe abrió Google Calendar para agendar este pendiente prioritario.`);
+    this.avisar('✓ Se abrió Google Calendar para agendar este pendiente.');
   },
 
   releaseWhiteSmoke(target) {
@@ -735,16 +735,16 @@ defineAppMethods({
       this.shaderEngine.setSmokeState('humo_blanco');
       this.shaderEngine.pulseShockwave();
     }
-    alert("💨 Pensamiento soltado y disuelto en humo blanco.\nTu memoria de trabajo inmediata ha quedado liberada sin culpa.");
+    this.avisar('💨 Pensamiento soltado. Tu cabeza queda más libre, sin culpa.');
   },
 
-  chewGoldSmoke(target) {
+  async chewGoldSmoke(target) {
     const item = this.getPensaderoItem(target);
     if (!item) return;
-    const step1 = prompt("Micro-paso 1 de 15 min (inmediato y sin fricción):", `Definir alcance básico de: ${item.content.slice(0, 30)}`);
+    const step1 = await this.pedirTexto({ titulo: 'Micro-paso 1 de 3', mensaje: '15 min, inmediato y sin fricción.', valor: `Definir alcance básico de: ${item.content.slice(0, 30)}`, aceptar: 'Siguiente' });
     if (!step1) return;
-    const step2 = prompt("Micro-paso 2 de 15 min:", "Buscar 2 referencias o herramientas existentes");
-    const step3 = prompt("Micro-paso 3 de 15 min:", "Hacer prototipo mínimo viable");
+    const step2 = await this.pedirTexto({ titulo: 'Micro-paso 2 de 3', mensaje: '15 min.', valor: 'Buscar 2 referencias o herramientas existentes', aceptar: 'Siguiente' });
+    const step3 = await this.pedirTexto({ titulo: 'Micro-paso 3 de 3', mensaje: '15 min.', valor: 'Hacer prototipo mínimo viable', aceptar: 'Listo' });
 
     const steps = [step1, step2, step3].filter(Boolean);
     steps.forEach((s, i) => {
@@ -766,7 +766,7 @@ defineAppMethods({
       this.shaderEngine.setSmokeState('humo_dorado');
       this.shaderEngine.pulseShockwave();
     }
-    alert(`✓ ¡Idea masticada en ${steps.length} micro-pasos de 15 minutos! Ahora es fácil de iniciar.`);
+    this.avisar(`✓ Idea dividida en ${steps.length} micro-pasos de 15 min. Ahora es fácil empezar.`);
   },
 
   scheduleDeepWorkBlock(target) {
@@ -788,7 +788,7 @@ defineAppMethods({
     }
 
     window.open(gcalUrl, '_blank');
-    alert(`✓ Gap Filling Automático:\nSe agendó un bloque de 2 horas con buffers de 15 min de descanso antes y después en tu Google Calendar.`);
+    this.avisar('✓ Bloque de 2 h abierto en Google Calendar, con 15 min de descanso antes y después.');
   },
 
   registerHabitStreak(target) {
@@ -803,7 +803,7 @@ defineAppMethods({
       this.shaderEngine.setSmokeState('humo_verde');
       this.shaderEngine.pulseShockwave();
     }
-    alert(`🎉 ¡Racha alimentada! Llevas ${item.streakCount} días consecutivos en este hábito. Neurotransmisores de dopamina recargados.`);
+    this.avisar(`🎉 ¡Racha alimentada! Llevas ${item.streakCount} días seguidos.`);
   },
 
   openPersonalCRM(target) {
@@ -813,17 +813,17 @@ defineAppMethods({
     // Ahora usa solo lo que escribiste; el módulo Personas (ver docs/ECOSISTEMA_HIVEBRAIN.md) traerá fichas completas.
     const name = item.contactName || item.content;
     const context = item.contactContext || 'Sin notas todavía. Añade detalles al pensamiento (temas, familia, ideas de regalo) para tenerlos a mano.';
-    alert(`💜 AVATAR DE MEMORIA (CRM Personal)\n\nPersona: ${name}\nContexto: ${context}\n\n💡 Tip TDAH: Llama o envía un mensaje de voz breve ahora mismo.`);
+    this.avisar(`💜 ${name}: ${context} 💡 Llama o manda un audio breve ahora.`);
     if (this.shaderEngine) {
       this.shaderEngine.setSmokeState('humo_purpura');
     }
   },
 
-  registerFinancialFriction(target) {
+  async registerFinancialFriction(target) {
     const item = this.getPensaderoItem(target);
     if (!item) return;
     const currentAmount = item.amount || 50;
-    const res = prompt(`💳 Fricción Financiera TDAH\n\n¿Cuánto cuesta esta compra/gasto ($ USD)?`, currentAmount);
+    const res = await this.pedirTexto({ titulo: '¿Cuánto cuesta?', mensaje: '💳 Importe de esta compra o gasto, en USD.', valor: String(currentAmount), aceptar: 'Calcular' });
     if (res === null) return;
     const amount = parseFloat(res);
     if (isNaN(amount) || amount <= 0) return;
@@ -837,19 +837,24 @@ defineAppMethods({
       this.shaderEngine.pulseShockwave();
     }
 
-    const choice = confirm(`Impacto en tu Dinero Libre del Mes:\n\n• Gasto propuesto: $${amount} USD\n• Representa el ${percent}% de tu colchón mensual libre ($${this.freeMoneyMonthly} USD).\n• Dinero libre restante: $${remaining} USD.\n\n¿Deseas registrarlo como compra consciente [Aceptar] o enviarlo al congelador 72h para enfriar el impulso [Cancelar]?`);
+    const choice = await this.confirmar({
+      titulo: '¿Lo compras o lo congelas?',
+      mensaje: `$${amount} USD es el ${percent}% de tu dinero libre del mes ($${this.freeMoneyMonthly} USD). Te quedarían $${remaining} USD. Si lo congelas, lo vuelves a pensar en 72 h.`,
+      aceptar: 'Registrar gasto',
+      cancelar: 'Congelar 72 h'
+    });
 
     if (!choice) {
       item.category = 'humo_ceniza';
       item.hibernatedUntil = Date.now() + 3 * 86400000; // 72 hours cooldown
       this.saveState();
       this.render();
-      alert(`❄️ Gasto enviado al congelador por 72 horas para evaluar si realmente lo necesitas.`);
+      this.avisar('❄️ Gasto congelado 72 h. Luego decides si de verdad lo necesitas.');
     } else {
       this.freeMoneyMonthly = remaining;
       this.saveState();
       this.render();
-      alert(`✓ Gasto registrado con consciencia. Colchón restante: $${remaining} USD.`);
+      this.avisar(`✓ Gasto registrado. Te quedan $${remaining} USD libres.`);
     }
   },
 
@@ -863,7 +868,7 @@ defineAppMethods({
     if (this.shaderEngine) {
       this.shaderEngine.setSmokeState('humo_ceniza');
     }
-    alert(`❄️ Pensamiento hibernado por ${days} días.\nSe ha hundido en el núcleo del Pensadero para no sobrecargar tu pantalla.`);
+    this.avisar(`❄️ Pensamiento hibernado ${days} días. Ya no ocupa tu pantalla.`);
   },
 
   wakeThought(target) {
@@ -877,7 +882,7 @@ defineAppMethods({
       this.shaderEngine.setSmokeState('humo_dorado');
       this.shaderEngine.pulseShockwave();
     }
-    alert(`☀️ Pensamiento despertado y devuelto a Proyectos Oro.`);
+    this.avisar('☀️ Pensamiento despertado y devuelto a Proyectos Oro.');
   },
 
   sendPensaderoToFreeform(target) {

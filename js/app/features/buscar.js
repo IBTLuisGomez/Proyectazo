@@ -166,7 +166,7 @@ defineAppMethods({
 
   exportarCopia() {
     const hoy = new Date().toISOString().slice(0, 10);
-    this.descargarTexto(`hivebrain-copia-${hoy}.json`, BuscarCore.copia(this.state, hoy), 'application/json');
+    this.descargarTexto(`hivebrain-copia-${hoy}.json`, BuscarCore.copia(this.estadoSellado(), hoy), 'application/json');
   },
 
   exportarHabitos() {
