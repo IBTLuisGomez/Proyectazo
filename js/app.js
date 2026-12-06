@@ -359,7 +359,7 @@ class NexusHiveBrainApp {
 
   async requestNotificationPermission(userInitiated = false) {
     if (!('Notification' in window)) {
-      alert('Tu navegador actual no admite notificaciones de escritorio/móvil.');
+      this.avisar('Este navegador no admite notificaciones.');
       return false;
     }
 
@@ -378,7 +378,7 @@ class NexusHiveBrainApp {
         return true;
       } else {
         if (userInitiated) {
-          alert('Permiso de notificaciones no concedido. Puedes habilitarlo en el icono de candado o configuración de tu navegador.');
+          this.avisar('No diste permiso para notificaciones. Puedes activarlo desde el candado de la barra de direcciones.');
         }
         return false;
       }
@@ -478,7 +478,7 @@ class NexusHiveBrainApp {
 
   testNotificationNow() {
     if (!('Notification' in window)) {
-      alert('Tu navegador no soporta notificaciones de sistema.');
+      this.avisar('Este navegador no admite notificaciones del sistema.');
       return;
     }
     if (Notification.permission !== 'granted') {
@@ -615,8 +615,8 @@ class NexusHiveBrainApp {
     this.openModal('modal-desktop-download');
   }
 
-  clearAllUserData() {
-    if (confirm("¿Deseas reiniciar todos los datos a cero para empezar completamente limpio? Se borrarán proyectos y pensamientos locales y en el servidor.")) {
+  async clearAllUserData() {
+    if (await this.confirmar({ titulo: '¿Borrar todos tus datos?', mensaje: 'Se borran proyectos, pensamientos y listas en este equipo y en el servidor. No se puede deshacer.', aceptar: 'Borrar todo', peligro: true })) {
       this.state = this.getSeedData();
       this.saveState();
       if (this.backendAvailable) {
@@ -636,11 +636,13 @@ class NexusHiveBrainApp {
       this.captureEntitySignatures();
       if (!this._persistBlocked) {
         this.state.savedAt = new Date().toISOString();
-        const json = JSON.stringify(this.state);
+        // El contenido abierto del Baúl nunca se escribe: solo su versión cifrada (js/app/features/baul-cifrado.js)
+        const json = JSON.stringify(this.state, (k, v) => this.reemplazoBaul(k, v));
         this.writeLocalCache(json);
         this.scheduleIndexedDBWrite(json);
       }
       this.updateBadges();
+      this.programarResellado();
     } catch (e) {
       console.error("Error al guardar estado:", e);
     }
@@ -909,6 +911,7 @@ class NexusHiveBrainApp {
 
     // Contraste del tema claro (no hace nada en los oscuros)
     setTimeout(() => this.initContrastGuard(), 400);
+    this.instalarGuardiaBaul();
 
     // Texto compartido desde otra app o acceso directo de captura
     setTimeout(() => this.handleLaunchIntent(), 300);
@@ -1276,40 +1279,11 @@ class NexusHiveBrainApp {
     this.showToast('🔐 Tu sesión expiró o no es válida. Inicia sesión de nuevo.');
   }
 
-  // PIN del Baúl: solo se guarda un hash SHA-256 con sal, nunca el código.
-  hasBaulCode() {
-    return !!localStorage.getItem('nexus_baul_hash');
-  }
-
-  async hashBaulCode(code, salt) {
-    const data = new TextEncoder().encode(`${salt}:${code}`);
-    const digest = await crypto.subtle.digest('SHA-256', data);
-    return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
-  }
-
-  async setBaulCode(code) {
-    const salt = this.randomToken();
-    localStorage.setItem('nexus_baul_salt', salt);
-    localStorage.setItem('nexus_baul_hash', await this.hashBaulCode(code, salt));
-    localStorage.removeItem('nexus_baul_code');
-  }
-
-  async verifyBaulCode(code) {
-    const salt = localStorage.getItem('nexus_baul_salt') || '';
-    const hash = localStorage.getItem('nexus_baul_hash');
-    return !!hash && (await this.hashBaulCode(code, salt)) === hash;
-  }
-
   async migrateLegacySecrets() {
     // Versiones anteriores guardaban la contraseña y el PIN en claro.
     localStorage.removeItem('nexus_auth_pass');
     localStorage.removeItem('nexus_auth_user');
-    const legacyPin = localStorage.getItem('nexus_baul_code');
-    if (legacyPin && !this.hasBaulCode()) {
-      await this.setBaulCode(legacyPin);
-    } else {
-      localStorage.removeItem('nexus_baul_code');
-    }
+    localStorage.removeItem('nexus_baul_code'); // el Baúl ya no usa PIN: se abre con una frase
   }
 
   isDesktopApp() {
@@ -1627,33 +1601,20 @@ class NexusHiveBrainApp {
     this.showToast('✓ Credenciales actualizadas. Las demás sesiones se cerraron.');
   }
 
+  // Cambiar la frase del Baúl: se abre con la actual y todo se vuelve a cifrar con la nueva
   async saveBaulCodeFromSettings() {
-    if (!this.isDesktopApp()) {
-      this.showToast('🔒 Acción bloqueada: Solo puedes cambiar el código del Baúl desde la aplicación web de escritorio.');
-      return;
-    }
-    const currentCodeEl = document.getElementById('settings-baul-current-code');
-    const newCodeEl = document.getElementById('settings-baul-new-code');
+    if (!(await this.pedirFraseBaul())) return;
+    const nueva = await this.pedirTexto({ titulo: 'Nueva frase del Baúl', mensaje: `Al menos ${BaulCore.FRASE_MIN} caracteres. Si la olvidas, no se puede recuperar.`, tipo: 'password', aceptar: 'Siguiente', validar: v => BaulCore.validarFrase(v) });
+    if (nueva === null) return this._cerrarBaulSiFuera();
+    const repetida = await this.pedirTexto({ titulo: 'Repite la nueva frase', tipo: 'password', aceptar: 'Cambiar', validar: v => (v === nueva ? '' : 'No coincide con la nueva frase.') });
+    if (repetida === null) return this._cerrarBaulSiFuera();
+    await this.cambiarFraseBaul(nueva);
+    await this._cerrarBaulSiFuera();
+    this.showToast('🔐 Frase del Baúl cambiada. Todo está cifrado con la nueva.');
+  }
 
-    const currentCode = (currentCodeEl && currentCodeEl.value.trim()) || '';
-    const newCode = (newCodeEl && newCodeEl.value.trim()) || '';
-
-    if (this.hasBaulCode() && !(await this.verifyBaulCode(currentCode))) {
-      this.showToast('⚠️ El código actual del Baúl no coincide.');
-      if (currentCodeEl) currentCodeEl.focus();
-      return;
-    }
-
-    if (!/^\d{4,6}$/.test(newCode)) {
-      this.showToast('El nuevo código debe ser de 4 a 6 números.');
-      if (newCodeEl) newCodeEl.focus();
-      return;
-    }
-
-    await this.setBaulCode(newCode);
-    if (currentCodeEl) currentCodeEl.value = '';
-    if (newCodeEl) newCodeEl.value = '';
-    this.showToast('✓ Nuevo código del Baúl guardado.');
+  async _cerrarBaulSiFuera() {
+    if (this.currentView !== 'baul') await this.bloquearBaulSeguro();
   }
 
   refreshSecuritySettings() {
@@ -1679,9 +1640,7 @@ class NexusHiveBrainApp {
     const inputs = [
       'settings-auth-user',
       'settings-auth-new-pass',
-      'settings-auth-current-pass',
-      'settings-baul-current-code',
-      'settings-baul-new-code'
+      'settings-auth-current-pass'
     ];
     inputs.forEach(id => {
       const el = document.getElementById(id);
@@ -1710,78 +1669,67 @@ class NexusHiveBrainApp {
   }
 
   // --- SECCIÓN "BAÚL" (PENSAMIENTOS Y PROYECTOS CONFIDENCIALES) ---
+  // Baúl cifrado: se abre con una frase (U1). Ver js/app/features/baul-cifrado.js
   openBaul() {
-    if (this.baulUnlocked) {
+    if (this.baulUnlocked && this.baulAbierto()) {
       this.navigate('baul');
       return;
     }
-    const pinInp = document.getElementById('baul-pin-input');
-    if (pinInp) pinInp.value = '';
+    const primera = !this.baulTieneFrase();
+    const inp = /** @type {HTMLInputElement|null} */ (document.getElementById('baul-pin-input'));
+    const rep = /** @type {HTMLInputElement|null} */ (document.getElementById('baul-pin-repetir'));
+    if (inp) inp.value = '';
+    if (rep) { rep.value = ''; rep.classList.toggle('hidden', !primera); }
     const err = document.getElementById('baul-unlock-error');
     if (err) { err.textContent = ''; err.classList.add('hidden'); }
     const hint = document.getElementById('baul-unlock-hint');
     if (hint) {
-      hint.textContent = this.hasBaulCode()
-        ? 'Ingresa el código numérico de seguridad para acceder a tus pensamientos y proyectos privados.'
-        : 'Primera vez: elige un código de 4 a 6 números. Será el PIN de tu Baúl.';
+      hint.textContent = primera
+        ? `Crea una frase de al menos ${BaulCore.FRASE_MIN} caracteres. Todo lo del Baúl se cifra con ella. Si la olvidas, no se puede recuperar: apúntala en un lugar seguro.`
+        : 'Escribe la frase de tu Baúl.';
     }
+    const boton = document.getElementById('baul-unlock-boton');
+    if (boton) boton.textContent = primera ? 'Crear y abrir' : 'Abrir';
     this.openModal('modal-baul-unlock');
-    setTimeout(() => { if (pinInp) pinInp.focus(); }, 100);
-  }
-
-  baulKeypadPress(digit) {
-    const pinInp = document.getElementById('baul-pin-input');
-    if (!pinInp) return;
-    if (pinInp.value.length < 6) {
-      pinInp.value += digit;
-    }
-  }
-
-  baulKeypadClear() {
-    const pinInp = document.getElementById('baul-pin-input');
-    if (pinInp) pinInp.value = '';
+    setTimeout(() => { if (inp) inp.focus(); }, 100);
   }
 
   async submitBaulUnlock() {
-    const pinInp = document.getElementById('baul-pin-input');
+    const inp = /** @type {HTMLInputElement|null} */ (document.getElementById('baul-pin-input'));
+    const rep = /** @type {HTMLInputElement|null} */ (document.getElementById('baul-pin-repetir'));
     const err = document.getElementById('baul-unlock-error');
-    const typed = (pinInp && pinInp.value.trim()) || '';
-
-    if (!this.hasBaulCode()) {
-      if (!/^\d{4,6}$/.test(typed)) {
-        if (err) {
-          err.textContent = 'El PIN debe tener de 4 a 6 números.';
-          err.classList.remove('hidden');
-        }
-        return;
-      }
-      await this.setBaulCode(typed);
-      this.showToast('🔐 PIN del Baúl creado.');
+    const frase = (inp && inp.value) || '';
+    const fallo = texto => {
+      if (err) { err.textContent = texto; err.classList.remove('hidden'); }
+      if (inp) inp.focus();
+    };
+    const primera = !this.baulTieneFrase();
+    if (primera) {
+      const error = BaulCore.validarFrase(frase);
+      if (error) return fallo(error);
+      if (!rep || rep.value !== frase) return fallo('Las dos frases no coinciden.');
     }
-
-    if (await this.verifyBaulCode(typed)) {
-      this.baulUnlocked = true;
-      this.closeModal('modal-baul-unlock');
-      this.showToast('🔓 Baúl Confidencial desbloqueado.');
-      this.navigate('baul');
-    } else {
-      if (err) {
-        err.textContent = 'Código incorrecto. Intenta de nuevo.';
-        err.classList.remove('hidden');
-      }
-      if (pinInp) {
-        pinInp.value = '';
-        pinInp.focus();
-      }
+    const boton = document.getElementById('baul-unlock-boton');
+    if (boton) boton.textContent = 'Abriendo…';
+    const ok = await this.desbloquearBaul(frase);
+    if (boton) boton.textContent = primera ? 'Crear y abrir' : 'Abrir';
+    if (!ok) {
+      if (inp) inp.value = '';
       if ('vibrate' in navigator && this.state?.settings?.vibration) {
-        try { navigator.vibrate([40, 60, 40]); } catch(e) {}
+        try { navigator.vibrate([40, 60, 40]); } catch (e) {}
       }
+      return fallo('Frase incorrecta.');
     }
+    this.baulUnlocked = true;
+    this.closeModal('modal-baul-unlock');
+    this.showToast(primera ? '🔐 Baúl creado y cifrado.' : '🔓 Baúl abierto.');
+    this.navigate('baul');
   }
 
-  lockBaul() {
+  async lockBaul() {
     this.baulUnlocked = false;
-    this.showToast('🔒 Baúl bloqueado de forma segura.');
+    await this.bloquearBaulSeguro();
+    this.showToast('🔒 Baúl cerrado y cifrado.');
     this.navigate('ahora');
   }
 
@@ -1815,8 +1763,8 @@ class NexusHiveBrainApp {
     if (container) this.renderViewBaul(container);
   }
 
-  deleteBaulThought(id) {
-    if (!confirm('¿Eliminar esta nota privada del Baúl?')) return;
+  async deleteBaulThought(id) {
+    if (!(await this.confirmar({ titulo: '¿Borrar este pensamiento del Baúl?', mensaje: 'No se puede deshacer.', aceptar: 'Borrar', peligro: true }))) return;
     this.state.pensadero = (this.state.pensadero || []).filter(x => x.id !== id);
     this.saveState();
     this.showToast('Nota eliminada del Baúl.');
@@ -1835,20 +1783,27 @@ class NexusHiveBrainApp {
     }
   }
 
-  sendThoughtToBaul(id) {
+  async sendThoughtToBaul(id) {
     const item = (this.state.pensadero || []).find(x => x.id === id);
-    if (item) {
-      item.inBaul = true;
-      this.saveState();
-      this.render();
-      this.showToast('🔒 Pensamiento enviado al Baúl Confidencial.');
-    }
+    if (!item || !(await this.pedirFraseBaul())) return;
+    item.inBaul = true;
+    await this._guardarEnBaulYCerrar();
+    this.render();
+    this.showToast('🔒 Pensamiento guardado cifrado en el Baúl.');
   }
 
-  createBaulProjectPrompt() {
-    const name = prompt("Nombre del Proyecto Secreto para el Baúl:");
+  // Cifra lo recién movido al Baúl y, si no se está dentro del Baúl, lo vuelve a cerrar
+  async _guardarEnBaulYCerrar() {
+    this.saveState();
+    await this.resellarBaul();
+    await this._cerrarBaulSiFuera();
+    if (this.backendAvailable && !this._syncing) this.syncWithBackend(false);
+  }
+
+  async createBaulProjectPrompt() {
+    const name = await this.pedirTexto({ titulo: 'Nuevo proyecto en el Baúl', placeholder: 'Nombre', aceptar: 'Siguiente' });
     if (!name || !name.trim()) return;
-    const objective = prompt("Objetivo confidencial del proyecto (opcional):", "") || "";
+    const objective = (await this.pedirTexto({ titulo: 'Objetivo (opcional)', placeholder: '¿Para qué es?', aceptar: 'Crear' })) || '';
 
     const newP = {
       id: this.uid(),
@@ -1883,20 +1838,19 @@ class NexusHiveBrainApp {
     }
   }
 
-  sendProjectToBaul(id) {
+  async sendProjectToBaul(id) {
     const p = (this.state.projects || []).find(x => x.id === id);
-    if (p) {
-      p.inBaul = true;
-      this.saveState();
-      this.render();
-      this.showToast(`🔒 Proyecto "${p.name}" enviado al Baúl.`);
-    }
+    if (!p || !(await this.pedirFraseBaul())) return;
+    p.inBaul = true;
+    await this._guardarEnBaulYCerrar();
+    this.render();
+    this.showToast(`🔒 Proyecto "${p.name}" guardado cifrado en el Baúl.`);
   }
 
-  addBaulProjectTaskPrompt(projectId) {
+  async addBaulProjectTaskPrompt(projectId) {
     const p = (this.state.projects || []).find(x => x.id === projectId);
     if (!p) return;
-    const title = prompt("Nueva tarea secreta:");
+    const title = await this.pedirTexto({ titulo: 'Nueva tarea', aceptar: 'Añadir' });
     if (!title || !title.trim()) return;
 
     if (!p.tasks) p.tasks = [];
@@ -1929,11 +1883,11 @@ class NexusHiveBrainApp {
   renderBaulNotas(notas) {
     return `
       <div class="space-y-3">
-        <p class="text-xs text-slate-400">Para guardar aquí una lista o nota, ábrela en Listas y pulsa «🔒 Al Baúl». No aparecen en Listas, la búsqueda, Nexus ni los widgets.</p>
+        <p class="text-xs theme-text-muted">Para guardar aquí una lista o nota, ábrela en Listas y pulsa «🔒 Al Baúl». No aparecen en Listas, la búsqueda, Nexus ni los widgets.</p>
         <button data-on-click="${accion('crearNotaEnBaul', 'lista')}" class="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs transition">+ Lista secreta</button>
         <button data-on-click="${accion('crearNotaEnBaul', 'nota')}" class="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs transition">+ Nota secreta</button>
         ${notas.length ? `<div class="columns-1 sm:columns-2 gap-3">${notas.map(n => this.renderNotaCard(n)).join('')}</div>`
-          : `<div class="p-8 text-center rounded-2xl border border-dashed border-slate-800 bg-slate-950/40 text-slate-400"><span class="text-3xl block mb-2">☑</span><p class="font-semibold text-sm">No hay listas ni notas en el Baúl.</p></div>`}
+          : `<div class="p-8 text-center rounded-2xl border border-dashed theme-border theme-card-subtle theme-text-muted"><span class="text-3xl block mb-2">☑</span><p class="font-semibold text-sm">No hay listas ni notas en el Baúl.</p></div>`}
       </div>`;
   }
 
@@ -1948,7 +1902,8 @@ class NexusHiveBrainApp {
   }
 
   renderViewBaul(container) {
-    if (!this.baulUnlocked) {
+    if (!this.baulUnlocked || !this.baulAbierto()) {
+      this.baulUnlocked = false;
       this.openBaul();
       return;
     }
@@ -1963,17 +1918,17 @@ class NexusHiveBrainApp {
       <div class="max-w-4xl mx-auto space-y-4 py-2">
 
         <!-- Encabezado del Baúl -->
-        <div class="p-4 sm:p-5 rounded-3xl bg-slate-900 border border-amber-500/40 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="p-4 sm:p-5 rounded-3xl theme-card border border-amber-500/40 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div class="flex items-center gap-3">
             <div class="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-2xl shrink-0 shadow-lg shadow-amber-500/20">
               🔒
             </div>
             <div>
               <div class="flex items-center gap-2">
-                <h1 class="text-xl sm:text-2xl font-display font-extrabold text-white">Baúl Confidencial</h1>
+                <h1 class="text-xl sm:text-2xl font-display font-extrabold">Baúl Confidencial</h1>
                 <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">Desbloqueado</span>
               </div>
-              <p class="text-xs text-slate-400 mt-0.5">Espacio privado y aislado de la vista pública para pensamientos, notas y proyectos confidenciales.</p>
+              <p class="text-xs theme-text-muted mt-0.5">Cifrado con tu frase: solo se puede leer aquí, con el Baúl abierto.</p>
             </div>
           </div>
 
@@ -1985,14 +1940,14 @@ class NexusHiveBrainApp {
         </div>
 
         <!-- Navegación interna del Baúl (Pestañas) -->
-        <div class="flex items-center gap-2 border-b border-slate-800 pb-2">
-          <button data-on-click="${accion('setBaulTab', 'pensamientos')}" class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${this.baulTab === 'pensamientos' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow' : 'text-slate-400 hover:text-white bg-slate-900/60'}">
+        <div class="flex items-center gap-2 border-b theme-border pb-2">
+          <button data-on-click="${accion('setBaulTab', 'pensamientos')}" class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${this.baulTab === 'pensamientos' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow' : 'theme-text-muted hover:opacity-100 theme-card-subtle'}">
             <span>📝</span> <span>Notas & Pensamientos Secretos (${baulThoughts.length})</span>
           </button>
-          <button data-on-click="${accion('setBaulTab', 'proyectos')}" class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${this.baulTab === 'proyectos' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow' : 'text-slate-400 hover:text-white bg-slate-900/60'}">
+          <button data-on-click="${accion('setBaulTab', 'proyectos')}" class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${this.baulTab === 'proyectos' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow' : 'theme-text-muted hover:opacity-100 theme-card-subtle'}">
             <span>💼</span> <span>Proyectos Confidenciales (${baulProjects.length})</span>
           </button>
-          <button data-on-click="${accion('setBaulTab', 'listas')}" class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${this.baulTab === 'listas' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow' : 'text-slate-400 hover:text-white bg-slate-900/60'}">
+          <button data-on-click="${accion('setBaulTab', 'listas')}" class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${this.baulTab === 'listas' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow' : 'theme-text-muted hover:opacity-100 theme-card-subtle'}">
             <span>☑</span> <span>Listas y notas (${baulNotas.length})</span>
           </button>
         </div>
@@ -2001,10 +1956,10 @@ class NexusHiveBrainApp {
         ${this.baulTab === 'listas' ? this.renderBaulNotas(baulNotas) : this.baulTab === 'pensamientos' ? `
           <div class="space-y-3">
             <!-- Captura directa al Baúl -->
-            <div class="p-3 rounded-2xl bg-slate-900/90 border border-amber-500/30 shadow-md flex gap-2">
+            <div class="p-3 rounded-2xl theme-card border border-amber-500/30 shadow-md flex gap-2">
               <input type="text" id="baul-thought-input" placeholder="Escribe un pensamiento confidencial o nota secreta..." 
                 data-on-enter="${accion('saveBaulThought')}"
-                class="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400" />
+                class="flex-1 px-3 py-2 rounded-xl theme-card-subtle border theme-border text-xs sm:text-sm  focus:outline-none focus:border-amber-400" />
               <button data-on-click="${accion('saveBaulThought')}" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs shrink-0 transition flex items-center gap-1">
                 <span>🔒</span> <span>Guardar en Baúl</span>
               </button>
@@ -2013,26 +1968,26 @@ class NexusHiveBrainApp {
             <!-- Lista de Notas del Baúl -->
             <div class="space-y-2.5">
               ${baulThoughts.length === 0 ? `
-                <div class="p-8 text-center rounded-2xl border border-dashed border-slate-800 bg-slate-950/40 text-slate-400">
+                <div class="p-8 text-center rounded-2xl border border-dashed theme-border theme-card-subtle theme-text-muted">
                   <span class="text-3xl block mb-2">🔒</span>
                   <p class="font-semibold text-sm">Tu baúl de notas está vacío.</p>
-                  <p class="text-xs mt-1 text-slate-500">Todo lo que guardes aquí estará protegido por tu código y oculto del resto de la app.</p>
+                  <p class="text-xs mt-1 theme-text-muted">Todo lo que guardes aquí estará protegido por tu código y oculto del resto de la app.</p>
                 </div>
               ` : baulThoughts.map(item => `
-                <div class="p-3.5 rounded-2xl bg-slate-900 border border-amber-500/20 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-amber-500/40 transition">
+                <div class="p-3.5 rounded-2xl theme-card border border-amber-500/20 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-amber-500/40 transition">
                   <div class="flex-1 min-w-0">
                     <div class="flex items-center gap-2 mb-1">
                       <span class="text-[9px] font-mono px-2 py-0.2 rounded-full bg-amber-500/20 text-amber-300 font-bold border border-amber-500/30">🔒 Confidencial</span>
-                      <span class="text-[10px] font-mono text-slate-400">${new Date(item.createdAt).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
+                      <span class="text-[10px] font-mono theme-text-muted">${new Date(item.createdAt).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
                     </div>
-                    <p class="text-sm font-semibold text-slate-200 leading-relaxed">${this.escapeHtml(item.content)}</p>
+                    <p class="text-sm font-semibold leading-relaxed">${this.escapeHtml(item.content)}</p>
                   </div>
 
                   <div class="flex items-center gap-1.5 shrink-0 justify-end">
-                    <button data-on-click="${accion('unbaulThought', item.id)}" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition" title="Mover a Soltar público">
+                    <button data-on-click="${accion('unbaulThought', item.id)}" class="px-2.5 py-1.5 rounded-xl theme-card-subtle hover:bg-slate-500/20 border theme-border text-xs font-semibold transition" title="Mover a Soltar público" aria-label="Mover a Soltar público">
                       📤 Desclasificar
                     </button>
-                    <button data-on-click="${accion('deleteBaulThought', item.id)}" class="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-rose-400 border border-slate-700 text-xs transition" title="Eliminar permanentemente">
+                    <button data-on-click="${accion('deleteBaulThought', item.id)}" class="p-1.5 rounded-xl theme-card-subtle hover:bg-slate-500/20 text-rose-400 border theme-border text-xs transition" title="Eliminar permanentemente" aria-label="Eliminar permanentemente">
                       🗑️
                     </button>
                   </div>
@@ -2044,7 +1999,7 @@ class NexusHiveBrainApp {
           <!-- TAB 2: PROYECTOS CONFIDENCIALES DEL BAÚL -->
           <div class="space-y-3">
             <div class="flex items-center justify-between">
-              <span class="text-xs text-slate-400">Proyectos privados que no aparecen en el inicio ni en el radar público.</span>
+              <span class="text-xs theme-text-muted">Proyectos privados que no aparecen en el inicio ni en el radar público.</span>
               <button data-on-click="${accion('createBaulProjectPrompt')}" class="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs transition flex items-center gap-1">
                 <span>+</span> Nuevo Proyecto Secreto
               </button>
@@ -2052,50 +2007,50 @@ class NexusHiveBrainApp {
 
             <div class="space-y-3">
               ${baulProjects.length === 0 ? `
-                <div class="p-8 text-center rounded-2xl border border-dashed border-slate-800 bg-slate-950/40 text-slate-400">
+                <div class="p-8 text-center rounded-2xl border border-dashed theme-border theme-card-subtle theme-text-muted">
                   <span class="text-3xl block mb-2">💼</span>
                   <p class="font-semibold text-sm">No hay proyectos en el Baúl.</p>
-                  <p class="text-xs mt-1 text-slate-500">Crea proyectos privados con sus propias metas y tareas protegidas por código.</p>
+                  <p class="text-xs mt-1 theme-text-muted">Crea proyectos privados con sus propias metas y tareas protegidas por código.</p>
                 </div>
               ` : baulProjects.map(p => `
-                <div class="p-4 rounded-3xl bg-slate-900 border border-amber-500/30 shadow-md space-y-3">
+                <div class="p-4 rounded-3xl theme-card border border-amber-500/30 shadow-md space-y-3">
                   <div class="flex items-start justify-between gap-3">
                     <div class="flex items-center gap-3">
                       <span class="text-2xl">${p.emoji || '💼'}</span>
                       <div>
-                        <h3 class="font-display font-bold text-base text-white">${this.escapeHtml(p.name)}</h3>
+                        <h3 class="font-display font-bold text-base">${this.escapeHtml(p.name)}</h3>
                         <p class="text-xs text-amber-200/80 mt-0.5">${this.escapeHtml(p.objective || 'Sin objetivo definido')}</p>
                       </div>
                     </div>
 
                     <div class="flex items-center gap-1.5 shrink-0">
-                      <button data-on-click="${accion('unbaulProject', p.id)}" class="px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 transition" title="Mover a proyectos públicos">
+                      <button data-on-click="${accion('unbaulProject', p.id)}" class="px-2.5 py-1 rounded-xl theme-card-subtle hover:bg-slate-500/20 text-xs font-semibold border theme-border transition" title="Mover a proyectos públicos" aria-label="Mover a proyectos públicos">
                         📤 Desclasificar
                       </button>
-                      <button data-on-click="${accion('deleteProject', p.id)}" class="p-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-rose-400 text-xs border border-slate-700 transition" title="Eliminar proyecto">
+                      <button data-on-click="${accion('deleteProject', p.id)}" class="p-1 rounded-xl theme-card-subtle hover:bg-slate-500/20 text-rose-400 text-xs border theme-border transition" title="Eliminar proyecto" aria-label="Eliminar proyecto">
                         🗑️
                       </button>
                     </div>
                   </div>
 
                   <!-- Tareas del Proyecto Secreto -->
-                  <div class="bg-slate-950/70 border border-slate-800 rounded-2xl p-3 space-y-2">
+                  <div class="theme-card-subtle/70 border theme-border rounded-2xl p-3 space-y-2">
                     <div class="flex items-center justify-between text-xs">
-                      <span class="font-mono font-bold text-slate-300">Tareas Secretas (${(p.tasks || []).length})</span>
+                      <span class="font-mono font-bold">Tareas Secretas (${(p.tasks || []).length})</span>
                       <button data-on-click="${accion('addBaulProjectTaskPrompt', p.id)}" class="text-amber-400 hover:text-amber-300 font-bold text-[11px]">
                         + Agregar Tarea
                       </button>
                     </div>
                     <div class="space-y-1.5 pt-1">
                       ${(p.tasks || []).length === 0 ? `
-                        <p class="text-xs text-slate-500 italic">Sin tareas aún en este proyecto privado.</p>
+                        <p class="text-xs theme-text-muted italic">Sin tareas aún en este proyecto privado.</p>
                       ` : (p.tasks || []).map(t => `
-                        <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-900/80 border border-slate-800 text-xs">
+                        <div class="flex items-center justify-between gap-2 p-2 rounded-xl theme-card/80 border theme-border text-xs">
                           <div class="flex items-center gap-2">
-                            <input type="checkbox" ${t.column === 'victorias' ? 'checked' : ''} data-on-change="${accion('toggleBaulTaskDone', p.id, t.id, '$checked')}" class="rounded bg-slate-950 border-slate-700 text-amber-500" />
-                            <span class="${t.column === 'victorias' ? 'line-through text-slate-500' : 'text-slate-200 font-medium'}">${this.escapeHtml(t.title)}</span>
+                            <input type="checkbox" ${t.column === 'victorias' ? 'checked' : ''} data-on-change="${accion('toggleBaulTaskDone', p.id, t.id, '$checked')}" class="rounded theme-card-subtle theme-border text-amber-500" />
+                            <span class="${t.column === 'victorias' ? 'line-through theme-text-muted' : 'text-slate-200 font-medium'}">${this.escapeHtml(t.title)}</span>
                           </div>
-                          <button data-on-click="${accion('deleteTaskWithUndo', p.id, t.id)}" class="text-slate-500 hover:text-rose-400 text-[10px]">✕</button>
+                          <button data-on-click="${accion('deleteTaskWithUndo', p.id, t.id)}" class="theme-text-muted hover:text-rose-400 text-[10px]">✕</button>
                         </div>
                       `).join('')}
                     </div>
@@ -2361,6 +2316,7 @@ class NexusHiveBrainApp {
         const remote = await pull.json();
         remoteEmpty = !(remote.projects || []).length && !(remote.pensadero || []).length;
         this.mergeRemoteIntoLocal(remote);
+        if (this.baulAbierto()) await this.abrirBaulEnMemoria();
       }
 
       // Completo si nunca se hizo, cada 24 h o si el servidor viene vacío (BD nueva o restaurada)
@@ -2379,7 +2335,7 @@ class NexusHiveBrainApp {
       const res = await fetch(`${this.API_BASE}/sync`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload, (k, v) => this.reemplazoBaul(k, v))
       });
       if (!res.ok) throw new Error('sync ' + res.status);
       const data = await res.json();
@@ -2475,10 +2431,10 @@ class NexusHiveBrainApp {
         ${otros > 0 ? `<span class="text-[11px] theme-text-muted shrink-0">y ${otros} más con fecha</span>` : ''}
       </div>
       <div class="flex items-center gap-1.5">
-        <button data-on-click="${accion('resolveRedSmoke', topRed.id)}" class="px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition flex items-center gap-1" title="Ya está">
+        <button data-on-click="${accion('resolveRedSmoke', topRed.id)}" class="px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition flex items-center gap-1" title="Ya está" aria-label="Ya está">
           <span>✓</span> Hecho
         </button>
-        <button data-on-click="${accion('syncRedSmokeToGoogle', topRed.id, encodeURIComponent(topRed.content))}" class="px-2.5 py-1 rounded-xl theme-card-subtle border theme-border text-xs font-semibold transition" title="Ponerlo en Google Calendar">
+        <button data-on-click="${accion('syncRedSmokeToGoogle', topRed.id, encodeURIComponent(topRed.content))}" class="px-2.5 py-1 rounded-xl theme-card-subtle border theme-border text-xs font-semibold transition" title="Ponerlo en Google Calendar" aria-label="Ponerlo en Google Calendar">
           📅
         </button>
         <button data-on-click="${accion('verHumoRojoEnPensadero')}" class="px-2.5 py-1 rounded-xl theme-card-subtle border theme-border text-xs font-semibold transition">
@@ -2524,6 +2480,7 @@ class NexusHiveBrainApp {
 
     // Auto-bloqueo del Baúl al salir a cualquier otra pantalla
     if (viewName !== 'baul') {
+      if (this.baulUnlocked) this.bloquearBaulSeguro(); // salir del Baúl lo deja cerrado y cifrado
       this.baulUnlocked = false;
     }
 

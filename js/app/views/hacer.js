@@ -245,12 +245,12 @@ defineAppMethods({
               <span>▶</span> Enfocar
             </button>
           ` : `
-            <button data-on-click="${accion('promoteTaskToFoco', t.projectId, t.id)}" class="px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/30 text-xs font-semibold transition" title="Poner en foco (máx 3)">
+            <button data-on-click="${accion('promoteTaskToFoco', t.projectId, t.id)}" class="px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/30 text-xs font-semibold transition" title="Poner en foco (máx 3)" aria-label="Poner en foco (máx 3)">
               ⚡ Poner en foco
             </button>
           `}
 
-          <button data-on-click="${accion('completeTaskAsVictory', t.projectId, t.id, this.uriArg(t.title))}" class="px-2.5 py-1.5 rounded-xl bg-emerald-600/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-600/30 text-xs font-bold transition flex items-center gap-1" title="Marcar como Victoria">
+          <button data-on-click="${accion('completeTaskAsVictory', t.projectId, t.id, this.uriArg(t.title))}" class="px-2.5 py-1.5 rounded-xl bg-emerald-600/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-600/30 text-xs font-bold transition flex items-center gap-1" title="Marcar como Victoria" aria-label="Marcar como Victoria">
             <span>✓</span> Victoria
           </button>
 
@@ -258,11 +258,11 @@ defineAppMethods({
             🪄
           </button>
 
-          <button data-on-click="${accion('openEditTaskModal', t.projectId, t.id)}" class="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs transition" title="Editar Tarea">
+          <button data-on-click="${accion('openEditTaskModal', t.projectId, t.id)}" class="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs transition" title="Editar Tarea" aria-label="Editar Tarea">
             ✏️
           </button>
 
-          <button data-on-click="${accion('moveTaskToColumn', t.projectId, t.id, 'congelador')}" class="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-sky-300 border border-slate-700 text-xs transition" title="Mover a después (congelador)">
+          <button data-on-click="${accion('moveTaskToColumn', t.projectId, t.id, 'congelador')}" class="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-sky-300 border border-slate-700 text-xs transition" title="Mover a después (congelador)" aria-label="Mover a después (congelador)">
             ❄️
           </button>
         </div>
@@ -408,17 +408,17 @@ defineAppMethods({
           </button>
 
           <!-- El Despegue -->
-          <button data-on-click="${accion('openDespegue', project.id)}" class="px-3.5 py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-bold text-xs flex items-center gap-1.5 transition" title="Restaurar contexto: ¿Qué logré? y Próximo micro-paso">
+          <button data-on-click="${accion('openDespegue', project.id)}" class="px-3.5 py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-bold text-xs flex items-center gap-1.5 transition" title="Restaurar contexto: ¿Qué logré? y Próximo micro-paso" aria-label="Restaurar contexto: ¿Qué logré? y Próximo micro-paso">
             <span>🚀</span> Despegue
           </button>
 
           <!-- El Aterrizaje: Botón Gigante de Pausar Proyecto -->
-          <button data-on-click="${accion('openCheckout', project.id)}" class="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-display font-extrabold text-xs shadow-lg shadow-amber-500/20 active:scale-95 transition flex items-center gap-1.5" title="El Cierre TDAH: Bitácora rápida + El Hilo de Ariadna + Timeblocking">
+          <button data-on-click="${accion('openCheckout', project.id)}" class="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-display font-extrabold text-xs shadow-lg shadow-amber-500/20 active:scale-95 transition flex items-center gap-1.5" title="El Cierre TDAH: Bitácora rápida + El Hilo de Ariadna + Timeblocking" aria-label="El Cierre TDAH: Bitácora rápida + El Hilo de Ariadna + Timeblocking">
             <span>⏸️</span> Pausar Proyecto (Aterrizaje)
           </button>
 
           <!-- Editar proyecto: nombre, descripción, color… -->
-          <button data-on-click="${accion('openProjectModal', project.id)}" class="px-3.5 py-2 rounded-xl theme-card-subtle border theme-border font-bold text-xs hover:brightness-110 transition flex items-center gap-1.5" title="Editar nombre, descripción, color y estado">
+          <button data-on-click="${accion('openProjectModal', project.id)}" class="px-3.5 py-2 rounded-xl theme-card-subtle border theme-border font-bold text-xs hover:brightness-110 transition flex items-center gap-1.5" title="Editar nombre, descripción, color y estado" aria-label="Editar nombre, descripción, color y estado">
             <span>✏️</span> Editar
           </button>
 
@@ -427,37 +427,37 @@ defineAppMethods({
             <summary class="px-3 py-2 rounded-xl theme-card-subtle border theme-border font-semibold text-xs hover:brightness-110 transition select-none" title="Más herramientas">⋯ Más</summary>
             <div class="absolute right-0 z-30 mt-2 p-2 w-64 rounded-2xl theme-card border theme-border shadow-xl flex flex-col gap-1.5">
           <!-- Modo One Thing (Filtro de Ruido) -->
-          <button data-on-click="${accion('openOneThingMode', project.id)}" class="w-full justify-start px-3 py-2 rounded-xl bg-purple-500/20 text-purple-300 border border-purple-500/30 hover:bg-purple-500/30 font-bold text-xs flex items-center gap-1.5 transition" title="Pantalla negra enfocada en una sola tarea">
+          <button data-on-click="${accion('openOneThingMode', project.id)}" class="w-full justify-start px-3 py-2 rounded-xl bg-purple-500/20 text-purple-300 border border-purple-500/30 hover:bg-purple-500/30 font-bold text-xs flex items-center gap-1.5 transition" title="Pantalla negra enfocada en una sola tarea" aria-label="Pantalla negra enfocada en una sola tarea">
             <span>👁️</span> Solo 1 Cosa
           </button>
 
           <!-- Desglose Atómico Gemini -->
-          <button data-on-click="${accion('openDeconstructModal', project.id)}" class="w-full justify-start px-3 py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 font-semibold text-xs transition flex items-center gap-1" title="Desglosar meta con Gemini en micro-pasos de 15m y Kickstart Action">
+          <button data-on-click="${accion('openDeconstructModal', project.id)}" class="w-full justify-start px-3 py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 font-semibold text-xs transition flex items-center gap-1" title="Desglosar meta con Gemini en micro-pasos de 15m y Kickstart Action" aria-label="Desglosar meta con Gemini en micro-pasos de 15m y Kickstart Action">
             <span>🪄</span> Desglosar
           </button>
 
           <!-- Reactivación Anti-Abandono con IA -->
-          <button data-on-click="${accion('reactivateProjectWithGemini', project.id)}" class="w-full justify-start px-3 py-2 rounded-xl bg-purple-500/10 hover:bg-purple-500/20 text-purple-300 border border-purple-500/30 font-semibold text-xs transition flex items-center gap-1" title="Resumen Ejecutivo de Reactivación: ¿En qué te quedaste y por qué era importante?">
+          <button data-on-click="${accion('reactivateProjectWithGemini', project.id)}" class="w-full justify-start px-3 py-2 rounded-xl bg-purple-500/10 hover:bg-purple-500/20 text-purple-300 border border-purple-500/30 font-semibold text-xs transition flex items-center gap-1" title="Resumen Ejecutivo de Reactivación: ¿En qué te quedaste y por qué era importante?" aria-label="Resumen Ejecutivo de Reactivación: ¿En qué te quedaste y por qué era importante?">
             <span>🌱</span> Reactivar
           </button>
 
           <!-- Alternador de Congelador (Icebox) -->
-          <button data-on-click="${accion('toggleIcebox')}" class="w-full justify-start px-3 py-2 rounded-xl theme-card-subtle border ${this.showIcebox ? 'border-sky-500/50 text-sky-400 bg-sky-500/10' : 'theme-border theme-text-muted'} font-semibold text-xs transition" title="Ver u ocultar el congelador de ideas complejas">
+          <button data-on-click="${accion('toggleIcebox')}" class="w-full justify-start px-3 py-2 rounded-xl theme-card-subtle border ${this.showIcebox ? 'border-sky-500/50 text-sky-400 bg-sky-500/10' : 'theme-border theme-text-muted'} font-semibold text-xs transition" title="Ver u ocultar el congelador de ideas complejas" aria-label="Ver u ocultar el congelador de ideas complejas">
             <span>❄️</span> Congelador (${iceboxTasks.length})
           </button>
 
           <!-- Selector de Vista Celular (Tarjetas Tinder) vs Panorámica (Tableta/PC) -->
-          <button data-on-click="${accion('toggleKanbanViewMode')}" class="w-full justify-start px-3 py-2 rounded-xl theme-card-subtle border theme-border font-semibold text-xs hover:brightness-110 transition flex items-center gap-1" title="Alternar entre feed de tarjetas y columnas">
+          <button data-on-click="${accion('toggleKanbanViewMode')}" class="w-full justify-start px-3 py-2 rounded-xl theme-card-subtle border theme-border font-semibold text-xs hover:brightness-110 transition flex items-center gap-1" title="Alternar entre feed de tarjetas y columnas" aria-label="Alternar entre feed de tarjetas y columnas">
             <span>📱</span> Tarjetas
           </button>
 
           <!-- Captura Rápida en Contexto al Ideario/Pensadero -->
-          <button data-on-click="${accion('openNexusInContext', project.id)}" class="w-full justify-start px-3 py-2 rounded-xl bg-purple-600/20 hover:bg-purple-600/30 text-purple-300 border border-purple-500/40 font-semibold text-xs transition flex items-center gap-1" title="Captura rápida por voz al Ideario en el contexto de este proyecto">
+          <button data-on-click="${accion('openNexusInContext', project.id)}" class="w-full justify-start px-3 py-2 rounded-xl bg-purple-600/20 hover:bg-purple-600/30 text-purple-300 border border-purple-500/40 font-semibold text-xs transition flex items-center gap-1" title="Captura rápida por voz al Ideario en el contexto de este proyecto" aria-label="Captura rápida por voz al Ideario en el contexto de este proyecto">
             <span>🎙️</span> Capturar
           </button>
 
           <!-- Modo Zen Hiperfoco -->
-          <button data-on-click="${accion('openZenModeForProject', project.id, project.nextAction || '')}" class="w-full text-left px-3 py-2 rounded-xl theme-card-subtle text-emerald-400 hover:brightness-110 text-xs border theme-border transition" title="Modo Zen Hiperfoco">
+          <button data-on-click="${accion('openZenModeForProject', project.id, project.nextAction || '')}" class="w-full text-left px-3 py-2 rounded-xl theme-card-subtle text-emerald-400 hover:brightness-110 text-xs border theme-border transition" title="Modo Zen Hiperfoco" aria-label="Modo Zen Hiperfoco">
             🎯 Modo Zen
           </button>
 
@@ -571,7 +571,7 @@ defineAppMethods({
                 ${project.emoji || '🎯'} ${this.escapeHtml(project.name)} • ${task.column.toUpperCase()}
               </span>
               <div class="flex items-center gap-1.5">
-                <button data-on-click="${accion('openEditTaskModal', project.id, task.id)}" class="text-xs text-slate-400 hover:text-cyan-300 p-1 transition" title="Editar tarea (CRUD)">✏️</button>
+                <button data-on-click="${accion('openEditTaskModal', project.id, task.id)}" class="text-xs text-slate-400 hover:text-cyan-300 p-1 transition" title="Editar tarea (CRUD)" aria-label="Editar tarea (CRUD)">✏️</button>
                 <span class="text-xs font-mono font-bold text-emerald-400">
                   ${this.tinderCardIndex + 1} de ${total}
                 </span>
@@ -598,17 +598,17 @@ defineAppMethods({
           <div class="pt-4 border-t border-slate-800 space-y-2.5">
             <div class="grid grid-cols-3 gap-2">
               <!-- Saltar sin culpa -->
-              <button data-on-click="${accion('nextTinderCard')}" class="p-3 rounded-2xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 text-xs font-bold flex flex-col items-center gap-1 transition active:scale-95" title="Saltar sin culpa: Cero remordimientos, conserva momentum">
+              <button data-on-click="${accion('nextTinderCard')}" class="p-3 rounded-2xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 text-xs font-bold flex flex-col items-center gap-1 transition active:scale-95" title="Saltar sin culpa: Cero remordimientos, conserva momentum" aria-label="Saltar sin culpa: Cero remordimientos, conserva momentum">
                 <span class="text-lg">⏭️</span>
                 <span class="text-[10px] whitespace-nowrap">Sin culpa</span>
               </button>
               <!-- Llevar a Modo Zen -->
-              <button data-on-click="${accion('launchZenForTask', project.id, task.id, this.uriArg(task.title))}" class="p-3 rounded-2xl bg-cyan-500/20 text-cyan-300 hover:bg-cyan-500/30 text-xs font-bold flex flex-col items-center gap-1 transition active:scale-95 border border-cyan-500/40 plasma-glow" title="Entrar en Modo Zen Hiperfoco">
+              <button data-on-click="${accion('launchZenForTask', project.id, task.id, this.uriArg(task.title))}" class="p-3 rounded-2xl bg-cyan-500/20 text-cyan-300 hover:bg-cyan-500/30 text-xs font-bold flex flex-col items-center gap-1 transition active:scale-95 border border-cyan-500/40 plasma-glow" title="Entrar en Modo Zen Hiperfoco" aria-label="Entrar en Modo Zen Hiperfoco">
                 <span class="text-lg">🧘</span>
                 <span class="text-[10px] whitespace-nowrap">Modo Zen</span>
               </button>
               <!-- ¡Victoria lograda! -->
-              <button data-on-click="${accion('completeTinderVictory', project.id, task.id, this.uriArg(task.title))}" class="p-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 text-xs font-display font-extrabold flex flex-col items-center gap-1 transition active:scale-95 shadow-lg shadow-emerald-500/25 pulse-glow-tertiary" title="Marcar como Victoria y recibir dopamina">
+              <button data-on-click="${accion('completeTinderVictory', project.id, task.id, this.uriArg(task.title))}" class="p-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 text-xs font-display font-extrabold flex flex-col items-center gap-1 transition active:scale-95 shadow-lg shadow-emerald-500/25 pulse-glow-tertiary" title="Marcar como Victoria y recibir dopamina" aria-label="Marcar como Victoria y recibir dopamina">
                 <span class="text-lg">🎉</span>
                 <span class="text-[10px] whitespace-nowrap">¡Victoria!</span>
               </button>
@@ -733,8 +733,8 @@ defineAppMethods({
             ${this.renderPasosResumen(projectId, task)}
           </div>
           <div class="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition shrink-0">
-            <button data-on-click="${accion('openEditTaskModal', projectId, task.id)}" class="theme-text-muted hover:text-cyan-400 text-xs p-0.5" title="Editar tarea (CRUD)">✏️</button>
-            <button data-on-click="${accion('deleteTaskWithUndo', projectId, task.id)}" class="theme-text-muted hover:text-rose-400 text-[10px] p-0.5" title="Eliminar">✕</button>
+            <button data-on-click="${accion('openEditTaskModal', projectId, task.id)}" class="theme-text-muted hover:text-cyan-400 text-xs p-0.5" title="Editar tarea (CRUD)" aria-label="Editar tarea (CRUD)">✏️</button>
+            <button data-on-click="${accion('deleteTaskWithUndo', projectId, task.id)}" class="theme-text-muted hover:text-rose-400 text-[10px] p-0.5" title="Eliminar" aria-label="Eliminar">✕</button>
           </div>
         </div>
 
@@ -768,10 +768,10 @@ defineAppMethods({
             <details class="task-tools" ondragstart="event.stopPropagation()">
               <summary class="text-[11px] theme-text-muted hover:brightness-125 px-1.5 py-0.5 rounded" title="Más herramientas">⋯</summary>
               <div class="absolute left-2 right-2 z-20 mt-1 p-1.5 rounded-xl theme-card border theme-border shadow-xl flex flex-wrap gap-1">
-                <button data-on-click="${accion('openOneThingMode', projectId, task.id)}" class="text-[11px] px-2 py-1 rounded-lg theme-card-subtle hover:brightness-110" title="Modo Solo 1 Cosa (filtro de ruido)">👁️ 1 cosa</button>
-                <button data-on-click="${accion('openGapFillingModal', task.id, task.title, 30, projectId)}" class="text-[11px] px-2 py-1 rounded-lg theme-card-subtle hover:brightness-110" title="Agendar en un hueco del calendario">📅 Agendar</button>
-                <button data-on-click="${accion('openScheduleEmailModal', task.id, task.title, projectId)}" class="text-[11px] px-2 py-1 rounded-lg theme-card-subtle hover:brightness-110" title="Programar recordatorio">🔔 Recordar</button>
-                <button data-on-click="${accion('openDeepWork', projectId, task.id)}" class="text-[11px] px-2 py-1 rounded-lg theme-card-subtle hover:brightness-110" title="Notas y fragmentos de código">💻 Notas</button>
+                <button data-on-click="${accion('openOneThingMode', projectId, task.id)}" class="text-[11px] px-2 py-1 rounded-lg theme-card-subtle hover:brightness-110" title="Modo Solo 1 Cosa (filtro de ruido)" aria-label="Modo Solo 1 Cosa (filtro de ruido)">👁️ 1 cosa</button>
+                <button data-on-click="${accion('openGapFillingModal', task.id, task.title, 30, projectId)}" class="text-[11px] px-2 py-1 rounded-lg theme-card-subtle hover:brightness-110" title="Agendar en un hueco del calendario" aria-label="Agendar en un hueco del calendario">📅 Agendar</button>
+                <button data-on-click="${accion('openScheduleEmailModal', task.id, task.title, projectId)}" class="text-[11px] px-2 py-1 rounded-lg theme-card-subtle hover:brightness-110" title="Programar recordatorio" aria-label="Programar recordatorio">🔔 Recordar</button>
+                <button data-on-click="${accion('openDeepWork', projectId, task.id)}" class="text-[11px] px-2 py-1 rounded-lg theme-card-subtle hover:brightness-110" title="Notas y fragmentos de código" aria-label="Notas y fragmentos de código">💻 Notas</button>
               </div>
             </details>
           </div>
@@ -779,20 +779,20 @@ defineAppMethods({
           <!-- Botones de Acción Rápida -->
           <div class="flex items-center gap-1">
             ${currentColumn !== 'congelador' ? `
-              <button data-on-click="${accion('moveTaskToColumn', projectId, task.id, 'congelador')}" class="w-5 h-5 rounded theme-card-subtle theme-text-muted hover:text-sky-300 flex items-center justify-center text-[10px]" title="Congelar sin culpa">
+              <button data-on-click="${accion('moveTaskToColumn', projectId, task.id, 'congelador')}" class="w-5 h-5 rounded theme-card-subtle theme-text-muted hover:text-sky-300 flex items-center justify-center text-[10px]" title="Congelar sin culpa" aria-label="Congelar sin culpa">
                 ❄️
               </button>
             ` : ''}
 
-            <button data-on-click="${accion('moveTaskPrev', projectId, task.id)}" class="w-5 h-5 rounded theme-card-subtle theme-text-muted hover:text-white flex items-center justify-center text-[10px] font-bold" title="Mover columna anterior">
+            <button data-on-click="${accion('moveTaskPrev', projectId, task.id)}" class="w-5 h-5 rounded theme-card-subtle theme-text-muted hover:text-white flex items-center justify-center text-[10px] font-bold" title="Mover columna anterior" aria-label="Mover columna anterior">
               ←
             </button>
-            <button data-on-click="${accion('moveTaskNext', projectId, task.id)}" class="w-5 h-5 rounded theme-card-subtle theme-text-muted hover:text-white flex items-center justify-center text-[10px] font-bold" title="Avanzar columna">
+            <button data-on-click="${accion('moveTaskNext', projectId, task.id)}" class="w-5 h-5 rounded theme-card-subtle theme-text-muted hover:text-white flex items-center justify-center text-[10px] font-bold" title="Avanzar columna" aria-label="Avanzar columna">
               →
             </button>
 
             ${currentColumn !== 'victorias' ? `
-              <button data-on-click="${task.isBureaucratic ? accion('completeBureaucraticTask', projectId, task.id) : accion('moveTaskToColumn', projectId, task.id, 'victorias')}" class="w-5 h-5 rounded bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500 hover:text-slate-950 flex items-center justify-center text-[10px] font-bold transition" title="Marcar como Victoria">
+              <button data-on-click="${task.isBureaucratic ? accion('completeBureaucraticTask', projectId, task.id) : accion('moveTaskToColumn', projectId, task.id, 'victorias')}" class="w-5 h-5 rounded bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500 hover:text-slate-950 flex items-center justify-center text-[10px] font-bold transition" title="Marcar como Victoria" aria-label="Marcar como Victoria">
                 ✓
               </button>
             ` : ''}

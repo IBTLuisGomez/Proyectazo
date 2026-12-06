@@ -142,7 +142,7 @@ defineAppMethods({
             <span class="text-base">${activeProject.emoji || '🎯'}</span>
             <span class="font-bold text-white">${this.escapeHtml(activeProject.name)}</span>
             <span class="text-slate-600">•</span>
-            <button data-on-click="${accion('navigate', 'hacer')}" class="text-cyan-400 hover:text-cyan-300 font-medium text-[11px] underline" title="Ver lista de tareas de este proyecto">
+            <button data-on-click="${accion('navigate', 'hacer')}" class="text-cyan-400 hover:text-cyan-300 font-medium text-[11px] underline" title="Ver lista de tareas de este proyecto" aria-label="Ver lista de tareas de este proyecto">
               Cambiar tarea
             </button>
           </div>
@@ -227,13 +227,13 @@ defineAppMethods({
           <div class="space-y-4 pt-2">
         <button type="button" data-on-click='["abrirDiaDificil"]' class="w-full min-h-[44px] rounded-xl border theme-border text-xs font-semibold theme-text-muted">🫧 Hoy no puedo</button>
         <div class="flex flex-wrap items-center justify-center gap-2.5">
-            <button data-on-click="${accion('setTimerDuration', 15)}" class="px-3.5 py-2 rounded-full bg-slate-900 border border-slate-700 hover:bg-slate-800 text-slate-300 font-mono text-xs transition" title="Fijar sprint a 15 minutos">
+            <button data-on-click="${accion('setTimerDuration', 15)}" class="px-3.5 py-2 rounded-full bg-slate-900 border border-slate-700 hover:bg-slate-800 text-slate-300 font-mono text-xs transition" title="Fijar sprint a 15 minutos" aria-label="Fijar sprint a 15 minutos">
               15 min
             </button>
-            <button data-on-click="${accion('addTimerMinutes', 5)}" class="px-3.5 py-2 rounded-full bg-slate-900 border border-slate-700 hover:bg-slate-800 text-slate-300 font-mono text-xs transition" title="Extender sprint 5 minutos">
+            <button data-on-click="${accion('addTimerMinutes', 5)}" class="px-3.5 py-2 rounded-full bg-slate-900 border border-slate-700 hover:bg-slate-800 text-slate-300 font-mono text-xs transition" title="Extender sprint 5 minutos" aria-label="Extender sprint 5 minutos">
               +5m
             </button>
-            <button data-on-click="${accion('resetTimer')}" class="p-2.5 rounded-full bg-slate-900 border border-slate-700 hover:bg-slate-800 text-slate-400 hover:text-white transition" title="Reiniciar temporizador">
+            <button data-on-click="${accion('resetTimer')}" class="p-2.5 rounded-full bg-slate-900 border border-slate-700 hover:bg-slate-800 text-slate-400 hover:text-white transition" title="Reiniciar temporizador" aria-label="Reiniciar temporizador">
               🔄
             </button>
         </div>
@@ -585,7 +585,7 @@ defineAppMethods({
             <button data-on-click="${accion('openKanbanProject', heroProject.id)}" class="px-4 py-2.5 rounded-xl theme-card-subtle border theme-border theme-text-muted font-semibold text-xs hover:brightness-110 active:scale-95 transition">
               📋 Ver Kanban
             </button>
-            <button data-on-click="${accion('skipProjectWithoutGuilt', heroProject.id)}" class="ml-auto px-3 py-2 rounded-xl theme-text-muted hover:brightness-125 text-xs transition" title="Pospone el proyecto 3 días sin culpa visual">
+            <button data-on-click="${accion('skipProjectWithoutGuilt', heroProject.id)}" class="ml-auto px-3 py-2 rounded-xl theme-text-muted hover:brightness-125 text-xs transition" title="Pospone el proyecto 3 días sin culpa visual" aria-label="Pospone el proyecto 3 días sin culpa visual">
               ⏭ Saltar sin culpa
             </button>
           </div>
@@ -691,10 +691,10 @@ defineAppMethods({
               </div>
             </div>
             <div class="mt-3 pt-2 border-t border-slate-800 flex items-center justify-end gap-2">
-              <button data-on-click="${accion('openDispatchThoughtModal', item.id)}" class="px-2.5 py-1 rounded-xl bg-cyan-500/15 text-cyan-300 hover:bg-cyan-500/25 text-xs font-semibold transition" title="Mandar a Proyecto">
+              <button data-on-click="${accion('openDispatchThoughtModal', item.id)}" class="px-2.5 py-1 rounded-xl bg-cyan-500/15 text-cyan-300 hover:bg-cyan-500/25 text-xs font-semibold transition" title="Mandar a Proyecto" aria-label="Mandar a Proyecto">
                 🚀 Proyecto
               </button>
-              <button data-on-click="${accion('deletePensaderoItemWithUndo', item.id)}" class="px-2 py-1 rounded-xl bg-slate-800 text-slate-400 hover:text-rose-400 text-xs transition" title="Archivar">
+              <button data-on-click="${accion('deletePensaderoItemWithUndo', item.id)}" class="px-2 py-1 rounded-xl bg-slate-800 text-slate-400 hover:text-rose-400 text-xs transition" title="Archivar" aria-label="Archivar">
                 ✕
               </button>
             </div>
@@ -704,8 +704,8 @@ defineAppMethods({
     `;
   },
 
-  quickAddCrmContact() {
-    const text = prompt("Nombre o nota del contacto / relación (Humo Púrpura):");
+  async quickAddCrmContact() {
+    const text = await this.pedirTexto({ titulo: 'Nuevo contacto', mensaje: 'Nombre o una nota de la persona o relación.', aceptar: 'Añadir' });
     if (!text || !text.trim()) return;
     const newItem = {
       id: this.uid(),
@@ -803,15 +803,15 @@ defineAppMethods({
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
               ${project.status === 'activo' ? `
-                <button data-on-click="${accion('promoteToEjecucion', project.id)}" class="px-2 py-0.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 text-[10px] font-bold border border-rose-500/30 transition" title="Promover a Ejecución Inmediata (Foco)">
+                <button data-on-click="${accion('promoteToEjecucion', project.id)}" class="px-2 py-0.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 text-[10px] font-bold border border-rose-500/30 transition" title="Promover a Ejecución Inmediata (Foco)" aria-label="Promover a Ejecución Inmediata (Foco)">
                   🔥 Ejecutar
                 </button>
               ` : (project.status === 'en_ejecucion' ? `
-                <button data-on-click="${accion('demoteToActivo', project.id)}" class="px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 text-[10px] font-semibold border border-slate-700 transition" title="Pasar a Radar Activo">
+                <button data-on-click="${accion('demoteToActivo', project.id)}" class="px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 text-[10px] font-semibold border border-slate-700 transition" title="Pasar a Radar Activo" aria-label="Pasar a Radar Activo">
                   ⚡ A Radar
                 </button>
               ` : '')}
-              <button data-on-click="${accion('openProjectModal', project.id)}" class="px-2 py-0.5 rounded-lg theme-card-subtle border theme-border text-[11px] font-semibold hover:brightness-110 transition shrink-0" title="Editar nombre, descripción, color y estado">
+              <button data-on-click="${accion('openProjectModal', project.id)}" class="px-2 py-0.5 rounded-lg theme-card-subtle border theme-border text-[11px] font-semibold hover:brightness-110 transition shrink-0" title="Editar nombre, descripción, color y estado" aria-label="Editar nombre, descripción, color y estado">
                 ✏️ Editar
               </button>
             </div>
@@ -859,19 +859,19 @@ defineAppMethods({
 
         <!-- Botones de Acción Táctiles (Stitch Mobile) -->
         <div class="pt-3 border-t border-slate-800/80 flex items-center justify-between gap-1.5 flex-wrap">
-          <button data-on-click="${accion('openCheckout', project.id)}" class="flex-1 py-2 px-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-display font-extrabold text-xs shadow-md shadow-emerald-500/20 active:scale-95 transition text-center" title="Registrar avance">
+          <button data-on-click="${accion('openCheckout', project.id)}" class="flex-1 py-2 px-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-display font-extrabold text-xs shadow-md shadow-emerald-500/20 active:scale-95 transition text-center" title="Registrar avance" aria-label="Registrar avance">
             ▶ Avancé
           </button>
-          <button data-on-click="${accion('launchZenForTask', project.id, '', this.uriArg(project.nextAction || project.name))}" class="py-2 px-2.5 rounded-xl bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 hover:bg-cyan-500/25 font-semibold text-xs transition" title="Llevar a Modo Zen">
+          <button data-on-click="${accion('launchZenForTask', project.id, '', this.uriArg(project.nextAction || project.name))}" class="py-2 px-2.5 rounded-xl bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 hover:bg-cyan-500/25 font-semibold text-xs transition" title="Llevar a Modo Zen" aria-label="Llevar a Modo Zen">
             🧘 Zen
           </button>
-          <button data-on-click="${accion('openOneThingMode', project.id)}" class="py-2 px-2 rounded-xl bg-purple-500/20 text-purple-300 border border-purple-500/30 hover:bg-purple-500/30 font-semibold text-xs transition" title="Modo Solo 1 Cosa (Filtro de Ruido)">
+          <button data-on-click="${accion('openOneThingMode', project.id)}" class="py-2 px-2 rounded-xl bg-purple-500/20 text-purple-300 border border-purple-500/30 hover:bg-purple-500/30 font-semibold text-xs transition" title="Modo Solo 1 Cosa (Filtro de Ruido)" aria-label="Modo Solo 1 Cosa (Filtro de Ruido)">
             👁️
           </button>
-          <button data-on-click="${accion('openKanbanProject', project.id)}" class="py-2 px-2.5 rounded-xl bg-slate-800 text-slate-300 hover:text-white font-semibold text-xs border border-slate-700 transition" title="Ver Kanban">
+          <button data-on-click="${accion('openKanbanProject', project.id)}" class="py-2 px-2.5 rounded-xl bg-slate-800 text-slate-300 hover:text-white font-semibold text-xs border border-slate-700 transition" title="Ver Kanban" aria-label="Ver Kanban">
             📋
           </button>
-          <button data-on-click="${accion('skipProjectWithoutGuilt', project.id)}" class="py-2 px-2 rounded-xl bg-slate-800/60 hover:bg-slate-700 text-slate-400 hover:text-white text-xs border border-slate-700/60 transition" title="Saltar sin culpa (+3 días)">
+          <button data-on-click="${accion('skipProjectWithoutGuilt', project.id)}" class="py-2 px-2 rounded-xl bg-slate-800/60 hover:bg-slate-700 text-slate-400 hover:text-white text-xs border border-slate-700/60 transition" title="Saltar sin culpa (+3 días)" aria-label="Saltar sin culpa (+3 días)">
             ⏭
           </button>
         </div>

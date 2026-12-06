@@ -63,7 +63,7 @@ defineAppMethods({
   shareWhatsAppToNumber() {
     const phone = document.getElementById('whatsapp-phone-input')?.value.trim();
     if (!phone) {
-      alert("Por favor ingresa un número de teléfono con código de país (ejemplo: +52155...)");
+      this.avisar('Escribe un teléfono con código de país (ej.: +52155...).');
       return;
     }
     this.shareWhatsApp(phone);
@@ -83,7 +83,7 @@ defineAppMethods({
         }, 2000);
       }
     }).catch(() => {
-      prompt("Copia este enlace para abrirlo en tu celular o tablet:", currentUrl);
+      this.pedirTexto({ titulo: 'Copia este enlace', mensaje: 'Ábrelo en tu celular o tablet.', valor: currentUrl, aceptar: 'Cerrar' });
     });
   },
 });

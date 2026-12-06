@@ -116,12 +116,12 @@ defineAppMethods({
           this.saveState();
           this.closeModal('modal-settings');
           this.render();
-          alert("✓ Copia de seguridad importada con éxito.");
+          this.avisar('✓ Copia de seguridad importada.');
         } else {
-          alert("El archivo JSON no tiene el formato esperado.");
+          this.avisar('El archivo JSON no tiene el formato esperado.');
         }
       } catch (err) {
-        alert("Error al leer el archivo JSON.");
+        this.avisar('No se pudo leer el archivo JSON.');
       }
     };
     reader.readAsText(file);
@@ -131,8 +131,8 @@ defineAppMethods({
     window.print();
   },
 
-  resetDemoData() {
-    if (confirm("¿Restaurar los datos de demostración? Se reemplazarán tus proyectos actuales.")) {
+  async resetDemoData() {
+    if (await this.confirmar({ titulo: '¿Restaurar los datos de demostración?', mensaje: 'Se reemplazarán tus proyectos actuales. No se puede deshacer.', aceptar: 'Restaurar', peligro: true })) {
       this.state = this.getSeedData();
       this.saveState();
       this.closeModal('modal-settings');

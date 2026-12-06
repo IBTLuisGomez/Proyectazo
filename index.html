@@ -741,10 +741,10 @@
           <span>🪄</span> Desglose Atómico Gemini
         </button>
         <div class="flex items-center gap-2">
-          <button data-on-click='["postponeOneThing"]' class="px-4 py-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-slate-400 hover:text-white text-xs font-semibold" title="Pausar y anotar el Hilo de Ariadna">
+          <button data-on-click='["postponeOneThing"]' class="px-4 py-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-slate-400 hover:text-white text-xs font-semibold" title="Pausar y anotar el Hilo de Ariadna" aria-label="Pausar y anotar el Hilo de Ariadna">
             ⏸️ Pausar
           </button>
-          <button data-on-click='["freezeOneThing"]' class="px-3 py-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-sky-400 hover:text-sky-300 text-xs font-semibold" title="Enviar al congelador sin culpa">
+          <button data-on-click='["freezeOneThing"]' class="px-3 py-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-sky-400 hover:text-sky-300 text-xs font-semibold" title="Enviar al congelador sin culpa" aria-label="Enviar al congelador sin culpa">
             ❄️ Congelar
           </button>
           <button data-on-click='["completeOneThing"]' class="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shadow-lg shadow-emerald-500/25 active:scale-95 transition">
@@ -912,30 +912,30 @@
       <!-- Global Actions (Timer, Soltar Rápido, Tema & Ajustes) -->
       <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
         <!-- Sprint Timer Trigger (Visible on larger screens) -->
-        <button data-on-click='["toggleTimerWidget"]' id="timer-trigger-btn" class="hidden xl:flex items-center gap-1.5 px-3 py-1.5 rounded-xl theme-card-subtle hover:brightness-110 text-xs font-mono font-semibold border theme-border transition" title="Temporizador de Sprint">
+        <button data-on-click='["toggleTimerWidget"]' id="timer-trigger-btn" class="hidden xl:flex items-center gap-1.5 px-3 py-1.5 rounded-xl theme-card-subtle hover:brightness-110 text-xs font-mono font-semibold border theme-border transition" title="Temporizador de Sprint" aria-label="Temporizador de Sprint">
           <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" id="timer-dot"></span>
           <span id="header-timer-display">25:00</span>
         </button>
 
         <!-- Quick Soltar Button -->
-        <button data-on-click='["openQuickCapture"]' class="flex items-center gap-1 sm:gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs font-semibold shadow-sm active:scale-95 transition" title="Soltar pensamiento (Ctrl+K)">
+        <button data-on-click='["openQuickCapture"]' class="flex items-center gap-1 sm:gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs font-semibold shadow-sm active:scale-95 transition" title="Soltar pensamiento (Ctrl+K)" aria-label="Soltar pensamiento (Ctrl+K)">
           <span>+</span>
           <span class="hidden sm:inline">Soltar</span>
           <kbd class="hidden lg:inline text-[9px] bg-slate-900 px-1.5 py-0.5 rounded font-mono ml-0.5 text-slate-400">Ctrl+K</kbd>
         </button>
 
         <!-- 3-Way Theme Selector (Claro / Oscuro Suave / Noche) -->
-        <button data-on-click='["cycleTheme"]' id="theme-btn" class="w-10 h-10 rounded-xl theme-card-subtle hover:brightness-110 flex items-center justify-center text-sm border theme-border transition" title="Cambiar tema">
+        <button data-on-click='["cycleTheme"]' id="theme-btn" class="w-10 h-10 rounded-xl theme-card-subtle hover:brightness-110 flex items-center justify-center text-sm border theme-border transition" title="Cambiar tema" aria-label="Cambiar tema">
           <span id="theme-icon">🌙</span>
         </button>
 
         <!-- Botón Descarga / Instalación Escritorio y Móvil -->
-        <button data-on-click='["triggerDesktopInstall"]' class="desktop-install-btn flex w-10 h-10 rounded-xl theme-card-subtle hover:brightness-110 items-center justify-center text-sm border theme-border transition" title="Instalar o Descargar Nexus (Escritorio / Móvil)">
+        <button data-on-click='["triggerDesktopInstall"]' class="desktop-install-btn flex w-10 h-10 rounded-xl theme-card-subtle hover:brightness-110 items-center justify-center text-sm border theme-border transition" title="Instalar o Descargar Nexus (Escritorio / Móvil)" aria-label="Instalar o Descargar Nexus (Escritorio / Móvil)">
           <span>📲</span>
         </button>
 
         <!-- Backup & Settings -->
-        <button data-on-click='["openSettings"]' class="w-10 h-10 rounded-xl theme-card-subtle hover:brightness-110 flex items-center justify-center text-sm border theme-border transition" title="Ajustes y Datos">
+        <button data-on-click='["openSettings"]' class="w-10 h-10 rounded-xl theme-card-subtle hover:brightness-110 flex items-center justify-center text-sm border theme-border transition" title="Ajustes y Datos" aria-label="Ajustes y Datos">
           ⚙️
         </button>
       </div>
@@ -958,7 +958,7 @@
       </div>
 
       <!-- Brown Noise Focus Sound Generator Button -->
-      <button data-on-click='["toggleBrownNoise"]' id="bar-noise-btn" class="px-3 py-1 rounded-lg theme-card border theme-border text-xs font-semibold flex items-center gap-1.5 hover:brightness-110 transition" title="Ruido Marrón sintetizado en tiempo real para silenciar el parloteo mental">
+      <button data-on-click='["toggleBrownNoise"]' id="bar-noise-btn" class="px-3 py-1 rounded-lg theme-card border theme-border text-xs font-semibold flex items-center gap-1.5 hover:brightness-110 transition" title="Ruido Marrón sintetizado en tiempo real para silenciar el parloteo mental" aria-label="Ruido Marrón sintetizado en tiempo real para silenciar el parloteo mental">
         <span>🎧</span> Ruido Marrón: <span id="bar-noise-state" class="font-bold text-slate-400">OFF</span>
       </button>
     </div>
@@ -1010,7 +1010,7 @@
       </div>
 
       <!-- Botón 1: Orbe Directo (Vaciado Rápido) -->
-      <button type="button" data-on-click='["openOrbeQuickGadget"]' class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-950/80 hover:bg-slate-800 text-cyan-400 font-mono text-[11px] font-bold active:scale-95 transition" title="Abrir Orbe de Cristal (Vaciado Mental Rápido)">
+      <button type="button" data-on-click='["openOrbeQuickGadget"]' class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-950/80 hover:bg-slate-800 text-cyan-400 font-mono text-[11px] font-bold active:scale-95 transition" title="Abrir Orbe de Cristal (Vaciado Mental Rápido)" aria-label="Abrir Orbe de Cristal (Vaciado Mental Rápido)">
         <span class="text-sm">🔮</span>
         <span>ORBE</span>
       </button>
@@ -1018,7 +1018,7 @@
       <div class="w-px h-4 bg-slate-700/60"></div>
 
       <!-- Botón 2: Nexus IA Directo (Voz e Inteligencia Gemini) -->
-      <button type="button" data-on-click='["openJarvis"]' class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-950/80 hover:bg-slate-800 text-emerald-400 font-mono text-[11px] font-bold active:scale-95 transition" title="Hablar con Nexus">
+      <button type="button" data-on-click='["openJarvis"]' class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-950/80 hover:bg-slate-800 text-emerald-400 font-mono text-[11px] font-bold active:scale-95 transition" title="Hablar con Nexus" aria-label="Hablar con Nexus">
         <span class="text-sm animate-pulse">🎙️</span>
         <span>NEXUS IA</span>
       </button>
@@ -1138,27 +1138,17 @@
       </div>
 
       <div class="space-y-3">
-        <input type="password" id="baul-pin-input" inputmode="numeric" maxlength="6" pattern="[0-9]*" placeholder="••••" autofocus
+        <input type="password" id="baul-pin-input" maxlength="200" placeholder="Frase del Baúl" autocomplete="off" aria-label="Frase del Baúl"
           data-on-enter='["submitBaulUnlock"]'
-          class="w-full text-center py-3 px-4 rounded-2xl bg-slate-950/90 border-2 border-amber-500/40 text-2xl font-mono tracking-[0.5em] text-amber-300 placeholder-slate-700 outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-500/20 transition" />
-        
-        <p id="baul-unlock-error" class="hidden text-xs text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-xl px-2.5 py-1.5"></p>
+          class="w-full py-3 px-4 rounded-2xl theme-card-subtle border-2 border-amber-500/40 text-base outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-500/20 transition" />
+        <input type="password" id="baul-pin-repetir" maxlength="200" placeholder="Repite la frase" autocomplete="off" aria-label="Repite la frase"
+          data-on-enter='["submitBaulUnlock"]'
+          class="hidden w-full py-3 px-4 rounded-2xl theme-card-subtle border-2 border-amber-500/40 text-base outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-500/20 transition" />
 
-        <!-- Teclado rápido táctil -->
-        <div class="grid grid-cols-3 gap-2 pt-1 font-mono">
-          <button type="button" data-on-click='["baulKeypadPress", "1"]' class="py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 text-base font-bold active:bg-amber-500/20 active:text-amber-300 transition">1</button>
-          <button type="button" data-on-click='["baulKeypadPress", "2"]' class="py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 text-base font-bold active:bg-amber-500/20 active:text-amber-300 transition">2</button>
-          <button type="button" data-on-click='["baulKeypadPress", "3"]' class="py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 text-base font-bold active:bg-amber-500/20 active:text-amber-300 transition">3</button>
-          <button type="button" data-on-click='["baulKeypadPress", "4"]' class="py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 text-base font-bold active:bg-amber-500/20 active:text-amber-300 transition">4</button>
-          <button type="button" data-on-click='["baulKeypadPress", "5"]' class="py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 text-base font-bold active:bg-amber-500/20 active:text-amber-300 transition">5</button>
-          <button type="button" data-on-click='["baulKeypadPress", "6"]' class="py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 text-base font-bold active:bg-amber-500/20 active:text-amber-300 transition">6</button>
-          <button type="button" data-on-click='["baulKeypadPress", "7"]' class="py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 text-base font-bold active:bg-amber-500/20 active:text-amber-300 transition">7</button>
-          <button type="button" data-on-click='["baulKeypadPress", "8"]' class="py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 text-base font-bold active:bg-amber-500/20 active:text-amber-300 transition">8</button>
-          <button type="button" data-on-click='["baulKeypadPress", "9"]' class="py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 text-base font-bold active:bg-amber-500/20 active:text-amber-300 transition">9</button>
-          <button type="button" data-on-click='["baulKeypadClear"]' class="py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-rose-400 text-xs font-bold active:bg-rose-500/20 transition">⌫ Borrar</button>
-          <button type="button" data-on-click='["baulKeypadPress", "0"]' class="py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 text-base font-bold active:bg-amber-500/20 active:text-amber-300 transition">0</button>
-          <button type="button" data-on-click='["submitBaulUnlock"]' class="py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 text-xs font-bold active:scale-95 transition">Entrar ➔</button>
-        </div>
+        <p id="baul-unlock-error" class="hidden text-xs text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-xl px-2.5 py-1.5" role="alert"></p>
+
+        <button type="button" id="baul-unlock-boton" data-on-click='["submitBaulUnlock"]' class="w-full min-h-[44px] rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 text-sm font-bold active:scale-95 transition">Abrir</button>
+        <p class="text-[11px] theme-text-muted">🔐 Cifrado en tu dispositivo (AES-256). Nadie más, ni el servidor, puede leerlo.</p>
       </div>
 
       <div class="flex items-center justify-between pt-2 text-xs">
@@ -1200,7 +1190,7 @@
               <label class="block text-xs font-bold">
                 1. ¿Qué lograste avanzar hoy? <span class="text-emerald-500">*</span>
               </label>
-              <button type="button" data-on-click='["dictateField", "checkout-achievement"]' class="text-[11px] font-semibold text-purple-400 hover:text-purple-300 flex items-center gap-1 transition" title="Dictar por voz">
+              <button type="button" data-on-click='["dictateField", "checkout-achievement"]' class="text-[11px] font-semibold text-purple-400 hover:text-purple-300 flex items-center gap-1 transition" title="Dictar por voz" aria-label="Dictar por voz">
                 <span>🎙️</span> Dictar avance
               </button>
             </div>
@@ -1214,7 +1204,7 @@
               <label class="block text-xs font-bold flex items-center gap-1">
                 <span>🧵</span> 2. El Hilo de Ariadna (Próximo micro-paso ≤15 min) <span class="text-emerald-500">*</span>
               </label>
-              <button type="button" data-on-click='["dictateField", "checkout-next-action"]' class="text-[11px] font-semibold text-purple-400 hover:text-purple-300 flex items-center gap-1 transition" title="Dictar por voz">
+              <button type="button" data-on-click='["dictateField", "checkout-next-action"]' class="text-[11px] font-semibold text-purple-400 hover:text-purple-300 flex items-center gap-1 transition" title="Dictar por voz" aria-label="Dictar por voz">
                 <span>🎙️</span> Dictar hilo
               </button>
             </div>
@@ -1546,7 +1536,7 @@
             <button id="notification-toggle-btn" data-on-click='["requestNotificationPermission", true]' class="flex-1 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-semibold transition flex items-center justify-center gap-1.5 shadow-sm">
               <span>🔔</span> <span>Activar Notificaciones</span>
             </button>
-            <button data-on-click='["testNotificationNow"]' class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold transition text-xs" title="Probar notificación en este dispositivo">
+            <button data-on-click='["testNotificationNow"]' class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold transition text-xs" title="Probar notificación en este dispositivo" aria-label="Probar notificación en este dispositivo">
               🧪 Probar
             </button>
           </div>
@@ -1554,7 +1544,7 @@
             <p class="theme-text-muted">Con la app <strong>cerrada</strong>, el servidor te avisa de los recordatorios programados (Web Push).</p>
             <div class="flex items-center gap-2">
               <button type="button" id="push-enable-btn" data-on-click='["enableBackgroundPush"]' class="flex-1 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition text-xs">📲 Activar avisos con la app cerrada</button>
-              <button type="button" data-on-click='["testBackgroundPush"]' class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold transition text-xs" title="Enviar un aviso de prueba desde el servidor">🧪 Probar</button>
+              <button type="button" data-on-click='["testBackgroundPush"]' class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold transition text-xs" title="Enviar un aviso de prueba desde el servidor" aria-label="Enviar un aviso de prueba desde el servidor">🧪 Probar</button>
             </div>
             <p id="push-status" class="text-[11px] theme-text-muted" role="status" aria-live="polite"></p>
           </div>
@@ -1615,20 +1605,11 @@
             <!-- Formulario 2: Modificar Código del Baúl -->
             <div class="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
               <div class="flex items-center justify-between">
-                <span class="text-[11px] font-mono font-bold text-amber-300 uppercase block">2. Código del Baúl Confidencial</span>
+                <span class="text-[11px] font-mono font-bold text-amber-300 uppercase block">2. Frase del Baúl</span>
               </div>
-              <div class="grid grid-cols-2 gap-2">
-                <div>
-                  <label class="block text-[10px] text-slate-400 mb-0.5">Código Actual</label>
-                  <input type="password" id="settings-baul-current-code" inputmode="numeric" maxlength="6" placeholder="••••" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono text-white outline-none" />
-                </div>
-                <div>
-                  <label class="block text-[10px] text-slate-400 mb-0.5">Nuevo Código (4 dígitos)</label>
-                  <input type="password" id="settings-baul-new-code" inputmode="numeric" maxlength="6" placeholder="Nuevo PIN" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono text-white outline-none" />
-                </div>
-              </div>
+              <p class="text-[11px] text-slate-400">El Baúl se cifra con tu frase. Cambiarla vuelve a cifrar todo.</p>
               <button type="button" id="settings-save-baul-btn" data-on-click='["saveBaulCodeFromSettings"]' class="w-full py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs transition">
-                Guardar Código del Baúl
+                Cambiar la frase del Baúl
               </button>
             </div>
 
@@ -2113,7 +2094,7 @@
       </div>
 
       <div class="flex items-center justify-between gap-2 mt-5 pt-3 border-t theme-border">
-        <button data-on-click='["openDirectGmailWebFromModal"]' class="px-3 py-2 rounded-xl border border-slate-700 text-slate-300 hover:text-white text-xs font-semibold flex items-center gap-1 transition" title="Redactar inmediatamente en Gmail Web">
+        <button data-on-click='["openDirectGmailWebFromModal"]' class="px-3 py-2 rounded-xl border border-slate-700 text-slate-300 hover:text-white text-xs font-semibold flex items-center gap-1 transition" title="Redactar inmediatamente en Gmail Web" aria-label="Redactar inmediatamente en Gmail Web">
           <span>🌐</span> Abrir en Gmail Web
         </button>
         <div class="flex items-center gap-2">
@@ -2404,7 +2385,7 @@
           <div>
             <div class="flex items-center justify-between gap-2 mb-1">
               <label for="edit-task-step-input" class="text-xs font-bold flex items-center gap-1.5">🪜 Micro-pasos <span id="edit-task-steps-count" class="font-mono theme-text-muted font-normal"></span></label>
-              <button type="button" id="edit-task-suggest-btn" data-on-click='["suggestTaskSteps"]' class="px-2.5 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[11px] font-semibold transition" title="Partir la tarea en pasos pequeños (Nexus o plantilla)">✨ Sugerir</button>
+              <button type="button" id="edit-task-suggest-btn" data-on-click='["suggestTaskSteps"]' class="px-2.5 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[11px] font-semibold transition" title="Partir la tarea en pasos pequeños (Nexus o plantilla)" aria-label="Partir la tarea en pasos pequeños (Nexus o plantilla)">✨ Sugerir</button>
             </div>
             <div id="edit-task-steps" class="space-y-1.5"></div>
             <div class="flex items-center gap-2 mt-2">
@@ -2548,6 +2529,9 @@
   <script src="js/app/features/crud.js"></script>
   <script src="js/app/views/tareas.js"></script>
   <script src="js/app/features/temporizador.js"></script>
+  <script src="js/baul-core.js"></script>
+  <script src="js/app/features/baul-cifrado.js"></script>
+  <script src="js/app/ui/dialogo.js"></script>
   <script src="js/app/ui/modales-ajustes.js"></script>
   <script src="js/app/views/lienzo.js"></script>
   <script src="js/app/features/movil.js"></script>

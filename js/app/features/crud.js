@@ -195,7 +195,7 @@ defineAppMethods({
     if (status === 'en_ejecucion') {
       const currentExecution = (this.state.projects || []).filter(p => p.status === 'en_ejecucion' && p.id !== id);
       if (currentExecution.length >= 3) {
-        alert('⚠️ Límite TDAH: Máximo 3 proyectos En Ejecución simultáneos.\n\nPara proteger tu cerebro de la dispersión, Hive Brain limita los proyectos en ejecución inmediata a 3.\n\nPasa uno de tus proyectos a "Activo (En Radar)" o a "Incubadora" antes de poner este en ejecución.');
+        this.avisar('⚠️ Máximo 3 proyectos en ejecución. Pasa uno a "Activo (En Radar)" o a "Incubadora" antes.');
         return;
       }
     }
@@ -260,17 +260,17 @@ defineAppMethods({
     this.showToast(id ? `✓ ${emoji} ${name} actualizado` : `✓ ${emoji} ${name} creado`);
   },
 
-  deleteCurrentProject() {
+  async deleteCurrentProject() {
     const id = document.getElementById('project-form-id').value;
     if (!id) return;
-    if (this.deleteProject(id)) this.closeModal('modal-project');
+    if (await this.deleteProject(id)) this.closeModal('modal-project');
   },
 
   // También lo usa el botón 🗑️ de los proyectos del Baúl
-  deleteProject(id) {
+  async deleteProject(id) {
     const p = (this.state.projects || []).find(x => x.id === id);
     if (!p) return false;
-    if (!confirm(`¿Seguro que deseas eliminar "${p.name}" y todo su historial?`)) return false;
+    if (!(await this.confirmar({ titulo: '¿Borrar este proyecto?', mensaje: `Se borrará "${p.name}" con todo su historial. No se puede deshacer.`, aceptar: 'Borrar', peligro: true }))) return false;
     this.state.projects = this.state.projects.filter(x => x.id !== id);
     this.saveState();
     this.render();
@@ -370,7 +370,7 @@ defineAppMethods({
   openCreateTaskModal(projectId = null, columnKey = 'proximo') {
     const projects = this.state.projects || [];
     if (projects.length === 0) {
-      alert('Primero crea un proyecto antes de añadir tareas.');
+      this.avisar('Primero crea un proyecto para poder añadir tareas.');
       this.openProjectModal();
       return;
     }

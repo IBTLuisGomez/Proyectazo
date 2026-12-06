@@ -202,8 +202,8 @@ defineAppMethods({
         <input type="checkbox" ${s.done ? 'checked' : ''} data-on-click="${accion('toggleEditTaskStep', i)}" class="w-4 h-4 shrink-0 accent-emerald-500" aria-label="Paso hecho" />
         <input type="text" value="${this.escapeHtml(s.text)}" maxlength="140" data-on-change="${accion('renameEditTaskStep', i, '$value')}"
           class="flex-1 min-w-0 bg-transparent text-xs focus:outline-none ${s.done ? 'paso-hecho' : ''}" aria-label="Texto del paso ${i + 1}" />
-        <button type="button" data-on-click="${accion('moveEditTaskStep', i, -1)}" class="w-6 h-6 shrink-0 rounded-lg theme-text-muted hover:brightness-125 text-xs ${i === 0 ? 'invisible' : ''}" title="Subir">↑</button>
-        <button type="button" data-on-click="${accion('removeEditTaskStep', i)}" class="w-6 h-6 shrink-0 rounded-lg theme-text-muted hover:text-rose-400 text-xs" title="Quitar paso">✕</button>
+        <button type="button" data-on-click="${accion('moveEditTaskStep', i, -1)}" class="w-6 h-6 shrink-0 rounded-lg theme-text-muted hover:brightness-125 text-xs ${i === 0 ? 'invisible' : ''}" title="Subir" aria-label="Subir">↑</button>
+        <button type="button" data-on-click="${accion('removeEditTaskStep', i)}" class="w-6 h-6 shrink-0 rounded-lg theme-text-muted hover:text-rose-400 text-xs" title="Quitar paso" aria-label="Quitar paso">✕</button>
       </div>
     `).join('');
   },
