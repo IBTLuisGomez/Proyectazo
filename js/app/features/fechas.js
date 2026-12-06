@@ -73,8 +73,8 @@ defineAppMethods({
           <p class="text-xs theme-text-muted">${this.escapeHtml(it.where)} · ${this.formatDue(new Date(it.at).toISOString())}</p>
         </div>
         <div class="flex gap-1.5 shrink-0">
-          <button type="button" onclick="app.completeDueItem('${it.kind}', '${it.id}', '${it.projectId || ''}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">✓ Hecho</button>
-          <button type="button" onclick="app.snoozeDueItem('${it.kind}', '${it.id}', '${it.projectId || ''}')" class="px-2.5 py-1.5 rounded-lg theme-card border theme-border text-xs font-semibold" title="Moverlo a mañana a las 9:00">Mañana</button>
+          <button type="button" data-on-click="${accion('completeDueItem', it.kind, it.id, it.projectId || '')}" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">✓ Hecho</button>
+          <button type="button" data-on-click="${accion('snoozeDueItem', it.kind, it.id, it.projectId || '')}" class="px-2.5 py-1.5 rounded-lg theme-card border theme-border text-xs font-semibold" title="Moverlo a mañana a las 9:00">Mañana</button>
         </div>
       </div>`;
     const today = items.filter(i => i.at >= startToday.getTime());

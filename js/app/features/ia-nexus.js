@@ -101,7 +101,7 @@ defineAppMethods({
           <p class="text-sm font-bold text-white leading-snug mb-3">
             ${data.kickstart_action}
           </p>
-          <button onclick="app.startKickstartInOneThing('${pId}', '${this.jsStr(data.kickstart_action)}')" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-display font-extrabold text-xs shadow-md shadow-emerald-500/20 active:scale-95 transition flex items-center justify-center gap-2">
+          <button data-on-click="${accion('startKickstartInOneThing', pId, data.kickstart_action)}" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-display font-extrabold text-xs shadow-md shadow-emerald-500/20 active:scale-95 transition flex items-center justify-center gap-2">
             <span>🎯</span> Arrancar YA en Modo Solo 1 Cosa
           </button>
         </div>
@@ -139,7 +139,7 @@ defineAppMethods({
                 `).join('')}
               </div>
 
-              <button id="ai-deconstruct-toggle-btn" onclick="app.toggleExpandedDeconstructSteps()" class="w-full py-1.5 text-center text-xs font-semibold theme-text-muted hover:text-white transition">
+              <button id="ai-deconstruct-toggle-btn" data-on-click="${accion('toggleExpandedDeconstructSteps')}" class="w-full py-1.5 text-center text-xs font-semibold theme-text-muted hover:text-white transition">
                 👁️ Ver los ${remaining.length} pasos siguientes (ocultos para no saturarte) ↓
               </button>
             ` : ''}
@@ -154,10 +154,10 @@ defineAppMethods({
 
         <!-- Toolbar inferior -->
         <div class="flex items-center justify-end gap-2 pt-2 border-t theme-border">
-          <button onclick="app.closeModal('modal-ai-deconstruction')" class="px-4 py-2 rounded-xl theme-card-subtle border theme-border text-xs font-semibold hover:brightness-110">
+          <button data-on-click="${accion('closeModal', 'modal-ai-deconstruction')}" class="px-4 py-2 rounded-xl theme-card-subtle border theme-border text-xs font-semibold hover:brightness-110">
             Cerrar
           </button>
-          <button onclick="app.injectAtomicStepsToProject('${pId}')" class="px-5 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs shadow-md transition flex items-center gap-1.5">
+          <button data-on-click="${accion('injectAtomicStepsToProject', pId)}" class="px-5 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs shadow-md transition flex items-center gap-1.5">
             <span>➕</span> Inyectar Micro-pasos al Kanban
           </button>
         </div>
@@ -301,10 +301,10 @@ defineAppMethods({
 
         <!-- Botones de Acción -->
         <div class="flex items-center justify-end gap-2.5 pt-2">
-          <button onclick="app.closeModal('modal-gap-filling')" class="px-4 py-2.5 rounded-xl theme-card-subtle border theme-border text-xs font-semibold hover:brightness-110">
+          <button data-on-click="${accion('closeModal', 'modal-gap-filling')}" class="px-4 py-2.5 rounded-xl theme-card-subtle border theme-border text-xs font-semibold hover:brightness-110">
             Cancelar
           </button>
-          <button onclick="app.confirmGapFilling('${p.id}', '${task.id}', ${antiOptimismMinutes})" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-lg shadow-blue-500/25 active:scale-95 transition flex items-center gap-2">
+          <button data-on-click="${accion('confirmGapFilling', p.id, task.id, antiOptimismMinutes)}" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-lg shadow-blue-500/25 active:scale-95 transition flex items-center gap-2">
             <span>📅</span> Añadir a Google Calendar
           </button>
         </div>
@@ -440,10 +440,10 @@ defineAppMethods({
         </div>
 
         <div class="flex flex-wrap items-center justify-end gap-2 pt-2">
-          <button onclick="app.closeModal('modal-reactivation-briefing')" class="px-4 py-2.5 rounded-xl theme-card-subtle border theme-border text-xs font-semibold hover:brightness-110">
+          <button data-on-click="${accion('closeModal', 'modal-reactivation-briefing')}" class="px-4 py-2.5 rounded-xl theme-card-subtle border theme-border text-xs font-semibold hover:brightness-110">
             Cerrar
           </button>
-          <button onclick="app.confirmReactivateProject('${p.id}', '${this.jsStr(data.exact_next_step)}')" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-purple-500 to-emerald-500 hover:from-purple-400 hover:to-emerald-400 text-slate-950 font-bold text-xs shadow-lg shadow-purple-500/25 active:scale-95 transition flex items-center gap-2">
+          <button data-on-click="${accion('confirmReactivateProject', p.id, data.exact_next_step)}" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-purple-500 to-emerald-500 hover:from-purple-400 hover:to-emerald-400 text-slate-950 font-bold text-xs shadow-lg shadow-purple-500/25 active:scale-95 transition flex items-center gap-2">
             <span>🚀</span> Despertar y Lanzar Solo 1 Cosa
           </button>
         </div>
@@ -525,9 +525,9 @@ defineAppMethods({
 
     list.innerHTML = steps.map((s, idx) => `
       <div class="flex items-center gap-2 p-2 rounded-xl theme-card-subtle border theme-border">
-        <input type="checkbox" ${s.done ? 'checked' : ''} onchange="app.toggleDeepworkSubstep(${idx})" class="rounded text-sky-500 focus:ring-0 cursor-pointer" />
+        <input type="checkbox" ${s.done ? 'checked' : ''} data-on-change="${accion('toggleDeepworkSubstep', idx)}" class="rounded text-sky-500 focus:ring-0 cursor-pointer" />
         <span class="text-xs flex-1 ${s.done ? 'line-through text-slate-500' : 'font-medium'}">${this.escapeHtml(s.text)}</span>
-        <button onclick="app.removeDeepworkSubstep(${idx})" class="text-xs text-rose-400 hover:text-rose-300 font-bold px-1">✕</button>
+        <button data-on-click="${accion('removeDeepworkSubstep', idx)}" class="text-xs text-rose-400 hover:text-rose-300 font-bold px-1">✕</button>
       </div>
     `).join('');
   },

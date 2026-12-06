@@ -3,6 +3,13 @@
 // Métodos de NexusHiveBrainApp (la clase base está en js/app.js).
 
 defineAppMethods({
+  // Botón "Restablecer filtros"
+  resetTareasFilters() {
+    this.setTareasFilter('all');
+    this.setTareasProjectFilter('all');
+    this.setTareasSearch('');
+  },
+
 
   // ==========================================
   // VISTA CENTRALIZADA: 📋 TAREAS & PENDIENTES
@@ -94,7 +101,7 @@ defineAppMethods({
         </div>
 
         <div class="flex items-center gap-2 self-start md:self-auto flex-wrap">
-          <button onclick="app.openCreateTaskModal()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shadow-emerald-500/20 active:scale-95 transition flex items-center gap-1.5">
+          <button data-on-click="${accion('openCreateTaskModal')}" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shadow-emerald-500/20 active:scale-95 transition flex items-center gap-1.5">
             <span>➕</span> Nueva Tarea
           </button>
         </div>
@@ -102,27 +109,27 @@ defineAppMethods({
 
       <!-- Métricas Rápidas de Tareas -->
       <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 mb-6">
-        <button onclick="app.setTareasFilter('all')" class="p-3 rounded-2xl theme-card border ${this.tareasFilter === 'all' ? 'border-cyan-500 ring-2 ring-cyan-500/30' : 'theme-border'} text-left transition hover:brightness-105">
+        <button data-on-click="${accion('setTareasFilter', 'all')}" class="p-3 rounded-2xl theme-card border ${this.tareasFilter === 'all' ? 'border-cyan-500 ring-2 ring-cyan-500/30' : 'theme-border'} text-left transition hover:brightness-105">
           <span class="text-[11px] theme-text-muted font-semibold block">Todas</span>
           <span class="text-xl font-display font-extrabold text-white mt-0.5 block">${totalCount}</span>
         </button>
-        <button onclick="app.setTareasFilter('enfoco')" class="p-3 rounded-2xl theme-card border ${this.tareasFilter === 'enfoco' ? 'border-rose-500 ring-2 ring-rose-500/30' : 'theme-border'} text-left transition hover:brightness-105">
+        <button data-on-click="${accion('setTareasFilter', 'enfoco')}" class="p-3 rounded-2xl theme-card border ${this.tareasFilter === 'enfoco' ? 'border-rose-500 ring-2 ring-rose-500/30' : 'theme-border'} text-left transition hover:brightness-105">
           <span class="text-[11px] text-rose-300 font-semibold block">🔥 En Foco</span>
           <span class="text-xl font-display font-extrabold text-rose-400 mt-0.5 block">${enfocoCount}</span>
         </button>
-        <button onclick="app.setTareasFilter('proximo')" class="p-3 rounded-2xl theme-card border ${this.tareasFilter === 'proximo' ? 'border-cyan-500 ring-2 ring-cyan-500/30' : 'theme-border'} text-left transition hover:brightness-105">
+        <button data-on-click="${accion('setTareasFilter', 'proximo')}" class="p-3 rounded-2xl theme-card border ${this.tareasFilter === 'proximo' ? 'border-cyan-500 ring-2 ring-cyan-500/30' : 'theme-border'} text-left transition hover:brightness-105">
           <span class="text-[11px] text-cyan-300 font-semibold block">🎯 Próximo</span>
           <span class="text-xl font-display font-extrabold text-cyan-400 mt-0.5 block">${proximoCount}</span>
         </button>
-        <button onclick="app.setTareasFilter('buzon')" class="p-3 rounded-2xl theme-card border ${this.tareasFilter === 'buzon' ? 'border-amber-500 ring-2 ring-amber-500/30' : 'theme-border'} text-left transition hover:brightness-105">
+        <button data-on-click="${accion('setTareasFilter', 'buzon')}" class="p-3 rounded-2xl theme-card border ${this.tareasFilter === 'buzon' ? 'border-amber-500 ring-2 ring-amber-500/30' : 'theme-border'} text-left transition hover:brightness-105">
           <span class="text-[11px] text-amber-300 font-semibold block">📥 Buzón</span>
           <span class="text-xl font-display font-extrabold text-amber-400 mt-0.5 block">${buzonCount}</span>
         </button>
-        <button onclick="app.setTareasFilter('cooling')" class="p-3 rounded-2xl theme-card border ${this.tareasFilter === 'cooling' ? 'border-sky-500 ring-2 ring-sky-500/30' : 'theme-border'} text-left transition hover:brightness-105" title="Tareas estancadas por más de 7 días">
+        <button data-on-click="${accion('setTareasFilter', 'cooling')}" class="p-3 rounded-2xl theme-card border ${this.tareasFilter === 'cooling' ? 'border-sky-500 ring-2 ring-sky-500/30' : 'theme-border'} text-left transition hover:brightness-105" title="Tareas estancadas por más de 7 días">
           <span class="text-[11px] text-sky-300 font-semibold block">❄️ Enfriándose</span>
           <span class="text-xl font-display font-extrabold text-sky-400 mt-0.5 block">${coolingCount}</span>
         </button>
-        <button onclick="app.setTareasFilter('victorias')" class="p-3 rounded-2xl theme-card border ${this.tareasFilter === 'victorias' ? 'border-emerald-500 ring-2 ring-emerald-500/30' : 'theme-border'} text-left transition hover:brightness-105">
+        <button data-on-click="${accion('setTareasFilter', 'victorias')}" class="p-3 rounded-2xl theme-card border ${this.tareasFilter === 'victorias' ? 'border-emerald-500 ring-2 ring-emerald-500/30' : 'theme-border'} text-left transition hover:brightness-105">
           <span class="text-[11px] text-emerald-300 font-semibold block">🏆 Victorias</span>
           <span class="text-xl font-display font-extrabold text-emerald-400 mt-0.5 block">${victoriasCount}</span>
         </button>
@@ -132,7 +139,7 @@ defineAppMethods({
       <div class="mb-6 p-3.5 rounded-2xl theme-card border theme-border flex flex-col md:flex-row items-center justify-between gap-3 shadow-sm">
         <div class="w-full md:w-72 relative">
           <input type="text" value="${this.escapeHtml(this.tareasSearchQuery)}" 
-            oninput="app.setTareasSearch(this.value)"
+            data-on-input="${accion('setTareasSearch', '$value')}"
             placeholder="🔍 Buscar en tareas y notas..."
             class="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-500" />
           <span class="absolute left-3 top-2.5 text-xs text-slate-500">🔍</span>
@@ -140,7 +147,7 @@ defineAppMethods({
 
         <div class="flex items-center gap-2 w-full md:w-auto overflow-x-auto pb-1 md:pb-0">
           <span class="text-xs font-bold text-slate-400 shrink-0">Proyecto:</span>
-          <select onchange="app.setTareasProjectFilter(this.value)" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-semibold text-slate-200 focus:outline-none focus:ring-2 focus:ring-cyan-500">
+          <select data-on-change="${accion('setTareasProjectFilter', '$value')}" class="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-semibold text-slate-200 focus:outline-none focus:ring-2 focus:ring-cyan-500">
             <option value="all" ${this.tareasProjectFilter === 'all' ? 'selected' : ''}>Todos los Proyectos (${projects.length})</option>
             ${projects.map(p => `
               <option value="${p.id}" ${this.tareasProjectFilter === p.id ? 'selected' : ''}>
@@ -149,7 +156,7 @@ defineAppMethods({
             `).join('')}
           </select>
 
-          <button onclick="app.setTareasFilter('all'); app.setTareasProjectFilter('all'); app.setTareasSearch('');" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold shrink-0" title="Restablecer filtros">
+          <button data-on-click="${accion('resetTareasFilters')}" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold shrink-0" title="Restablecer filtros">
             ↺ Limpiar
           </button>
         </div>
@@ -161,7 +168,7 @@ defineAppMethods({
           <div class="text-4xl">✨</div>
           <h4 class="text-base font-bold text-white">No hay tareas que coincidan</h4>
           <p class="text-xs theme-text-muted max-w-sm mx-auto">Ajusta los filtros o agrega una nueva tarea a cualquiera de tus proyectos.</p>
-          <button onclick="app.openCreateTaskModal()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shadow-emerald-500/20 active:scale-95 transition">
+          <button data-on-click="${accion('openCreateTaskModal')}" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shadow-emerald-500/20 active:scale-95 transition">
             + Crear Tarea
           </button>
         </div>
@@ -184,7 +191,7 @@ defineAppMethods({
                       ${colMeta.label}
                     </span>
 
-                    <button onclick="app.openKanbanProject('${t.projectId}')" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 flex items-center gap-1 transition" title="Ir al Kanban de este proyecto">
+                    <button data-on-click="${accion('openKanbanProject', t.projectId)}" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 flex items-center gap-1 transition" title="Ir al Kanban de este proyecto">
                       <span>${t.projectEmoji}</span>
                       <span class="max-w-[120px] truncate">${this.escapeHtml(t.projectName)}</span>
                     </button>
@@ -209,7 +216,7 @@ defineAppMethods({
                   </div>
 
                   <!-- Título y Notas -->
-                  <h3 class="text-sm font-bold text-white hover:text-emerald-400 transition cursor-pointer" onclick="app.openEditTaskModal('${t.projectId}', '${t.id}')">
+                  <h3 class="text-sm font-bold text-white hover:text-emerald-400 transition cursor-pointer" data-on-click="${accion('openEditTaskModal', t.projectId, t.id)}">
                     ${this.escapeHtml(t.title)}
                   </h3>
 
@@ -218,33 +225,33 @@ defineAppMethods({
 
                 <!-- Botones de Acción de Tarea -->
                 <div class="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
-                  <button onclick="app.openEditTaskModal('${t.projectId}', '${t.id}')" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/30 text-xs font-semibold transition active:scale-95 flex items-center gap-1" title="Editar Tarea (CRUD)">
+                  <button data-on-click="${accion('openEditTaskModal', t.projectId, t.id)}" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/30 text-xs font-semibold transition active:scale-95 flex items-center gap-1" title="Editar Tarea (CRUD)">
                     <span>✏️</span> <span class="hidden sm:inline">Editar</span>
                   </button>
 
-                  <button onclick="app.openOneThingMode('${t.projectId}', '${t.id}')" class="p-1.5 rounded-xl theme-card-subtle border theme-border theme-text-muted hover:text-purple-300 text-xs" title="Modo Solo 1 Cosa">
+                  <button data-on-click="${accion('openOneThingMode', t.projectId, t.id)}" class="p-1.5 rounded-xl theme-card-subtle border theme-border theme-text-muted hover:text-purple-300 text-xs" title="Modo Solo 1 Cosa">
                     👁️
                   </button>
 
-                  <button onclick="app.openDeepWork('${t.projectId}', '${t.id}')" class="p-1.5 rounded-xl theme-card-subtle border theme-border theme-text-muted hover:text-sky-300 text-xs" title="Notas Deep Work">
+                  <button data-on-click="${accion('openDeepWork', t.projectId, t.id)}" class="p-1.5 rounded-xl theme-card-subtle border theme-border theme-text-muted hover:text-sky-300 text-xs" title="Notas Deep Work">
                     💻
                   </button>
 
-                  <button onclick="app.moveTaskPrev('${t.projectId}', '${t.id}')" class="p-1.5 rounded-xl theme-card-subtle border theme-border theme-text-muted hover:text-white text-xs font-bold" title="Mover a columna anterior">
+                  <button data-on-click="${accion('moveTaskPrev', t.projectId, t.id)}" class="p-1.5 rounded-xl theme-card-subtle border theme-border theme-text-muted hover:text-white text-xs font-bold" title="Mover a columna anterior">
                     ←
                   </button>
 
-                  <button onclick="app.moveTaskNext('${t.projectId}', '${t.id}')" class="p-1.5 rounded-xl theme-card-subtle border theme-border theme-text-muted hover:text-white text-xs font-bold" title="Avanzar de columna">
+                  <button data-on-click="${accion('moveTaskNext', t.projectId, t.id)}" class="p-1.5 rounded-xl theme-card-subtle border theme-border theme-text-muted hover:text-white text-xs font-bold" title="Avanzar de columna">
                     →
                   </button>
 
                   ${t.column !== 'victorias' ? `
-                    <button onclick="${t.isBureaucratic ? `app.completeBureaucraticTask('${t.projectId}', '${t.id}')` : `app.moveTaskToColumn('${t.projectId}', '${t.id}', 'victorias')`}" class="px-2.5 py-1.5 rounded-xl bg-emerald-600/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-600/30 text-xs font-bold transition flex items-center gap-1 active:scale-95" title="Marcar como Victoria">
+                    <button data-on-click="${t.isBureaucratic ? accion('completeBureaucraticTask', t.projectId, t.id) : accion('moveTaskToColumn', t.projectId, t.id, 'victorias')}" class="px-2.5 py-1.5 rounded-xl bg-emerald-600/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-600/30 text-xs font-bold transition flex items-center gap-1 active:scale-95" title="Marcar como Victoria">
                       <span>✓</span> <span class="hidden sm:inline">Victoria</span>
                     </button>
                   ` : ''}
 
-                  <button onclick="app.deleteTask('${t.projectId}', '${t.id}')" class="p-1.5 rounded-xl theme-card-subtle border theme-border theme-text-muted hover:text-rose-400 text-xs" title="Eliminar tarea">
+                  <button data-on-click="${accion('deleteTask', t.projectId, t.id)}" class="p-1.5 rounded-xl theme-card-subtle border theme-border theme-text-muted hover:text-rose-400 text-xs" title="Eliminar tarea">
                     🗑️
                   </button>
                 </div>

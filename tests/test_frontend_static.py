@@ -134,3 +134,17 @@ def test_acciones_en_plantillas_js_existen():
     used = set(re.findall(r"\baccion\(\s*'([A-Za-z_]\w*)'", APP_JS))
     assert used, "se esperaba al menos un uso de accion()"
     assert not (used - defined), f"Acciones sin método: {used - defined}"
+
+
+def test_sin_manejadores_en_linea_por_la_csp():
+    """La CSP no permite scripts en línea: los eventos van con data-on-* (js/app/ui/acciones.js)."""
+    import re
+    patron = re.compile(r'\son(click|change|input|keydown|keyup|submit|pointer[a-z]+|blur|focus|load|error|mouse[a-z]+|touch[a-z]+)\s*=\s*["\']')
+    malos = []
+    for path in [ROOT / "index.html", *sorted((ROOT / "js").rglob("*.js"))]:
+        for n, linea in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if patron.search(linea):
+                malos.append(f"{path.relative_to(ROOT)}:{n}")
+    assert not malos, malos
+    csp = (ROOT / "nginx" / "seguridad.conf").read_text(encoding="utf-8")
+    assert "script-src 'self';" in csp

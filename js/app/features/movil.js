@@ -17,12 +17,18 @@ defineAppMethods({
 
     const qrContainer = document.getElementById('mobile-app-qr');
     if (qrContainer) {
-      qrContainer.innerHTML = `
-        <img src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(currentUrl)}&bgcolor=ffffff&color=0f172a" 
-             alt="Código QR de Hive Brain" 
-             class="w-36 h-36 rounded-xl shadow-md border-2 border-slate-700/50 bg-white p-1 mx-auto"
-             onerror="this.onerror=null; this.parentElement.innerHTML='<div class=\'p-3 text-[10px] font-mono theme-card border theme-border\'>${currentUrl}</div>';" />
-      `;
+      qrContainer.innerHTML = html`
+        <img src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(currentUrl)}&bgcolor=ffffff&color=0f172a"
+             alt="Código QR de Hive Brain" id="mobile-app-qr-img"
+             class="w-36 h-36 rounded-xl shadow-md border-2 border-slate-700/50 bg-white p-1 mx-auto" />`;
+      // Sin red para el QR: se muestra la dirección en texto (sin manejadores en línea, por la CSP)
+      const img = document.getElementById('mobile-app-qr-img');
+      if (img) img.addEventListener('error', () => {
+        const caja = document.createElement('div');
+        caja.className = 'p-3 text-[10px] font-mono theme-card border theme-border';
+        caja.textContent = currentUrl;
+        img.replaceWith(caja);
+      }, { once: true });
     }
 
     const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;

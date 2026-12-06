@@ -46,16 +46,16 @@ defineAppMethods({
               <p id="jarvis-mode" class="text-[11px] text-slate-400 truncate">Cuéntame qué tienes en la cabeza</p>
             </div>
             <div class="flex items-center gap-1">
-              <button type="button" onclick="app.toggleJarvisVoice()" id="jarvis-voice-btn" class="min-w-[44px] min-h-[44px] rounded-xl text-slate-300 hover:bg-slate-800" title="Leer respuestas en voz alta"></button>
-              <button type="button" onclick="app.newJarvisConversation()" class="min-w-[44px] min-h-[44px] rounded-xl text-slate-300 hover:bg-slate-800 text-xs" title="Conversación nueva">🧹</button>
-              <button type="button" onclick="app.closeJarvis()" class="min-w-[44px] min-h-[44px] rounded-xl text-slate-300 hover:bg-slate-800" aria-label="Cerrar">✕</button>
+              <button type="button" data-on-click="${accion('toggleJarvisVoice')}" id="jarvis-voice-btn" class="min-w-[44px] min-h-[44px] rounded-xl text-slate-300 hover:bg-slate-800" title="Leer respuestas en voz alta"></button>
+              <button type="button" data-on-click="${accion('newJarvisConversation')}" class="min-w-[44px] min-h-[44px] rounded-xl text-slate-300 hover:bg-slate-800 text-xs" title="Conversación nueva">🧹</button>
+              <button type="button" data-on-click="${accion('closeJarvis')}" class="min-w-[44px] min-h-[44px] rounded-xl text-slate-300 hover:bg-slate-800" aria-label="Cerrar">✕</button>
             </div>
           </header>
           <div id="jarvis-log" class="flex-1 overflow-y-auto px-4 py-3 space-y-3 text-sm" aria-live="polite"></div>
-          <form onsubmit="event.preventDefault(); app.sendJarvis()" class="flex items-end gap-2 p-3 border-t border-slate-800">
-            <button type="button" onclick="app.dictateField('jarvis-input')" class="min-w-[44px] min-h-[44px] rounded-xl bg-slate-900 border border-slate-700 text-lg" aria-label="Dictar">🎙️</button>
+          <form data-on-submit="${accion('enviarJarvisFormulario', '$event')}" class="flex items-end gap-2 p-3 border-t border-slate-800">
+            <button type="button" data-on-click="${accion('dictateField', 'jarvis-input')}" class="min-w-[44px] min-h-[44px] rounded-xl bg-slate-900 border border-slate-700 text-lg" aria-label="Dictar">🎙️</button>
             <textarea id="jarvis-input" rows="1" placeholder="Ej: mañana a las 10 llamar al banco"
-              onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault(); app.sendJarvis();}"
+              data-on-enter="${accion('jarvisTeclaEnter', '$event')}"
               class="flex-1 resize-none max-h-32 px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500"></textarea>
             <button type="submit" id="jarvis-send" class="min-h-[44px] px-4 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-sm">Enviar</button>
           </form>
@@ -119,6 +119,18 @@ defineAppMethods({
   },
 
   // ---------- Conversación ----------
+  enviarJarvisFormulario(ev) {
+    ev.preventDefault();
+    this.sendJarvis();
+  },
+
+  // Enter envía; Shift+Enter deja el salto de línea
+  jarvisTeclaEnter(ev) {
+    if (ev.shiftKey) return;
+    ev.preventDefault();
+    this.sendJarvis();
+  },
+
   async sendJarvis(customText) {
     const input = document.getElementById('jarvis-input');
     const text = String(customText ?? input?.value ?? '').trim();

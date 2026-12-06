@@ -226,7 +226,7 @@ defineAppMethods({
     if (n < 3) return '';
     const minutes = Math.max(1, Math.round(Math.min(n, 10) * 0.3));
     return `
-      <button type="button" onclick="app.startQuickReview()" class="w-full p-3 rounded-2xl border border-cyan-500/30 bg-cyan-500/5 hover:bg-cyan-500/10 text-left transition flex items-center justify-between gap-3">
+      <button type="button" data-on-click="${accion('startQuickReview')}" class="w-full p-3 rounded-2xl border border-cyan-500/30 bg-cyan-500/5 hover:bg-cyan-500/10 text-left transition flex items-center justify-between gap-3">
         <span><strong>🧹 Repaso de ${minutes} min</strong> <span class="theme-text-muted">· ${n} pensamientos sin clasificar, de a uno</span></span>
         <span class="text-cyan-300 font-bold shrink-0">Empezar →</span>
       </button>`;
@@ -274,14 +274,14 @@ defineAppMethods({
         ${this.reviewCategories().map((k, i) => {
           const m = SMOKE_PALETTE[k];
           const hint = suggestion.matched && categoriaVisible(suggestion.category) === k ? ' ring-2 ring-cyan-400' : '';
-          return `<button type="button" onclick="app.reviewChoose('${k}')" class="p-2 rounded-xl border ${m.badgeClass}${hint} text-xs font-semibold text-left transition active:scale-95">
+          return `<button type="button" data-on-click="${accion('reviewChoose', k)}" class="p-2 rounded-xl border ${m.badgeClass}${hint} text-xs font-semibold text-left transition active:scale-95">
             <span class="theme-text-muted font-mono">${i + 1}</span> ${m.icon} ${m.name}</button>`;
         }).join('')}
       </div>
-      ${project ? `<button type="button" onclick="app.reviewSendToProject('${project.id}')" class="w-full py-2 rounded-xl border theme-border text-xs font-semibold">🚀 Es de ${this.escapeHtml(project.name)}: mandarlo a su Buzón</button>` : ''}
+      ${project ? `<button type="button" data-on-click="${accion('reviewSendToProject', project.id)}" class="w-full py-2 rounded-xl border theme-border text-xs font-semibold">🚀 Es de ${this.escapeHtml(project.name)}: mandarlo a su Buzón</button>` : ''}
       <div class="flex gap-2">
-        <button type="button" onclick="app.reviewResolve()" class="flex-1 py-2 rounded-xl border theme-border text-xs font-semibold">✓ Ya no importa</button>
-        <button type="button" onclick="app.reviewSkip()" class="flex-1 py-2 rounded-xl border theme-border text-xs font-semibold">Saltar →</button>
+        <button type="button" data-on-click="${accion('reviewResolve')}" class="flex-1 py-2 rounded-xl border theme-border text-xs font-semibold">✓ Ya no importa</button>
+        <button type="button" data-on-click="${accion('reviewSkip')}" class="flex-1 py-2 rounded-xl border theme-border text-xs font-semibold">Saltar →</button>
       </div>`;
   },
 

@@ -125,7 +125,7 @@ test('41. Ahora: tres botones principales a la vista y todo lo demás sigue, ple
   a.renderViewAhora(c);
   const s = c.innerHTML;
   for (const t of ['div', 'section', 'details', 'button', 'summary']) equilibrado(s, t);
-  for (const m of ['startTinyStep', 'startPauseTimer', 'completeSprintAndRegisterVictory', 'setTimerDuration(15)', 'addTimerMinutes', 'resetTimer', 'toggleBrownNoise', 'zen-volume-slider', 'breakdownTaskWithAI', 'thought-drain-panel', 'abrirNoSeEnergia']) assert.ok(s.includes(m), m);
+  for (const m of ['startTinyStep', 'startPauseTimer', 'completeSprintAndRegisterVictory', 'setTimerDuration', 'addTimerMinutes', 'resetTimer', 'toggleBrownNoise', 'zen-volume-slider', 'breakdownTaskWithAI', 'thought-drain-panel', 'abrirNoSeEnergia']) assert.ok(s.includes(m), m);
   assert.equal(botones(sinPlegados(s)).length, 3);
   a.recordarPanel('ahora-mas');
   a.renderViewAhora(c);

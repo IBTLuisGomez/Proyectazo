@@ -321,6 +321,11 @@ class NexusHiveBrainApp {
   }
 
   // encodeURIComponent no escapa el apóstrofo, que cerraría la cadena '...' de un manejador inline
+  verHumoRojoEnPensadero() {
+    this.navigate('pensadero');
+    this.filterPensaderoSmoke('humo_rojo');
+  }
+
   uriArg(value) {
     return encodeURIComponent(String(value ?? '')).replace(/'/g, '%27');
   }
@@ -1925,8 +1930,8 @@ class NexusHiveBrainApp {
     return `
       <div class="space-y-3">
         <p class="text-xs text-slate-400">Para guardar aquí una lista o nota, ábrela en Listas y pulsa «🔒 Al Baúl». No aparecen en Listas, la búsqueda, Nexus ni los widgets.</p>
-        <button onclick="app.crearNotaEnBaul('lista')" class="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs transition">+ Lista secreta</button>
-        <button onclick="app.crearNotaEnBaul('nota')" class="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs transition">+ Nota secreta</button>
+        <button data-on-click="${accion('crearNotaEnBaul', 'lista')}" class="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs transition">+ Lista secreta</button>
+        <button data-on-click="${accion('crearNotaEnBaul', 'nota')}" class="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs transition">+ Nota secreta</button>
         ${notas.length ? `<div class="columns-1 sm:columns-2 gap-3">${notas.map(n => this.renderNotaCard(n)).join('')}</div>`
           : `<div class="p-8 text-center rounded-2xl border border-dashed border-slate-800 bg-slate-950/40 text-slate-400"><span class="text-3xl block mb-2">☑</span><p class="font-semibold text-sm">No hay listas ni notas en el Baúl.</p></div>`}
       </div>`;
@@ -1973,7 +1978,7 @@ class NexusHiveBrainApp {
           </div>
 
           <div class="flex items-center gap-2 shrink-0">
-            <button onclick="app.lockBaul()" class="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs shadow-md transition flex items-center gap-1.5 active:scale-95">
+            <button data-on-click="${accion('lockBaul')}" class="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs shadow-md transition flex items-center gap-1.5 active:scale-95">
               <span>🔒</span> <span>Bloquear y Salir</span>
             </button>
           </div>
@@ -1981,13 +1986,13 @@ class NexusHiveBrainApp {
 
         <!-- Navegación interna del Baúl (Pestañas) -->
         <div class="flex items-center gap-2 border-b border-slate-800 pb-2">
-          <button onclick="app.setBaulTab('pensamientos')" class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${this.baulTab === 'pensamientos' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow' : 'text-slate-400 hover:text-white bg-slate-900/60'}">
+          <button data-on-click="${accion('setBaulTab', 'pensamientos')}" class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${this.baulTab === 'pensamientos' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow' : 'text-slate-400 hover:text-white bg-slate-900/60'}">
             <span>📝</span> <span>Notas & Pensamientos Secretos (${baulThoughts.length})</span>
           </button>
-          <button onclick="app.setBaulTab('proyectos')" class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${this.baulTab === 'proyectos' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow' : 'text-slate-400 hover:text-white bg-slate-900/60'}">
+          <button data-on-click="${accion('setBaulTab', 'proyectos')}" class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${this.baulTab === 'proyectos' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow' : 'text-slate-400 hover:text-white bg-slate-900/60'}">
             <span>💼</span> <span>Proyectos Confidenciales (${baulProjects.length})</span>
           </button>
-          <button onclick="app.setBaulTab('listas')" class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${this.baulTab === 'listas' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow' : 'text-slate-400 hover:text-white bg-slate-900/60'}">
+          <button data-on-click="${accion('setBaulTab', 'listas')}" class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${this.baulTab === 'listas' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow' : 'text-slate-400 hover:text-white bg-slate-900/60'}">
             <span>☑</span> <span>Listas y notas (${baulNotas.length})</span>
           </button>
         </div>
@@ -1998,9 +2003,9 @@ class NexusHiveBrainApp {
             <!-- Captura directa al Baúl -->
             <div class="p-3 rounded-2xl bg-slate-900/90 border border-amber-500/30 shadow-md flex gap-2">
               <input type="text" id="baul-thought-input" placeholder="Escribe un pensamiento confidencial o nota secreta..." 
-                onkeydown="if(event.key==='Enter') app.saveBaulThought()"
+                data-on-enter="${accion('saveBaulThought')}"
                 class="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400" />
-              <button onclick="app.saveBaulThought()" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs shrink-0 transition flex items-center gap-1">
+              <button data-on-click="${accion('saveBaulThought')}" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs shrink-0 transition flex items-center gap-1">
                 <span>🔒</span> <span>Guardar en Baúl</span>
               </button>
             </div>
@@ -2024,10 +2029,10 @@ class NexusHiveBrainApp {
                   </div>
 
                   <div class="flex items-center gap-1.5 shrink-0 justify-end">
-                    <button onclick="app.unbaulThought('${item.id}')" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition" title="Mover a Soltar público">
+                    <button data-on-click="${accion('unbaulThought', item.id)}" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition" title="Mover a Soltar público">
                       📤 Desclasificar
                     </button>
-                    <button onclick="app.deleteBaulThought('${item.id}')" class="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-rose-400 border border-slate-700 text-xs transition" title="Eliminar permanentemente">
+                    <button data-on-click="${accion('deleteBaulThought', item.id)}" class="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-rose-400 border border-slate-700 text-xs transition" title="Eliminar permanentemente">
                       🗑️
                     </button>
                   </div>
@@ -2040,7 +2045,7 @@ class NexusHiveBrainApp {
           <div class="space-y-3">
             <div class="flex items-center justify-between">
               <span class="text-xs text-slate-400">Proyectos privados que no aparecen en el inicio ni en el radar público.</span>
-              <button onclick="app.createBaulProjectPrompt()" class="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs transition flex items-center gap-1">
+              <button data-on-click="${accion('createBaulProjectPrompt')}" class="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs transition flex items-center gap-1">
                 <span>+</span> Nuevo Proyecto Secreto
               </button>
             </div>
@@ -2064,10 +2069,10 @@ class NexusHiveBrainApp {
                     </div>
 
                     <div class="flex items-center gap-1.5 shrink-0">
-                      <button onclick="app.unbaulProject('${p.id}')" class="px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 transition" title="Mover a proyectos públicos">
+                      <button data-on-click="${accion('unbaulProject', p.id)}" class="px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 transition" title="Mover a proyectos públicos">
                         📤 Desclasificar
                       </button>
-                      <button onclick="app.deleteProject('${p.id}')" class="p-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-rose-400 text-xs border border-slate-700 transition" title="Eliminar proyecto">
+                      <button data-on-click="${accion('deleteProject', p.id)}" class="p-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-rose-400 text-xs border border-slate-700 transition" title="Eliminar proyecto">
                         🗑️
                       </button>
                     </div>
@@ -2077,7 +2082,7 @@ class NexusHiveBrainApp {
                   <div class="bg-slate-950/70 border border-slate-800 rounded-2xl p-3 space-y-2">
                     <div class="flex items-center justify-between text-xs">
                       <span class="font-mono font-bold text-slate-300">Tareas Secretas (${(p.tasks || []).length})</span>
-                      <button onclick="app.addBaulProjectTaskPrompt('${p.id}')" class="text-amber-400 hover:text-amber-300 font-bold text-[11px]">
+                      <button data-on-click="${accion('addBaulProjectTaskPrompt', p.id)}" class="text-amber-400 hover:text-amber-300 font-bold text-[11px]">
                         + Agregar Tarea
                       </button>
                     </div>
@@ -2087,10 +2092,10 @@ class NexusHiveBrainApp {
                       ` : (p.tasks || []).map(t => `
                         <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-900/80 border border-slate-800 text-xs">
                           <div class="flex items-center gap-2">
-                            <input type="checkbox" ${t.column === 'victorias' ? 'checked' : ''} onchange="app.toggleBaulTaskDone('${p.id}', '${t.id}', this.checked)" class="rounded bg-slate-950 border-slate-700 text-amber-500" />
+                            <input type="checkbox" ${t.column === 'victorias' ? 'checked' : ''} data-on-change="${accion('toggleBaulTaskDone', p.id, t.id, '$checked')}" class="rounded bg-slate-950 border-slate-700 text-amber-500" />
                             <span class="${t.column === 'victorias' ? 'line-through text-slate-500' : 'text-slate-200 font-medium'}">${this.escapeHtml(t.title)}</span>
                           </div>
-                          <button onclick="app.deleteTaskWithUndo('${p.id}', '${t.id}')" class="text-slate-500 hover:text-rose-400 text-[10px]">✕</button>
+                          <button data-on-click="${accion('deleteTaskWithUndo', p.id, t.id)}" class="text-slate-500 hover:text-rose-400 text-[10px]">✕</button>
                         </div>
                       `).join('')}
                     </div>
@@ -2398,7 +2403,7 @@ class NexusHiveBrainApp {
     const container = document.getElementById('project-color-picker');
     if (!container) return;
     container.innerHTML = this.colors.map(c => `
-      <button type="button" onclick="app.selectProjectColor('${c}')" class="color-chip w-7 h-7 rounded-full transition-all" style="background-color: ${c};" data-color="${c}" aria-label="Color ${c}" title="${c}"></button>
+      <button type="button" data-on-click="${accion('selectProjectColor', c)}" class="color-chip w-7 h-7 rounded-full transition-all" style="background-color: ${c};" data-color="${c}" aria-label="Color ${c}" title="${c}"></button>
     `).join('');
   }
 
@@ -2470,13 +2475,13 @@ class NexusHiveBrainApp {
         ${otros > 0 ? `<span class="text-[11px] theme-text-muted shrink-0">y ${otros} más con fecha</span>` : ''}
       </div>
       <div class="flex items-center gap-1.5">
-        <button onclick="app.resolveRedSmoke('${topRed.id}')" class="px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition flex items-center gap-1" title="Ya está">
+        <button data-on-click="${accion('resolveRedSmoke', topRed.id)}" class="px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition flex items-center gap-1" title="Ya está">
           <span>✓</span> Hecho
         </button>
-        <button onclick="app.syncRedSmokeToGoogle('${topRed.id}', '${this.uriArg(topRed.content)}')" class="px-2.5 py-1 rounded-xl theme-card-subtle border theme-border text-xs font-semibold transition" title="Ponerlo en Google Calendar">
+        <button data-on-click="${accion('syncRedSmokeToGoogle', topRed.id, encodeURIComponent(topRed.content))}" class="px-2.5 py-1 rounded-xl theme-card-subtle border theme-border text-xs font-semibold transition" title="Ponerlo en Google Calendar">
           📅
         </button>
-        <button onclick="app.navigate('pensadero'); app.filterPensaderoSmoke('humo_rojo');" class="px-2.5 py-1 rounded-xl theme-card-subtle border theme-border text-xs font-semibold transition">
+        <button data-on-click="${accion('verHumoRojoEnPensadero')}" class="px-2.5 py-1 rounded-xl theme-card-subtle border theme-border text-xs font-semibold transition">
           Ver
         </button>
       </div>
