@@ -150,3 +150,17 @@ def test_clientlog_recorta_limita_y_separa_por_usuario(tmp_path):
     assert len(log.recent(2, 100)) == MAX_PER_HOUR  # el exceso se descarta
     assert log.recent(2)[0]["message"] == f"e{MAX_PER_HOUR - 1}"
     assert KEEP >= MAX_PER_HOUR
+
+
+def test_backup_cifrada_con_la_clave(tmp_path):
+    from server.secretbox import SecretBox, descifrar_copia
+    db = Database(str(tmp_path / "nexus.db"))
+    db.execute("CREATE TABLE IF NOT EXISTS prueba(x TEXT)")
+    db.execute("INSERT INTO prueba VALUES ('secreto')")
+    backups = Backups(db, keep=2, log=quiet, box=SecretBox("clave-de-prueba"))
+    path = backups.run("2026-03-01")
+    assert path.endswith(".db.enc") and backups.existing() == ["nexus-2026-03-01.db.enc"]
+    assert b"secreto" not in open(path, "rb").read()
+    descifrar_copia(path, str(tmp_path / "r.db"), key="clave-de-prueba")
+    import sqlite3
+    assert sqlite3.connect(str(tmp_path / "r.db")).execute("SELECT x FROM prueba").fetchone()[0] == "secreto"

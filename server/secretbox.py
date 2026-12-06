@@ -62,3 +62,14 @@ class SecretBox:
 
 def from_env():
     return SecretBox(os.getenv("NEXUS_SECRET_KEY"))
+
+
+def descifrar_copia(origen, destino, key=None):
+    """Descifra una copia `.db.enc` (la usa scripts/restaurar-copia.sh)."""
+    box = SecretBox(key if key is not None else os.getenv("NEXUS_SECRET_KEY"))
+    if not box.enabled:
+        raise SecretError("Falta NEXUS_SECRET_KEY para descifrar la copia.")
+    with open(origen, "rb") as f:
+        data = box._fernet.decrypt(f.read())
+    with open(destino, "wb") as f:
+        f.write(data)

@@ -465,7 +465,8 @@ def backups_from_env(db):
         keep = int(os.getenv("NEXUS_BACKUP_KEEP") or 14)
     except ValueError:
         keep = 14
-    return Backups(db, os.getenv("NEXUS_BACKUP_DIR") or None, keep)
+    from .secretbox import from_env
+    return Backups(db, os.getenv("NEXUS_BACKUP_DIR") or None, keep, box=from_env())
 
 
 def main():

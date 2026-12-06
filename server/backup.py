@@ -8,7 +8,10 @@ Configuración (.env):
   NEXUS_BACKUP_KEEP  cuántas copias diarias conservar (por defecto 14; 0 = desactivado)
   NEXUS_BACKUP_DIR   carpeta de destino (por defecto `backups/` junto a la base de datos)
 
-Restaurar: parar la app y copiar la copia elegida sobre nexus.db (ver docs/GUIA_PENDIENTES.md).
+Restaurar: scripts/restaurar-copia.sh AAAA-MM-DD (ver docs/GUIA_PENDIENTES.md).
+
+Con NEXUS_SECRET_KEY la copia se guarda cifrada (`nexus-AAAA-MM-DD.db.enc`, Fernet): quien se lleve
+el disco o la copia no puede leerla sin la clave. Sácalas del servidor con scripts/copia-fuera.sh.
 """
 import os
 import re
@@ -16,12 +19,13 @@ import sqlite3
 import threading
 from datetime import datetime, timezone
 
-NAME = re.compile(r"^nexus-\d{4}-\d{2}-\d{2}\.db$")
+NAME = re.compile(r"^nexus-\d{4}-\d{2}-\d{2}\.db(\.enc)?$")
 
 
 class Backups:
-    def __init__(self, db, directory=None, keep=14, log=print):
+    def __init__(self, db, directory=None, keep=14, log=print, box=None):
         self.db = db
+        self.box = box if box is not None and box.enabled else None
         self.keep = max(0, int(keep))
         self.log = log
         if directory is None and db.path != ":memory:":
@@ -30,7 +34,7 @@ class Backups:
         self.enabled = bool(self.keep and self.directory)
 
     def _path(self, day):
-        return os.path.join(self.directory, f"nexus-{day}.db")
+        return os.path.join(self.directory, f"nexus-{day}.db" + (".enc" if self.box else ""))
 
     def existing(self):
         """Copias guardadas, de la más antigua a la más reciente (el nombre ordena por fecha)."""
@@ -58,7 +62,16 @@ class Backups:
         if ok != "ok":
             os.remove(partial)
             raise RuntimeError(f"La copia no pasó la comprobación de integridad: {ok}")
+        if self.box:
+            with open(partial, "rb") as f:
+                sealed = self.box._fernet.encrypt(f.read())
+            with open(partial, "wb") as f:
+                f.write(sealed)
         os.replace(partial, final)  # nunca queda una copia a medias con el nombre definitivo
+        # La de hoy sin cifrar (de antes de poner la clave) sobra
+        plano = os.path.join(self.directory, f"nexus-{day}.db")
+        if self.box and os.path.exists(plano):
+            os.remove(plano)
         for old in self.existing()[:-self.keep]:
             os.remove(os.path.join(self.directory, old))
         return final

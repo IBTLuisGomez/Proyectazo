@@ -16,7 +16,7 @@ en_contenedor() {
 
 if [ $# -eq 0 ]; then
     echo "Copias disponibles (la más reciente al final):"
-    en_contenedor "ls -1 $DATOS/backups 2>/dev/null | grep -E '^nexus-[0-9]{4}-[0-9]{2}-[0-9]{2}\.db$' || echo '  (ninguna todavía)'"
+    en_contenedor "ls -1 $DATOS/backups 2>/dev/null | grep -E '^nexus-[0-9]{4}-[0-9]{2}-[0-9]{2}\.db(\.enc)?$' || echo '  (ninguna todavía)'"
     echo "Uso: $0 AAAA-MM-DD"
     exit 0
 fi
@@ -27,13 +27,18 @@ case "$DIA" in
     *) echo "Fecha no válida: usa AAAA-MM-DD" >&2; exit 1 ;;
 esac
 COPIA="$DATOS/backups/nexus-$DIA.db"
+# Cifrada (con NEXUS_SECRET_KEY): se descifra dentro del contenedor, que tiene la clave
+if en_contenedor "test -f $COPIA.enc"; then
+    en_contenedor "python -c \"from server.secretbox import descifrar_copia; descifrar_copia('$COPIA.enc', '$DATOS/restaurar.tmp')\""         || { echo "No se pudo descifrar: ¿es la misma NEXUS_SECRET_KEY?" >&2; exit 1; }
+    COPIA="$DATOS/restaurar.tmp"
+fi
 
 en_contenedor "test -f $COPIA" || { echo "No existe la copia del $DIA." >&2; exit 1; }
 
 echo "Parando la app…"
 docker compose stop app
 # Los archivos -wal y -shm son de la base antigua: si se quedan, SQLite los aplicaría sobre la restaurada
-en_contenedor "cd $DATOS && { [ ! -f nexus.db ] || cp nexus.db nexus.db.antes-de-restaurar; } && cp $COPIA nexus.db && rm -f nexus.db-wal nexus.db-shm"
+en_contenedor "cd $DATOS && { [ ! -f nexus.db ] || cp nexus.db nexus.db.antes-de-restaurar; } && cp $COPIA nexus.db && rm -f nexus.db-wal nexus.db-shm restaurar.tmp"
 echo "Arrancando la app…"
 docker compose start app
 echo "Restaurada la copia del $DIA. La base anterior quedó en nexus.db.antes-de-restaurar (dentro del volumen de datos)."
