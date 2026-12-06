@@ -19,6 +19,8 @@ COPY index.html /usr/share/nginx/html/
 COPY manifest.json /usr/share/nginx/html/
 COPY sw.js /usr/share/nginx/html/
 COPY favicon.svg /usr/share/nginx/html/
+COPY privacidad.html terminos.html /usr/share/nginx/html/
+COPY legal/ /usr/share/nginx/html/legal/
 COPY assets/ /usr/share/nginx/html/assets/
 COPY js/ /usr/share/nginx/html/js/
 COPY --from=css /build/assets/tailwind.css /usr/share/nginx/html/assets/tailwind.css

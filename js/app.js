@@ -900,7 +900,8 @@ class NexusHiveBrainApp {
     });
 
     // Initialize history state on first landing
-    if (!window.location.hash) {
+    const restableciendo = this.revisarEnlaceDeRestablecer(); // enlace del correo «elegir otra contraseña»
+    if (restableciendo || !window.location.hash) {
       window.history.replaceState({ view: this.currentView }, '', `#${this.currentView}`);
     } else {
       const hashView = window.location.hash.replace('#', '');
@@ -1382,6 +1383,7 @@ class NexusHiveBrainApp {
     }
     if (passInput) passInput.value = '';
     this.setLoginError('');
+    this.prepararOpcionesDeAcceso();
     overlay.classList.remove('hidden');
     setTimeout(() => {
       overlay.classList.remove('opacity-0', 'pointer-events-none');
@@ -1429,21 +1431,8 @@ class NexusHiveBrainApp {
       return;
     }
 
-    localStorage.setItem('nexus_session_token', session.token);
-    localStorage.setItem('nexus_session_expires', String(session.expiresAt));
-    localStorage.setItem('nexus_session_user', session.username);
-    localStorage.setItem('nexus_intro_seen_v1', 'true');
-    this._sessionExpiredShown = false;
     if (passInput) passInput.value = '';
-
-    if (!this.state.settings) this.state.settings = {};
-    this.state.settings.userName = session.username;
-    this.saveState();
-
-    this.setLoginError('');
-    this.hideLogin();
-    this.applyUserSession();
-    this.checkBackendConnection();
+    this.guardarSesion(session);
     this.triggerDopamineReward();
     if (this.shaderEngine) this.shaderEngine.pulseShockwave();
     this.showToast(`Bienvenido, ${session.username}. Sesión activa.`);

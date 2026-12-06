@@ -24,6 +24,12 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       JARVIS_MODEL: ${JARVIS_MODEL:-}
       JARVIS_EFFORT: ${JARVIS_EFFORT:-}
+      # Cuentas (M1): cerrado | abierto | invitacion
+      NEXUS_REGISTRO: ${NEXUS_REGISTRO:-cerrado}
+      NEXUS_INVITACION: ${NEXUS_INVITACION:-}
+      NEXUS_PUBLIC_URL: ${NEXUS_PUBLIC_URL:-}
+      NEXUS_AI_PER_MINUTE: ${NEXUS_AI_PER_MINUTE:-20}
+      NEXUS_AI_PER_DAY: ${NEXUS_AI_PER_DAY:-400}
     volumes:
       - nexus_data:/app/data
     healthcheck:
