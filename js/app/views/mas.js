@@ -27,7 +27,7 @@ defineAppMethods({
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
 
           <!-- 6. Ajustes del Sistema & Nube -->
-          <div onclick="app.openSettings()" class="p-4 sm:p-5 rounded-3xl bg-slate-900 border border-slate-800 hover:border-slate-700 text-left transition cursor-pointer flex items-start gap-4 group">
+          <div data-on-click="${accion('openSettings')}" class="p-4 sm:p-5 rounded-3xl bg-slate-900 border border-slate-800 hover:border-slate-700 text-left transition cursor-pointer flex items-start gap-4 group">
             <div class="w-12 h-12 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center text-2xl shrink-0 group-hover:scale-105 transition">
               ⚙️
             </div>
@@ -38,7 +38,7 @@ defineAppMethods({
           </div>
 
           <!-- 6. Versión de Escritorio -->
-          <div onclick="app.triggerDesktopInstall()" class="p-4 sm:p-5 rounded-3xl bg-slate-900 border border-slate-800 hover:border-slate-700 text-left transition cursor-pointer flex items-start gap-4 group">
+          <div data-on-click="${accion('triggerDesktopInstall')}" class="p-4 sm:p-5 rounded-3xl bg-slate-900 border border-slate-800 hover:border-slate-700 text-left transition cursor-pointer flex items-start gap-4 group">
             <div class="w-12 h-12 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-2xl shrink-0 group-hover:scale-105 transition">
               💻
             </div>
@@ -49,7 +49,7 @@ defineAppMethods({
           </div>
 
           <!-- 7. Nexus IA -->
-          <div onclick="app.openJarvis()" class="p-4 sm:p-5 rounded-3xl bg-slate-900 border border-purple-500/30 hover:border-purple-500/60 text-left transition cursor-pointer flex items-start gap-4 group">
+          <div data-on-click="${accion('openJarvis')}" class="p-4 sm:p-5 rounded-3xl bg-slate-900 border border-purple-500/30 hover:border-purple-500/60 text-left transition cursor-pointer flex items-start gap-4 group">
             <div class="w-12 h-12 rounded-2xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-center text-2xl shrink-0 group-hover:scale-105 transition">
               🤖
             </div>

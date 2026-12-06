@@ -25,19 +25,19 @@ defineAppMethods({
 
         <!-- Acciones de Exportación e Integración -->
         <div class="flex flex-wrap items-center gap-2">
-          <button onclick="document.getElementById('freeform-file-input').click()" class="px-3 py-1.5 rounded-xl theme-card-subtle border theme-border text-xs font-semibold hover:brightness-110 flex items-center gap-1.5 transition" title="Subir imagen o boceto realizado a mano">
+          <button data-on-click="${accion('abrirSelectorImagenLienzo')}" class="px-3 py-1.5 rounded-xl theme-card-subtle border theme-border text-xs font-semibold hover:brightness-110 flex items-center gap-1.5 transition" title="Subir imagen o boceto realizado a mano">
             <span>🖼️</span> Subir Imagen
           </button>
-          <button onclick="app.addFreeformStickyNote()" class="px-3 py-1.5 rounded-xl theme-card-subtle border theme-border text-xs font-semibold hover:brightness-110 flex items-center gap-1.5 transition" title="Agregar nota adhesiva tipo Post-It en el lienzo">
+          <button data-on-click="${accion('addFreeformStickyNote')}" class="px-3 py-1.5 rounded-xl theme-card-subtle border theme-border text-xs font-semibold hover:brightness-110 flex items-center gap-1.5 transition" title="Agregar nota adhesiva tipo Post-It en el lienzo">
             <span>📝</span> + Post-it
           </button>
-          <button onclick="app.saveFreeformToPensadero()" class="px-3.5 py-1.5 rounded-xl bg-purple-600/20 text-purple-300 border border-purple-500/40 hover:bg-purple-600/30 font-bold text-xs flex items-center gap-1.5 transition" title="Guardar como idea visual en El Pensadero">
+          <button data-on-click="${accion('saveFreeformToPensadero')}" class="px-3.5 py-1.5 rounded-xl bg-purple-600/20 text-purple-300 border border-purple-500/40 hover:bg-purple-600/30 font-bold text-xs flex items-center gap-1.5 transition" title="Guardar como idea visual en El Pensadero">
             <span>🧠</span> Enviar a Pensadero
           </button>
-          <button onclick="app.assignFreeformToProjectPrompt()" class="px-3.5 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs shadow-md shadow-brand-500/20 active:scale-95 transition" title="Vincular este diagrama a un proyecto activo">
+          <button data-on-click="${accion('assignFreeformToProjectPrompt')}" class="px-3.5 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs shadow-md shadow-brand-500/20 active:scale-95 transition" title="Vincular este diagrama a un proyecto activo">
             <span>⚡</span> Asignar a Proyecto
           </button>
-          <button onclick="app.downloadFreeformPNG()" class="px-3 py-1.5 rounded-xl theme-card border theme-border text-xs font-semibold hover:brightness-110 transition" title="Descargar como archivo de imagen PNG">
+          <button data-on-click="${accion('downloadFreeformPNG')}" class="px-3 py-1.5 rounded-xl theme-card border theme-border text-xs font-semibold hover:brightness-110 transition" title="Descargar como archivo de imagen PNG">
             <span>💾</span> PNG
           </button>
         </div>
@@ -57,11 +57,11 @@ defineAppMethods({
             </div>
             <div class="flex items-center gap-1">
               <!-- Botón de Redimensionar / Compactar -->
-              <button type="button" onclick="app.toggleFreeformToolbarMode()" id="freeform-mode-toggle-btn" class="px-2 py-0.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-[10px] font-mono text-cyan-300 border border-slate-700 flex items-center gap-1 transition" title="Cambiar tamaño: Modo Compacto / Modo Completo">
+              <button type="button" data-on-click="${accion('toggleFreeformToolbarMode')}" id="freeform-mode-toggle-btn" class="px-2 py-0.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-[10px] font-mono text-cyan-300 border border-slate-700 flex items-center gap-1 transition" title="Cambiar tamaño: Modo Compacto / Modo Completo">
                 <span id="freeform-mode-icon">⤡</span> <span id="freeform-mode-label" class="hidden sm:inline">Compactar</span>
               </button>
               <!-- Botón de Orientación (Horizontal / Vertical) -->
-              <button type="button" onclick="app.toggleFreeformToolbarOrientation()" id="freeform-orient-btn" class="px-1.5 py-0.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-[10px] font-mono text-purple-300 border border-slate-700 transition" title="Cambiar orientación (Horizontal / Vertical)">
+              <button type="button" data-on-click="${accion('toggleFreeformToolbarOrientation')}" id="freeform-orient-btn" class="px-1.5 py-0.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-[10px] font-mono text-purple-300 border border-slate-700 transition" title="Cambiar orientación (Horizontal / Vertical)">
                 ⇄
               </button>
             </div>
@@ -71,53 +71,53 @@ defineAppMethods({
           <div id="freeform-tools-expanded" class="p-2 flex flex-wrap items-center gap-2 text-xs">
             <!-- Herramientas de Trazo -->
             <div class="flex items-center gap-1 p-1 rounded-xl bg-slate-950/60 border border-slate-800">
-              <button onclick="app.setFreeformTool('pen')" id="tool-pen" class="ff-tool-btn px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1 bg-emerald-500/20 text-emerald-400 border border-emerald-500/30" title="Bolígrafo fino">
+              <button data-on-click="${accion('setFreeformTool', 'pen')}" id="tool-pen" class="ff-tool-btn px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1 bg-emerald-500/20 text-emerald-400 border border-emerald-500/30" title="Bolígrafo fino">
                 <span>✏️</span> <span class="hidden sm:inline">Pluma</span>
               </button>
-              <button onclick="app.setFreeformTool('brush')" id="tool-brush" class="ff-tool-btn px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1 text-slate-400 hover:text-white" title="Pincel suave">
+              <button data-on-click="${accion('setFreeformTool', 'brush')}" id="tool-brush" class="ff-tool-btn px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1 text-slate-400 hover:text-white" title="Pincel suave">
                 <span>🖌️</span> <span class="hidden sm:inline">Pincel</span>
               </button>
-              <button onclick="app.setFreeformTool('highlighter')" id="tool-highlighter" class="ff-tool-btn px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1 text-slate-400 hover:text-white" title="Resaltador">
+              <button data-on-click="${accion('setFreeformTool', 'highlighter')}" id="tool-highlighter" class="ff-tool-btn px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1 text-slate-400 hover:text-white" title="Resaltador">
                 <span>🖍️</span>
               </button>
-              <button onclick="app.setFreeformTool('eraser')" id="tool-eraser" class="ff-tool-btn px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1 text-slate-400 hover:text-white" title="Borrador">
+              <button data-on-click="${accion('setFreeformTool', 'eraser')}" id="tool-eraser" class="ff-tool-btn px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1 text-slate-400 hover:text-white" title="Borrador">
                 <span>🧹</span>
               </button>
-              <button onclick="app.addFreeformStickyNote()" class="px-2 py-1 rounded-lg text-amber-300 hover:text-amber-200 transition font-semibold" title="Agregar nota Post-It">
+              <button data-on-click="${accion('addFreeformStickyNote')}" class="px-2 py-1 rounded-lg text-amber-300 hover:text-amber-200 transition font-semibold" title="Agregar nota Post-It">
                 <span>📝</span>
               </button>
               <label class="px-2 py-1 rounded-lg text-cyan-300 hover:text-cyan-200 transition cursor-pointer" title="Subir imagen al lienzo">
                 <span>🖼️</span>
-                <input type="file" accept="image/*" class="hidden" onchange="app.handleFreeformImageUpload(event)" />
+                <input type="file" accept="image/*" class="hidden" data-on-change="${accion('handleFreeformImageUpload', '$event')}" />
               </label>
             </div>
 
             <!-- Paleta de Colores -->
             <div class="flex items-center gap-1.5 p-1 rounded-xl bg-slate-950/60 border border-slate-800">
-              <button onclick="app.setFreeformColor('#10b981')" class="ff-color-btn w-5 h-5 rounded-full border-2 border-white ring-2 ring-emerald-500 transition scale-110" style="background:#10b981;" title="Esmeralda"></button>
-              <button onclick="app.setFreeformColor('#06b6d4')" class="ff-color-btn w-5 h-5 rounded-full border border-slate-700 transition hover:scale-105" style="background:#06b6d4;" title="Cian"></button>
-              <button onclick="app.setFreeformColor('#a855f7')" class="ff-color-btn w-5 h-5 rounded-full border border-slate-700 transition hover:scale-105" style="background:#a855f7;" title="Púrpura"></button>
-              <button onclick="app.setFreeformColor('#eab308')" class="ff-color-btn w-5 h-5 rounded-full border border-slate-700 transition hover:scale-105" style="background:#eab308;" title="Ámbar"></button>
-              <button onclick="app.setFreeformColor('#f43f5e')" class="ff-color-btn w-5 h-5 rounded-full border border-slate-700 transition hover:scale-105" style="background:#f43f5e;" title="Rosa"></button>
-              <button onclick="app.setFreeformColor('#ffffff')" class="ff-color-btn w-5 h-5 rounded-full border border-slate-400 transition hover:scale-105" style="background:#ffffff;" title="Blanco"></button>
+              <button data-on-click="${accion('setFreeformColor', '#10b981')}" class="ff-color-btn w-5 h-5 rounded-full border-2 border-white ring-2 ring-emerald-500 transition scale-110" style="background:#10b981;" title="Esmeralda"></button>
+              <button data-on-click="${accion('setFreeformColor', '#06b6d4')}" class="ff-color-btn w-5 h-5 rounded-full border border-slate-700 transition hover:scale-105" style="background:#06b6d4;" title="Cian"></button>
+              <button data-on-click="${accion('setFreeformColor', '#a855f7')}" class="ff-color-btn w-5 h-5 rounded-full border border-slate-700 transition hover:scale-105" style="background:#a855f7;" title="Púrpura"></button>
+              <button data-on-click="${accion('setFreeformColor', '#eab308')}" class="ff-color-btn w-5 h-5 rounded-full border border-slate-700 transition hover:scale-105" style="background:#eab308;" title="Ámbar"></button>
+              <button data-on-click="${accion('setFreeformColor', '#f43f5e')}" class="ff-color-btn w-5 h-5 rounded-full border border-slate-700 transition hover:scale-105" style="background:#f43f5e;" title="Rosa"></button>
+              <button data-on-click="${accion('setFreeformColor', '#ffffff')}" class="ff-color-btn w-5 h-5 rounded-full border border-slate-400 transition hover:scale-105" style="background:#ffffff;" title="Blanco"></button>
               <label class="w-5 h-5 rounded-full border border-slate-700 overflow-hidden cursor-pointer flex items-center justify-center hover:scale-105 transition" title="Color personalizado">
-                <input type="color" id="freeform-custom-color" value="#10b981" onchange="app.setFreeformColor(this.value)" class="opacity-0 w-6 h-6 cursor-pointer" />
+                <input type="color" id="freeform-custom-color" value="#10b981" data-on-change="${accion('setFreeformColor', '$value')}" class="opacity-0 w-6 h-6 cursor-pointer" />
                 <span class="text-[8px] pointer-events-none">🌈</span>
               </label>
             </div>
 
             <!-- Grosor del Trazo -->
             <div class="flex items-center gap-1 p-1 rounded-xl bg-slate-950/60 border border-slate-800">
-              <button onclick="app.setFreeformSize(2)" class="ff-size-btn px-1.5 py-0.5 rounded text-[10px] font-mono text-slate-400 hover:text-white">2px</button>
-              <button onclick="app.setFreeformSize(5)" class="ff-size-btn px-1.5 py-0.5 rounded text-[10px] font-mono bg-emerald-500/20 text-emerald-400 font-bold">5px</button>
-              <button onclick="app.setFreeformSize(12)" class="ff-size-btn px-1.5 py-0.5 rounded text-[10px] font-mono text-slate-400 hover:text-white">12px</button>
+              <button data-on-click="${accion('setFreeformSize', 2)}" class="ff-size-btn px-1.5 py-0.5 rounded text-[10px] font-mono text-slate-400 hover:text-white">2px</button>
+              <button data-on-click="${accion('setFreeformSize', 5)}" class="ff-size-btn px-1.5 py-0.5 rounded text-[10px] font-mono bg-emerald-500/20 text-emerald-400 font-bold">5px</button>
+              <button data-on-click="${accion('setFreeformSize', 12)}" class="ff-size-btn px-1.5 py-0.5 rounded text-[10px] font-mono text-slate-400 hover:text-white">12px</button>
             </div>
 
             <!-- Acciones -->
             <div class="flex items-center gap-1">
-              <button onclick="app.undoFreeform()" class="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 text-xs" title="Deshacer (Ctrl+Z)">↩️</button>
-              <button onclick="app.redoFreeform()" class="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 text-xs" title="Rehacer (Ctrl+Y)">↪️</button>
-              <button onclick="app.clearFreeform()" class="p-1.5 rounded-lg bg-rose-500/20 text-rose-300 hover:bg-rose-500/30 text-xs font-semibold" title="Limpiar lienzo">🗑️</button>
+              <button data-on-click="${accion('undoFreeform')}" class="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 text-xs" title="Deshacer (Ctrl+Z)">↩️</button>
+              <button data-on-click="${accion('redoFreeform')}" class="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 text-xs" title="Rehacer (Ctrl+Y)">↪️</button>
+              <button data-on-click="${accion('clearFreeform')}" class="p-1.5 rounded-lg bg-rose-500/20 text-rose-300 hover:bg-rose-500/30 text-xs font-semibold" title="Limpiar lienzo">🗑️</button>
             </div>
           </div>
 
@@ -126,8 +126,8 @@ defineAppMethods({
             <span id="freeform-compact-tool-icon" class="text-sm">✏️</span>
             <span id="freeform-compact-color-dot" class="w-4 h-4 rounded-full border border-white/60 shadow" style="background:#10b981;"></span>
             <span id="freeform-compact-size-badge" class="text-[10px] font-mono font-bold text-emerald-400">5px</span>
-            <button onclick="app.undoFreeform()" class="p-1 rounded bg-slate-800/80 text-xs hover:text-white" title="Deshacer">↩️</button>
-            <button onclick="app.toggleFreeformToolbarMode()" class="px-2 py-0.5 rounded-lg bg-purple-600/30 text-purple-300 border border-purple-500/40 text-[10px] font-bold hover:bg-purple-600/50 transition">
+            <button data-on-click="${accion('undoFreeform')}" class="p-1 rounded bg-slate-800/80 text-xs hover:text-white" title="Deshacer">↩️</button>
+            <button data-on-click="${accion('toggleFreeformToolbarMode')}" class="px-2 py-0.5 rounded-lg bg-purple-600/30 text-purple-300 border border-purple-500/40 text-[10px] font-bold hover:bg-purple-600/50 transition">
               ⤢ Expandir
             </button>
           </div>
@@ -139,7 +139,7 @@ defineAppMethods({
         </div>
 
         <!-- Input invisible para subir imágenes -->
-        <input type="file" id="freeform-file-input" accept="image/*" class="hidden" onchange="app.handleFreeformImageUpload(event)" />
+        <input type="file" id="freeform-file-input" accept="image/*" class="hidden" data-on-change="${accion('handleFreeformImageUpload', '$event')}" />
       </div>
 
       <!-- Sugerencia y Atajos para TDAH -->
@@ -528,6 +528,10 @@ defineAppMethods({
     } catch(e) {}
   },
 
+  abrirSelectorImagenLienzo() {
+    document.getElementById('freeform-file-input')?.click();
+  },
+
   // --- SUBIR DIBUJO O IMAGEN EXTERNA AL LIENZO ---
   handleFreeformImageUpload(e) {
     const file = e.target.files[0];
@@ -600,13 +604,13 @@ defineAppMethods({
            style="left: ${note.x}px; top: ${note.y}px;" id="fnote-${note.id}">
         <div class="flex items-center justify-between pb-1.5 mb-1 border-b border-black/15">
           <span class="text-[10px] font-mono font-bold tracking-wider uppercase opacity-80 cursor-grab active:cursor-grabbing"
-                onpointerdown="app.startDragNote(event, '${note.id}')">
+                data-on-pointerdown="${accion('startDragNote', '$event', note.id)}">
             📌 Post-it
           </span>
-          <button onclick="app.deleteFreeformStickyNote('${note.id}')" class="text-xs font-bold opacity-60 hover:opacity-100 transition">✕</button>
+          <button data-on-click="${accion('deleteFreeformStickyNote', note.id)}" class="text-xs font-bold opacity-60 hover:opacity-100 transition">✕</button>
         </div>
         <textarea placeholder="Escribe aquí tu pensamiento visual..." 
-          oninput="app.updateFreeformStickyNote('${note.id}', this.value)"
+          data-on-input="${accion('updateFreeformStickyNote', note.id, '$value')}"
           class="w-full bg-transparent border-none text-xs font-semibold focus:outline-none resize-none leading-relaxed placeholder-slate-800/50"
           rows="3">${note.text || ''}</textarea>
       </div>

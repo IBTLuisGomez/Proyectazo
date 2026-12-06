@@ -34,9 +34,9 @@ defineAppMethods({
         </div>
 
         <div class="flex items-center gap-2">
-          <input type="text" id="bitacora-search" oninput="app.filterBitacora(this.value)" placeholder="Buscar en historial..."
+          <input type="text" id="bitacora-search" data-on-input="${accion('filterBitacora', '$value')}" placeholder="Buscar en historial..."
             class="px-3 py-2 rounded-xl theme-card-subtle border theme-border text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 w-48" />
-          <button onclick="app.printBitacoraReport()" class="px-3.5 py-2 rounded-xl theme-card-subtle hover:brightness-110 text-xs font-semibold border theme-border transition">
+          <button data-on-click="${accion('printBitacoraReport')}" class="px-3.5 py-2 rounded-xl theme-card-subtle hover:brightness-110 text-xs font-semibold border theme-border transition">
             📄 Exportar PDF
           </button>
         </div>
@@ -111,7 +111,7 @@ defineAppMethods({
           <p class="text-xs theme-text-muted mt-1">Rota, incuba o despierta proyectos sin culpa cuando tus intereses cambien.</p>
         </div>
 
-        <button onclick="app.openProjectModal()" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs shadow-md shadow-brand-500/20 active:scale-95 transition self-start md:self-auto">
+        <button data-on-click="${accion('openProjectModal')}" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs shadow-md shadow-brand-500/20 active:scale-95 transition self-start md:self-auto">
           + Crear Proyecto
         </button>
       </div>
@@ -169,10 +169,10 @@ defineAppMethods({
                         </div>
                       </div>
                       <div class="flex items-center gap-1.5">
-                        <button onclick="app.cycleProjectStatus('${p.id}')" class="px-2.5 py-1 rounded-lg theme-card-subtle text-[10px] font-semibold hover:brightness-110" title="Rotar estado">
+                        <button data-on-click="${accion('cycleProjectStatus', p.id)}" class="px-2.5 py-1 rounded-lg theme-card-subtle text-[10px] font-semibold hover:brightness-110" title="Rotar estado">
                           Rotar ↺
                         </button>
-                        <button onclick="app.openProjectModal('${p.id}')" class="p-1 theme-text-muted hover:text-white text-xs" title="Editar proyecto">
+                        <button data-on-click="${accion('openProjectModal', p.id)}" class="p-1 theme-text-muted hover:text-white text-xs" title="Editar proyecto">
                           ⚙️
                         </button>
                       </div>

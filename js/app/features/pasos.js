@@ -96,7 +96,7 @@ defineAppMethods({
         <div class="w-full max-w-md mx-auto mt-3 p-3 rounded-2xl theme-card-subtle border theme-border text-left space-y-2">
           ${sig ? `
             <div class="flex items-center gap-3">
-              <button type="button" onclick="app.toggleTaskStep('${projectId}', '${task.id}', '${sig.id}')" class="w-11 h-11 shrink-0 rounded-full border-2 flex items-center justify-center text-lg font-bold transition active:scale-90 hover:brightness-110" style="border-color:${color}; color:${color};" title="Marcar este paso como hecho" aria-label="Hecho: ${this.escapeHtml(sig.text)}">✓</button>
+              <button type="button" data-on-click="${accion('toggleTaskStep', projectId, task.id, sig.id)}" class="w-11 h-11 shrink-0 rounded-full border-2 flex items-center justify-center text-lg font-bold transition active:scale-90 hover:brightness-110" style="border-color:${color}; color:${color};" title="Marcar este paso como hecho" aria-label="Hecho: ${this.escapeHtml(sig.text)}">✓</button>
               <div class="min-w-0">
                 <p class="text-[11px] font-mono uppercase tracking-wider theme-text-muted">Solo esto ahora</p>
                 <p class="text-sm font-bold leading-snug">${this.escapeHtml(sig.text)}</p>
@@ -106,7 +106,7 @@ defineAppMethods({
           ${barra}
           <div class="flex items-center justify-between text-[11px] theme-text-muted">
             <span>${prog.hechos} de ${prog.total} pasos</span>
-            <button type="button" onclick="app.openEditTaskModal('${projectId}', '${task.id}')" class="underline hover:brightness-125">Ver pasos</button>
+            <button type="button" data-on-click="${accion('openEditTaskModal', projectId, task.id)}" class="underline hover:brightness-125">Ver pasos</button>
           </div>
         </div>`;
     }
@@ -117,7 +117,7 @@ defineAppMethods({
         <div class="flex items-center gap-1.5 text-[11px] theme-text-muted min-w-0">
           <span class="font-mono shrink-0">${prog.hechos}/${prog.total}</span>
           ${sig ? `
-            <button type="button" onclick="event.stopPropagation(); app.toggleTaskStep('${projectId}', '${task.id}', '${sig.id}')" class="w-4 h-4 shrink-0 rounded border flex items-center justify-center text-[9px] hover:brightness-125" style="border-color:${color};" title="Marcar como hecho" aria-label="Hecho: ${this.escapeHtml(sig.text)}"></button>
+            <button type="button" data-on-click="${accion('marcarPasoSinPropagar', '$event', projectId, task.id, sig.id)}" class="w-4 h-4 shrink-0 rounded border flex items-center justify-center text-[9px] hover:brightness-125" style="border-color:${color};" title="Marcar como hecho" aria-label="Hecho: ${this.escapeHtml(sig.text)}"></button>
             <span class="truncate" title="${this.escapeHtml(sig.text)}">${this.escapeHtml(sig.text)}</span>
           ` : '<span>✓ Pasos completos</span>'}
         </div>
@@ -199,11 +199,11 @@ defineAppMethods({
     }
     box.innerHTML = steps.map((s, i) => `
       <div class="flex items-center gap-2 p-1.5 rounded-xl theme-card-subtle border theme-border">
-        <input type="checkbox" ${s.done ? 'checked' : ''} onclick="app.toggleEditTaskStep(${i})" class="w-4 h-4 shrink-0 accent-emerald-500" aria-label="Paso hecho" />
-        <input type="text" value="${this.escapeHtml(s.text)}" maxlength="140" onchange="app.renameEditTaskStep(${i}, this.value)"
+        <input type="checkbox" ${s.done ? 'checked' : ''} data-on-click="${accion('toggleEditTaskStep', i)}" class="w-4 h-4 shrink-0 accent-emerald-500" aria-label="Paso hecho" />
+        <input type="text" value="${this.escapeHtml(s.text)}" maxlength="140" data-on-change="${accion('renameEditTaskStep', i, '$value')}"
           class="flex-1 min-w-0 bg-transparent text-xs focus:outline-none ${s.done ? 'paso-hecho' : ''}" aria-label="Texto del paso ${i + 1}" />
-        <button type="button" onclick="app.moveEditTaskStep(${i}, -1)" class="w-6 h-6 shrink-0 rounded-lg theme-text-muted hover:brightness-125 text-xs ${i === 0 ? 'invisible' : ''}" title="Subir">↑</button>
-        <button type="button" onclick="app.removeEditTaskStep(${i})" class="w-6 h-6 shrink-0 rounded-lg theme-text-muted hover:text-rose-400 text-xs" title="Quitar paso">✕</button>
+        <button type="button" data-on-click="${accion('moveEditTaskStep', i, -1)}" class="w-6 h-6 shrink-0 rounded-lg theme-text-muted hover:brightness-125 text-xs ${i === 0 ? 'invisible' : ''}" title="Subir">↑</button>
+        <button type="button" data-on-click="${accion('removeEditTaskStep', i)}" class="w-6 h-6 shrink-0 rounded-lg theme-text-muted hover:text-rose-400 text-xs" title="Quitar paso">✕</button>
       </div>
     `).join('');
   },
@@ -222,6 +222,11 @@ defineAppMethods({
     input.value = '';
     this.renderEditTaskSteps();
     input.focus();
+  },
+
+  marcarPasoSinPropagar(ev, projectId, taskId, stepId) {
+    this.detenerClic(ev);
+    this.toggleTaskStep(projectId, taskId, stepId);
   },
 
   toggleEditTaskStep(i) {

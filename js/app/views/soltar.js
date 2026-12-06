@@ -43,15 +43,15 @@ defineAppMethods({
 
           <!-- Atajos -->
           <div class="flex items-center gap-1.5 flex-wrap">
-            <button onclick="app.openJarvis()" class="px-3 py-1 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 border border-purple-500/40 text-[11px] font-bold transition flex items-center gap-1.5" title="Hablar con Nexus">
+            <button data-on-click="${accion('openJarvis')}" class="px-3 py-1 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 border border-purple-500/40 text-[11px] font-bold transition flex items-center gap-1.5" title="Hablar con Nexus">
               <span class="animate-pulse">🎙️</span> <span>Nexus IA</span>
             </button>
             <details class="relative">
               <summary class="min-h-[32px] px-3 py-1 rounded-xl theme-card-subtle border theme-border text-xs cursor-pointer list-none" title="Más opciones" aria-label="Más opciones del orbe">⋯</summary>
               <div class="absolute right-0 z-30 mt-1 w-52 p-1.5 rounded-xl theme-card border theme-border shadow-2xl">
-                <button type="button" onclick="app.openOrbeQuickGadget()" class="w-full text-left px-3 py-2 rounded-lg text-xs font-medium hover:bg-slate-500/15">🔮 Gadget de vaciado</button>
-                <button type="button" onclick="app.triggerShockwave()" class="w-full text-left px-3 py-2 rounded-lg text-xs font-medium hover:bg-slate-500/15">🌊 Pulso</button>
-                <button type="button" onclick="app.clearPensaderoPrompts()" class="w-full text-left px-3 py-2 rounded-lg text-xs font-medium hover:bg-slate-500/15">🧹 Limpiar no fijados</button>
+                <button type="button" data-on-click="${accion('openOrbeQuickGadget')}" class="w-full text-left px-3 py-2 rounded-lg text-xs font-medium hover:bg-slate-500/15">🔮 Gadget de vaciado</button>
+                <button type="button" data-on-click="${accion('triggerShockwave')}" class="w-full text-left px-3 py-2 rounded-lg text-xs font-medium hover:bg-slate-500/15">🌊 Pulso</button>
+                <button type="button" data-on-click="${accion('clearPensaderoPrompts')}" class="w-full text-left px-3 py-2 rounded-lg text-xs font-medium hover:bg-slate-500/15">🧹 Limpiar no fijados</button>
               </div>
             </details>
           </div>
@@ -67,7 +67,7 @@ defineAppMethods({
 
               <div class="orb-ring-outer relative w-full h-full rounded-full p-2 bg-slate-900/60 border border-slate-800 shadow-2xl flex items-center justify-center pointer-events-none">
                 <div class="orb-ring-inner relative w-full h-full rounded-full p-1 bg-slate-950/90 flex items-center justify-center overflow-hidden">
-                  <div id="nexus-core-wrapper" class="relative z-10 w-full h-full flex items-center justify-center select-none cursor-pointer rounded-full overflow-hidden pointer-events-auto" onclick="app.handleOrbClick(event)" title="Haz clic para generar un pulso o soltar tu pensamiento. Mantén presionado para hablar.">
+                  <div id="nexus-core-wrapper" class="relative z-10 w-full h-full flex items-center justify-center select-none cursor-pointer rounded-full overflow-hidden pointer-events-auto" data-on-click="${accion('handleOrbClick', '$event')}" title="Haz clic para generar un pulso o soltar tu pensamiento. Mantén presionado para hablar.">
                     <canvas id="pensadero-glsl-canvas" class="w-full h-full block rounded-full select-none"></canvas>
                   </div>
                 </div>
@@ -90,7 +90,7 @@ defineAppMethods({
                   const isSel = (categoriaVisible(activeFilter) === key) || (activeFilter === 'all' && key === 'humo_general');
                   return `
                     <button type="button" 
-                            onclick="app.setOrbeColor('${key}')" 
+                            data-on-click="${accion('setOrbeColor', key)}" 
                             data-smoke="${key}"
                             class="smoke-reactor-btn px-2.5 py-1 rounded-xl text-[11px] font-semibold transition-all flex items-center gap-1 active:scale-95 border ${isSel ? 'ring-2 ring-cyan-400 scale-105 font-bold shadow-lg' : 'opacity-75 hover:opacity-100'}"
                             style="background: ${meta.hex}22; border-color: ${meta.hex}66; color: ${meta.hex};"
@@ -108,12 +108,12 @@ defineAppMethods({
           <!-- CAPTURA ÚNICA: UN SOLO CAMPO Y EL ORBE (SIN ELEGIR COLOR ANTES) -->
           <div class="relative z-20 w-full max-w-xl mx-auto my-2 p-2 rounded-2xl bg-slate-900/95 border border-slate-700/80 shadow-2xl flex items-center gap-2">
             <input type="text" id="soltar-input" placeholder="Escribe lo que tienes en la cabeza..." 
-              onkeydown="if(event.key==='Enter'){event.preventDefault();app.quickSoltar();}"
+              data-on-enter="${accion('quickSoltar')}"
               class="flex-1 bg-transparent px-3 py-2 text-xs sm:text-sm text-white placeholder-slate-400 focus:outline-none" />
-            <button type="button" onclick="app.dictateField('soltar-input')" class="p-2 text-slate-400 hover:text-cyan-400 transition" title="Dictar por voz">
+            <button type="button" data-on-click="${accion('dictateField', 'soltar-input')}" class="p-2 text-slate-400 hover:text-cyan-400 transition" title="Dictar por voz">
               🎙️
             </button>
-            <button type="button" onclick="app.quickSoltar()" class="px-5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs shadow-md active:scale-95 transition">
+            <button type="button" data-on-click="${accion('quickSoltar')}" class="px-5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs shadow-md active:scale-95 transition">
               Soltar
             </button>
           </div>
@@ -128,13 +128,13 @@ defineAppMethods({
             <details ${this.panelAbierto('filtro-soltar') ? 'open' : ''} class="min-w-0">
             <summary data-on-click='["recordarPanel","filtro-soltar"]' class="min-h-[40px] flex items-center text-xs theme-text-muted cursor-pointer list-none">Filtro: ${activeFilter === 'all' ? `Todos (${items.length})` : `${activeMeta.icon} ${activeMeta.name}`} ▾</summary>
             <div class="flex items-center gap-1.5 overflow-x-auto py-1 text-xs">
-              <button onclick="app.filterPensaderoSmoke('all')" class="px-3 py-1 rounded-xl font-semibold transition ${activeFilter === 'all' ? 'bg-slate-700 text-white shadow' : 'bg-slate-900 border border-slate-800 text-slate-400 hover:text-white'}">
+              <button data-on-click="${accion('filterPensaderoSmoke', 'all')}" class="px-3 py-1 rounded-xl font-semibold transition ${activeFilter === 'all' ? 'bg-slate-700 text-white shadow' : 'bg-slate-900 border border-slate-800 text-slate-400 hover:text-white'}">
                 Todos (${items.length})
               </button>
               ${SMOKE_VISIBLE_KEYS.map(key => {
                 const m = SMOKE_PALETTE[key];
                 const on = categoriaVisible(activeFilter) === key && activeFilter !== 'all';
-                return `<button onclick="app.filterPensaderoSmoke('${key}')" class="px-2.5 py-1 rounded-xl font-semibold transition border ${on ? m.badgeClass : 'border-transparent bg-slate-900/60 text-slate-400 hover:text-white'}">
+                return `<button data-on-click="${accion('filterPensaderoSmoke', key)}" class="px-2.5 py-1 rounded-xl font-semibold transition border ${on ? m.badgeClass : 'border-transparent bg-slate-900/60 text-slate-400 hover:text-white'}">
                   ${m.icon} ${m.name} (${countOf(key)})
                 </button>`;
               }).join('')}
@@ -1041,7 +1041,7 @@ defineAppMethods({
 
         <!-- Opción: Crear Nuevo Proyecto Formal -->
         <div>
-          <button onclick="app.convertPensaderoToProject('${item.id}'); app.closeModal('modal-dispatch-thought')" 
+          <button data-on-click="${accion('convertirPensamientoEnProyectoYCerrar', item.id)}" 
             class="w-full p-3.5 rounded-2xl bg-gradient-to-r from-amber-600/30 to-amber-500/20 border border-amber-500/40 hover:bg-amber-500/30 text-amber-300 font-bold text-xs flex items-center justify-between transition active:scale-98 shadow-sm">
             <span class="flex items-center gap-2"><span>✨</span> Convertir en Proyecto Nuevo Completo</span>
             <span>→</span>
@@ -1065,10 +1065,10 @@ defineAppMethods({
                     </div>
                   </div>
                   <div class="flex items-center gap-1.5 shrink-0">
-                    <button onclick="app.executeDispatchThought('${item.id}', '${p.id}', 'buzon')" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition active:scale-95" title="Enviar a Buzón de ideas">
+                    <button data-on-click="${accion('executeDispatchThought', item.id, p.id, 'buzon')}" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition active:scale-95" title="Enviar a Buzón de ideas">
                       📥 Buzón
                     </button>
-                    <button onclick="app.executeDispatchThought('${item.id}', '${p.id}', 'proximo')" class="px-2.5 py-1.5 rounded-xl bg-cyan-600/20 text-cyan-300 border border-cyan-500/40 hover:bg-cyan-600/30 text-xs font-semibold transition active:scale-95" title="Enviar como Próximo Paso">
+                    <button data-on-click="${accion('executeDispatchThought', item.id, p.id, 'proximo')}" class="px-2.5 py-1.5 rounded-xl bg-cyan-600/20 text-cyan-300 border border-cyan-500/40 hover:bg-cyan-600/30 text-xs font-semibold transition active:scale-95" title="Enviar como Próximo Paso">
                       🎯 Próximo
                     </button>
                   </div>
@@ -1097,10 +1097,10 @@ defineAppMethods({
                     </div>
                   </div>
                   <div class="flex items-center gap-1.5 shrink-0">
-                    <button onclick="app.executeDispatchThought('${item.id}', '${p.id}', 'buzon')" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition active:scale-95" title="Enviar a Buzón de ideas">
+                    <button data-on-click="${accion('executeDispatchThought', item.id, p.id, 'buzon')}" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition active:scale-95" title="Enviar a Buzón de ideas">
                       📥 Buzón
                     </button>
-                    <button onclick="app.executeDispatchThought('${item.id}', '${p.id}', 'proximo')" class="px-2.5 py-1.5 rounded-xl bg-cyan-600/20 text-cyan-300 border border-cyan-500/40 hover:bg-cyan-600/30 text-xs font-semibold transition active:scale-95" title="Enviar como Próximo Paso">
+                    <button data-on-click="${accion('executeDispatchThought', item.id, p.id, 'proximo')}" class="px-2.5 py-1.5 rounded-xl bg-cyan-600/20 text-cyan-300 border border-cyan-500/40 hover:bg-cyan-600/30 text-xs font-semibold transition active:scale-95" title="Enviar como Próximo Paso">
                       🎯 Próximo
                     </button>
                   </div>
@@ -1122,7 +1122,7 @@ defineAppMethods({
                   <span class="text-xs text-slate-300 flex items-center gap-1.5 min-w-0 truncate">
                     <span class="shrink-0">${p.emoji || '📁'}</span> <span class="truncate">${this.escapeHtml(p.name)}</span>
                   </span>
-                  <button onclick="app.executeDispatchThought('${item.id}', '${p.id}', 'buzon')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold shrink-0 active:scale-95">
+                  <button data-on-click="${accion('executeDispatchThought', item.id, p.id, 'buzon')}" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold shrink-0 active:scale-95">
                     📥 Mandar a Buzón
                   </button>
                 </div>
@@ -1299,6 +1299,17 @@ defineAppMethods({
 
   // Tarjeta de pensamiento: una acción principal según el color, "Proyecto", borrar y el resto en "⋯".
   // Antes mostraba 8–10 botones y la fila "Mover a" con todos los proyectos: demasiadas decisiones a la vez.
+  // Modal "Mandar a": convierte en proyecto y cierra el modal
+  convertirPensamientoEnProyectoYCerrar(id) {
+    this.convertPensaderoToProject(id);
+    this.closeModal('modal-dispatch-thought');
+  },
+
+  // Select "Añadir a una lista o nota": ignora la opción vacía
+  anadirPensamientoANotaElegida(id, notaId) {
+    if (notaId) this.pensamientoANota(id, 'anadir', notaId);
+  },
+
   renderPensaderoCard(item, idx) {
     const catMeta = SMOKE_PALETTE[item.category] || SMOKE_PALETTE.humo_general;
     const id = item.id;
@@ -1307,31 +1318,31 @@ defineAppMethods({
 
     // Acción principal: la que corresponde a ese color
     const primaryByCategory = {
-      humo_rojo: !item.isResolved ? { on: `app.resolveRedSmoke('${id}')`, icon: '✓', label: 'Apagar', title: 'Apagar fuego' } : null,
-      humo_blanco: { on: `app.releaseWhiteSmoke('${id}')`, icon: '💨', label: 'Soltar', title: 'Soltar y olvidar sin culpa' },
-      humo_dorado: { on: `app.chewGoldSmoke('${id}')`, icon: '🍴', label: '15 min', title: 'Masticar en 3 micro-pasos de 15 min' },
-      humo_tarea: { on: `app.chewGoldSmoke('${id}')`, icon: '🍴', label: '15 min', title: 'Masticar en 3 micro-pasos de 15 min' },
-      humo_azul: { on: `app.scheduleDeepWorkBlock('${id}')`, icon: '💻', label: 'Bloque', title: 'Agendar bloque de Deep Work' },
-      humo_verde: { on: `app.registerHabitStreak('${id}')`, icon: '🌱', label: '+1', title: 'Alimentar la racha' },
-      humo_purpura: { on: `app.openPersonalCRM('${id}')`, icon: '💜', label: 'Persona', title: 'Ver avatar de memoria antes de llamar' },
-      humo_naranja: { on: `app.registerFinancialFriction('${id}')`, icon: '💳', label: 'Gasto', title: 'Evaluar impacto y enfriar la compra' },
+      humo_rojo: !item.isResolved ? { call: ['resolveRedSmoke', id], icon: '✓', label: 'Apagar', title: 'Apagar fuego' } : null,
+      humo_blanco: { call: ['releaseWhiteSmoke', id], icon: '💨', label: 'Soltar', title: 'Soltar y olvidar sin culpa' },
+      humo_dorado: { call: ['chewGoldSmoke', id], icon: '🍴', label: '15 min', title: 'Masticar en 3 micro-pasos de 15 min' },
+      humo_tarea: { call: ['chewGoldSmoke', id], icon: '🍴', label: '15 min', title: 'Masticar en 3 micro-pasos de 15 min' },
+      humo_azul: { call: ['scheduleDeepWorkBlock', id], icon: '💻', label: 'Bloque', title: 'Agendar bloque de Deep Work' },
+      humo_verde: { call: ['registerHabitStreak', id], icon: '🌱', label: '+1', title: 'Alimentar la racha' },
+      humo_purpura: { call: ['openPersonalCRM', id], icon: '💜', label: 'Persona', title: 'Ver avatar de memoria antes de llamar' },
+      humo_naranja: { call: ['registerFinancialFriction', id], icon: '💳', label: 'Gasto', title: 'Evaluar impacto y enfriar la compra' },
       humo_ceniza: item.hibernatedUntil
-        ? { on: `app.wakeThought('${id}')`, icon: '☀️', label: 'Despertar', title: 'Despertar pensamiento' }
-        : { on: `app.hibernateThought('${id}', 14)`, icon: '❄️', label: '14 días', title: 'Congelar 14 días' }
+        ? { call: ['wakeThought', id], icon: '☀️', label: 'Despertar', title: 'Despertar pensamiento' }
+        : { call: ['hibernateThought', id, 14], icon: '❄️', label: '14 días', title: 'Congelar 14 días' }
     };
     const primary = primaryByCategory[item.category]
-      || { on: `app.autoClassifyThought('${id}')`, icon: '🎨', label: 'Clasificar', title: 'Sugerir color y proyecto' };
+      || { call: ['autoClassifyThought', id], icon: '🎨', label: 'Clasificar', title: 'Sugerir color y proyecto' };
 
     // Proyecto: directo al sugerido si lo hay; si no, el selector
     const suggested = item.suggestedProjectId && (this.state.projects || []).find(p => p.id === item.suggestedProjectId);
     const projectBtn = suggested
-      ? `<button onclick="app.executeDispatchThought('${id}', '${suggested.id}', 'buzon')" class="${btn} bg-cyan-600 hover:bg-cyan-500 text-white" title="Mandar al Buzón de ${this.escapeHtml(suggested.name)}">🚀 <span class="max-w-[110px] truncate">A ${this.escapeHtml(suggested.name)}</span></button>`
-      : `<button onclick="app.quickDispatchThoughtToProject('${id}')" class="${btn} bg-cyan-600 hover:bg-cyan-500 text-white" title="Mandar a un proyecto o convertir en proyecto">🚀 Proyecto</button>`;
+      ? `<button data-on-click="${accion('executeDispatchThought', id, suggested.id, 'buzon')}" class="${btn} bg-cyan-600 hover:bg-cyan-500 text-white" title="Mandar al Buzón de ${this.escapeHtml(suggested.name)}">🚀 <span class="max-w-[110px] truncate">A ${this.escapeHtml(suggested.name)}</span></button>`
+      : `<button data-on-click="${accion('quickDispatchThoughtToProject', id)}" class="${btn} bg-cyan-600 hover:bg-cyan-500 text-white" title="Mandar a un proyecto o convertir en proyecto">🚀 Proyecto</button>`;
 
     // Extras del color que no son la acción principal
     const extras = [];
-    if (item.category === 'humo_rojo') extras.push(`<button onclick="app.syncRedSmokeToGoogle('${id}', '${this.uriArg(item.content)}')" class="${menuBtn}">📅 Sincronizar con Google</button>`);
-    if (item.category === 'humo_tarea') extras.push(`<button onclick="app.openScheduleEmailModal('${id}', '${this.uriArg(item.content)}')" class="${menuBtn}">⏰ Programar recordatorio</button>`);
+    if (item.category === 'humo_rojo') extras.push(`<button data-on-click="${accion('syncRedSmokeToGoogle', id, this.uriArg(item.content))}" class="${menuBtn}">📅 Sincronizar con Google</button>`);
+    if (item.category === 'humo_tarea') extras.push(`<button data-on-click="${accion('openScheduleEmailModal', id, item.content)}" class="${menuBtn}">⏰ Programar recordatorio</button>`);
     const projects = (this.state.projects || []).filter(p => p.status === 'en_ejecucion' || p.status === 'activo');
 
     return `
@@ -1349,42 +1360,42 @@ defineAppMethods({
         ${item.contactName ? `<p class="text-xs text-purple-300 mt-1">👤 ${this.escapeHtml(item.contactName)}</p>` : ''}
         ${item.hibernatedUntil ? `<p class="text-xs text-slate-400 mt-1">❄️ Hibernado hasta ${new Date(item.hibernatedUntil).toLocaleDateString('es-ES')}</p>` : ''}
         ${item.drawingData ? `
-          <div class="mt-2.5 rounded-2xl overflow-hidden border theme-border max-w-sm bg-slate-950/40 p-2 cursor-pointer hover:border-emerald-500/50 transition" onclick="app.loadDrawingIntoFreeform('${id}')" title="Abrir en el Lienzo">
+          <div class="mt-2.5 rounded-2xl overflow-hidden border theme-border max-w-sm bg-slate-950/40 p-2 cursor-pointer hover:border-emerald-500/50 transition" data-on-click="${accion('loadDrawingIntoFreeform', id)}" title="Abrir en el Lienzo">
             <img src="${item.drawingData}" alt="Boceto del lienzo" class="w-full h-36 object-contain rounded-xl bg-slate-900/40" />
           </div>` : ''}
 
         <div class="mt-3 flex items-center gap-1.5 flex-wrap">
-          <button onclick="${primary.on}" class="${btn} theme-card-subtle border theme-border" title="${primary.title}">${primary.icon} ${primary.label}</button>
+          <button data-on-click="${accion(...primary.call)}" class="${btn} theme-card-subtle border theme-border" title="${primary.title}">${primary.icon} ${primary.label}</button>
           ${projectBtn}
-          <button onclick="app.deletePensaderoItemWithUndo('${id}')" class="${btn} theme-card-subtle border theme-border theme-text-muted hover:text-rose-400" title="Archivar (se puede deshacer)" aria-label="Archivar">🗑️</button>
+          <button data-on-click="${accion('deletePensaderoItemWithUndo', id)}" class="${btn} theme-card-subtle border theme-border theme-text-muted hover:text-rose-400" title="Archivar (se puede deshacer)" aria-label="Archivar">🗑️</button>
 
           <details class="relative ml-auto thought-more">
             <summary class="${btn} theme-card-subtle border theme-border cursor-pointer list-none" title="Más opciones" aria-label="Más opciones">⋯</summary>
             <div class="absolute right-0 z-30 mt-1 w-60 p-1.5 rounded-xl theme-card border theme-border shadow-2xl space-y-0.5">
               <label class="block px-3 pt-1.5 text-[11px] theme-text-muted">Color</label>
-              <select onchange="app.changeThoughtCategory('${id}', this.value)" class="w-full theme-card-subtle border theme-border text-xs rounded-lg px-2 py-1.5 mb-1 cursor-pointer" aria-label="Cambiar color del pensamiento">
+              <select data-on-change="${accion('changeThoughtCategory', id, '$value')}" class="w-full theme-card-subtle border theme-border text-xs rounded-lg px-2 py-1.5 mb-1 cursor-pointer" aria-label="Cambiar color del pensamiento">
                 ${SMOKE_VISIBLE_KEYS.map(k => { const own = categoriaVisible(item.category) === k; return `<option value="${own ? item.category : k}" ${own ? 'selected' : ''}>${SMOKE_PALETTE[k].icon} ${SMOKE_PALETTE[k].name}</option>`; }).join('')}
               </select>
               ${this.renderSelectorPaso(item)}
-              <button onclick="app.autoClassifyThought('${id}')" class="${menuBtn}">✨ Sugerir color y proyecto</button>
-              <button onclick="app.dispatchThoughtByVoice('${id}')" class="${menuBtn}">🎙️ Decidir por voz</button>
+              <button data-on-click="${accion('autoClassifyThought', id)}" class="${menuBtn}">✨ Sugerir color y proyecto</button>
+              <button data-on-click="${accion('dispatchThoughtByVoice', id)}" class="${menuBtn}">🎙️ Decidir por voz</button>
               ${extras.join('')}
-              <button onclick="app.openEditThoughtModal('${id}')" class="${menuBtn}">✏️ Editar</button>
-              <button onclick="app.togglePinPensadero('${id}')" class="${menuBtn}">📌 ${item.isPinned ? 'Desfijar' : 'Fijar arriba'}</button>
-              <button onclick="app.sendThoughtToBaul('${id}')" class="${menuBtn}">🔒 Mover al Baúl</button>
+              <button data-on-click="${accion('openEditThoughtModal', id)}" class="${menuBtn}">✏️ Editar</button>
+              <button data-on-click="${accion('togglePinPensadero', id)}" class="${menuBtn}">📌 ${item.isPinned ? 'Desfijar' : 'Fijar arriba'}</button>
+              <button data-on-click="${accion('sendThoughtToBaul', id)}" class="${menuBtn}">🔒 Mover al Baúl</button>
               <p class="px-3 pt-2 text-[11px] theme-text-muted">Convertir en</p>
-              <button onclick="app.pensamientoANota('${id}', 'nota')" class="${menuBtn}">📝 Nota</button>
-              <button onclick="app.pensamientoANota('${id}', 'lista')" class="${menuBtn}">☑ Lista</button>
-              <button onclick="app.quickDispatchThoughtToProject('${id}')" class="${menuBtn}">✅ Tarea de un proyecto</button>
+              <button data-on-click="${accion('pensamientoANota', id, 'nota')}" class="${menuBtn}">📝 Nota</button>
+              <button data-on-click="${accion('pensamientoANota', id, 'lista')}" class="${menuBtn}">☑ Lista</button>
+              <button data-on-click="${accion('quickDispatchThoughtToProject', id)}" class="${menuBtn}">✅ Tarea de un proyecto</button>
               ${NotasCore.visibles(this.state.notas || []).length ? `
                 <label class="block px-3 pt-2 text-[11px] theme-text-muted">Añadir a una lista o nota</label>
-                <select onchange="if(this.value) app.pensamientoANota('${id}', 'anadir', this.value)" class="w-full theme-card-subtle border theme-border text-xs rounded-lg px-2 py-1.5 mb-1 cursor-pointer" aria-label="Añadir a una lista o nota">
+                <select data-on-change="${accion('anadirPensamientoANotaElegida', id, '$value')}" class="w-full theme-card-subtle border theme-border text-xs rounded-lg px-2 py-1.5 mb-1 cursor-pointer" aria-label="Añadir a una lista o nota">
                   <option value="">Elegir…</option>
                   ${NotasCore.visibles(this.state.notas || []).map(n => `<option value="${n.id}">${n.kind === 'lista' ? '☑' : '📝'} ${this.escapeHtml(n.title || 'Sin título')}</option>`).join('')}
                 </select>` : ''}
               ${projects.length ? `
                 <p class="px-3 pt-2 text-[11px] theme-text-muted">Mandar a</p>
-                ${projects.map(p => `<button onclick="app.executeDispatchThought('${id}', '${p.id}', 'buzon')" class="${menuBtn}"><span>${p.emoji || '🎯'}</span><span class="truncate">${this.escapeHtml(p.name)}</span></button>`).join('')}
+                ${projects.map(p => `<button data-on-click="${accion('executeDispatchThought', id, p.id, 'buzon')}" class="${menuBtn}"><span>${p.emoji || '🎯'}</span><span class="truncate">${this.escapeHtml(p.name)}</span></button>`).join('')}
               ` : ''}
             </div>
           </details>

@@ -4,6 +4,7 @@ Powered by Gemini 2.5 Flash / Google GenAI SDK with Structured Outputs (Pydantic
 Handles thought classification, atomic goal deconstruction, gap filling, and dormant project reactivation.
 """
 
+import html as html_lib
 import os
 import json
 import re
@@ -531,18 +532,21 @@ class GoogleMailManager:
                 print(f"[GoogleMailManager] Error parseando fecha {scheduled_time}: {parse_e}")
                 dt = datetime.now(timezone.utc)
 
-            recip = (recipient or self.config.get("default_recipient") or self.config.get("gmail_user", "")).strip()
+            # Solo a las direcciones configuradas por el dueño: el servidor no manda correo a cualquiera
+            permitidos = {x.strip().lower() for x in (self.config.get("default_recipient"), self.config.get("gmail_user")) if x and x.strip()}
+            pedido = (recipient or "").strip()
+            recip = pedido if pedido.lower() in permitidos else (self.config.get("default_recipient") or self.config.get("gmail_user", "")).strip()
 
             reminder_id = f"rem_{int(time.time()*1000)}"
             item = {
                 "id": reminder_id,
                 "task_id": str(task_id),
-                "task_title": task_title or "Tarea Pendiente",
+                "task_title": str(task_title or "Tarea Pendiente")[:300],
                 "scheduled_time": dt.isoformat(),
                 "scheduled_epoch": dt.timestamp(),
                 "recipient": recip,
-                "steps": steps or [],
-                "notes": notes or "",
+                "steps": [str(x)[:300] for x in (steps or [])[:20]] if isinstance(steps, list) else [],
+                "notes": str(notes or "")[:2000],
                 "status": "pending",
                 "created_at": datetime.now(timezone.utc).isoformat()
             }
@@ -607,7 +611,7 @@ class GoogleMailManager:
             server.login(gmail_user, pwd)
 
             msg = MIMEMultipart("alternative")
-            msg["Subject"] = f"☑️ Recordatorio Nexus: {reminder.get('task_title', 'Tarea Pendiente')}"
+            msg["Subject"] = f"☑️ Recordatorio Nexus: {' '.join(str(reminder.get('task_title', 'Tarea Pendiente')).split())[:150]}"
             msg["From"] = f"{self.config.get('sender_name', 'Nexus Assistant')} <{gmail_user}>"
             msg["To"] = recipient
 
@@ -615,10 +619,10 @@ class GoogleMailManager:
             if reminder.get("steps"):
                 steps_html = "<div style='margin-top: 14px;'><strong style='font-size:12px; color:#818cf8; text-transform:uppercase;'>Micro-pasos de 15 min recomendados:</strong><ul style='margin-top: 8px; padding-left: 20px; color:#cbd5e1; font-size:14px;'>"
                 for s in reminder["steps"]:
-                    steps_html += f"<li style='margin-bottom: 6px;'>{s}</li>"
+                    steps_html += f"<li style='margin-bottom: 6px;'>{html_lib.escape(str(s))}</li>"
                 steps_html += "</ul></div>"
 
-            notes_html = f"<p style='color:#94a3b8; font-size:13px; font-style:italic;'>{reminder.get('notes')}</p>" if reminder.get('notes') else ""
+            notes_html = f"<p style='color:#94a3b8; font-size:13px; font-style:italic;'>{html_lib.escape(str(reminder.get('notes')))}</p>" if reminder.get('notes') else ""
 
             html_body = f"""
             <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #0b0f19; color: #f8fafc; padding: 24px; border-radius: 16px; max-width: 580px; margin: auto; border: 1px solid #4338ca;">
@@ -632,7 +636,7 @@ class GoogleMailManager:
                 </div>
               </div>
               <div style="background-color: #1e1b4b; border: 1px solid #6366f1; border-radius: 12px; padding: 18px; margin-bottom: 16px;">
-                <h2 style="margin: 0 0 8px 0; font-size: 20px; color: #ffffff;">{reminder.get('task_title')}</h2>
+                <h2 style="margin: 0 0 8px 0; font-size: 20px; color: #ffffff;">{html_lib.escape(str(reminder.get('task_title')))}</h2>
                 {notes_html}
                 {steps_html}
               </div>

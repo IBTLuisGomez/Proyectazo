@@ -155,9 +155,9 @@ defineAppMethods({
           <p class="text-[11px] theme-text-muted">${this.daysSince(p.lastActivity)} días sin moverse. Pausarlo también es avanzar: libera espacio mental.</p>
         </div>
         <div class="flex gap-1.5 shrink-0">
-          <button type="button" onclick="app.reactivateProjectWithGemini('${p.id}')" class="px-2.5 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold transition">Retomar</button>
-          <button type="button" onclick="app.hibernateProjectWithoutGuilt('${p.id}')" class="px-2.5 py-1.5 rounded-lg theme-card-subtle border theme-border text-xs font-semibold">Pausar sin culpa</button>
-          <button type="button" onclick="app.dismissStalledProject('${p.id}')" class="px-2 py-1.5 rounded-lg theme-text-muted hover:text-white text-xs" aria-label="Recordármelo en una semana" title="Recordármelo en una semana">✕</button>
+          <button type="button" data-on-click="${accion('reactivateProjectWithGemini', p.id)}" class="px-2.5 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold transition">Retomar</button>
+          <button type="button" data-on-click="${accion('hibernateProjectWithoutGuilt', p.id)}" class="px-2.5 py-1.5 rounded-lg theme-card-subtle border theme-border text-xs font-semibold">Pausar sin culpa</button>
+          <button type="button" data-on-click="${accion('dismissStalledProject', p.id)}" class="px-2 py-1.5 rounded-lg theme-text-muted hover:text-white text-xs" aria-label="Recordármelo en una semana" title="Recordármelo en una semana">✕</button>
         </div>
       </div>`).join('');
     return `

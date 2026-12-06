@@ -7,10 +7,12 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.content.res.Configuration
 import android.os.Build
+import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -116,8 +118,9 @@ class MainActivity : AppCompatActivity() {
         settings.domStorageEnabled = true
         settings.databaseEnabled = true
         settings.mediaPlaybackRequiresUserGesture = false
-        settings.allowFileAccess = true
-        settings.allowContentAccess = true
+        // Seguridad: sin acceso a archivos del teléfono desde la página
+        settings.allowFileAccess = false
+        settings.allowContentAccess = false
         settings.useWideViewPort = true
         settings.loadWithOverviewMode = false
         settings.setSupportZoom(false)
@@ -125,7 +128,7 @@ class MainActivity : AppCompatActivity() {
         settings.displayZoomControls = false
         settings.textZoom = 100
         settings.cacheMode = WebSettings.LOAD_DEFAULT
-        settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+        settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             settings.safeBrowsingEnabled = true
         }
@@ -137,6 +140,19 @@ class MainActivity : AppCompatActivity() {
         webView.addJavascriptInterface(NexusNativeBridge(this), "NexusNative")
 
         webView.webViewClient = object : WebViewClient() {
+            // Solo el servidor configurado se abre dentro de la app (y ve el puente NexusNative);
+            // cualquier otro enlace va al navegador del teléfono.
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val destino = request?.url ?: return true
+                if (esMiServidor(destino)) return false
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, destino))
+                } catch (e: Exception) {
+                    // sin app para abrirlo: se ignora
+                }
+                return true
+            }
+
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 progressBar.visibility = View.VISIBLE
                 pageReady = false
@@ -189,6 +205,11 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun esMiServidor(uri: Uri): Boolean {
+        val propio = Uri.parse(getServerUrl())
+        return uri.scheme == propio.scheme && uri.host == propio.host && uri.port == propio.port
     }
 
     private fun injectFormFactor() {

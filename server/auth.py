@@ -115,6 +115,28 @@ class Auth:
         return self._issue(user["id"], username, 30)
 
 
+class UsageLimiter:
+    """Peticiones de IA por usuario: como máximo `per_minute` por minuto y `per_day` cada 24 h (en memoria)."""
+
+    def __init__(self, per_minute=20, per_day=400):
+        self.per_minute = per_minute
+        self.per_day = per_day
+        self._hits = {}
+        self._lock = threading.Lock()
+
+    def allow(self, key):
+        with self._lock:
+            q = self._hits.setdefault(key, deque())
+            t = time.monotonic()
+            while q and t - q[0] > 86400:
+                q.popleft()
+            ultimo_minuto = sum(1 for x in q if t - x <= 60)
+            if ultimo_minuto >= self.per_minute or len(q) >= self.per_day:
+                return False
+            q.append(t)
+            return True
+
+
 class LoginRateLimiter:
     """Como máximo 5 intentos fallidos por minuto y por IP."""
     MAX_FAILURES = 5

@@ -13,7 +13,7 @@ import jarvis
 import nexus_service
 
 from . import secretbox
-from .auth import Auth, AuthError, LoginRateLimiter
+from .auth import UsageLimiter, Auth, AuthError, LoginRateLimiter
 from .backup import Backups
 from .clientlog import ClientLog
 from .db import Database
@@ -24,7 +24,7 @@ MAX_BODY = 2 * 1024 * 1024
 NEXUS_PREFIXES = ("/api/nexus/", "/nexus/")
 PUBLIC_NEXUS = {"/api/nexus/health", "/nexus/health", "/health", ""}
 WIPE_CONFIRMATION = "BORRAR-TODO"  # cabecera X-Confirm-Wipe obligatoria para el borrado total
-DEFAULT_ORIGINS = "http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173,http://localhost:3000,null"
+DEFAULT_ORIGINS = "http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173,http://localhost:3000"
 
 
 class HttpError(Exception):
@@ -44,7 +44,13 @@ class Context:
         self.push = push
         self.client_log = ClientLog(db)
         self.limiter = LoginRateLimiter()
+        self.ai_limiter = UsageLimiter(int(os.getenv("NEXUS_AI_PER_MINUTE", "20")), int(os.getenv("NEXUS_AI_PER_DAY", "400")))
         self.allowed_origins = {o.strip() for o in allowed_origins.split(",") if o.strip()}
+
+    def owner_id(self):
+        """El primer usuario creado: el dueño del servidor."""
+        row = self.db.one("SELECT MIN(id) AS id FROM users")
+        return row["id"] if row else None
 
 
 ROUTES = []
@@ -69,11 +75,13 @@ def health(h, **_):
 @route("POST", "/api/auth/login", public=True)
 def login(h, body, **_):
     ip = h.client_ip()
-    if h.ctx.limiter.is_blocked(ip):
+    cuenta = "u:" + str(body.get("username") or "").strip().lower()[:80]
+    if h.ctx.limiter.is_blocked(ip) or h.ctx.limiter.is_blocked(cuenta):
         return 429, {"error": "Demasiados intentos. Espera un minuto y vuelve a probar."}, {"Retry-After": "60"}
     issued = h.ctx.auth.login(body.get("username"), body.get("password"), body.get("remember") is not False)
     if not issued:
         h.ctx.limiter.record_failure(ip)
+        h.ctx.limiter.record_failure(cuenta)  # también por cuenta: frena ataques repartidos entre IPs
         return 401, {"error": "Usuario o contraseña incorrectos."}
     h.ctx.limiter.reset(ip)
     return 200, issued
@@ -355,8 +363,15 @@ class AppHandler(nexus_service.NexusRequestHandler):
         path = parts.path.rstrip("/") if parts.path != "/" else ""
         if self._is_nexus(path):
             # IA y Jarvis: ahora exigen sesión también sin nginx (antes el puerto 8002 quedaba abierto)
-            if path not in PUBLIC_NEXUS and method != "OPTIONS" and not self.ctx.auth.resolve(self.bearer()):
+            user = None if path in PUBLIC_NEXUS or method == "OPTIONS" else self.ctx.auth.resolve(self.bearer())
+            if path not in PUBLIC_NEXUS and method != "OPTIONS" and not user:
                 return self._send_json(401, None)
+            # El correo usa la cuenta de Gmail del servidor: solo la gestiona el dueño (el primer usuario)
+            if user and "/mail" in path and user["id"] != self.ctx.owner_id():
+                return self._send_json(403, {"error": "Solo el dueño del servidor gestiona el correo."})
+            # La IA cuesta dinero: límite por usuario
+            if user and method == "POST" and "/mail" not in path and not self.ctx.ai_limiter.allow(user["id"]):
+                return self._send_json(429, {"error": "Has llegado al límite de uso de la IA por ahora. Prueba en un rato."}, {"Retry-After": "60"})
             handler = getattr(nexus_service.NexusRequestHandler, f"do_{method}", None)
             return handler(self) if handler else self._send_json(405, {"error": "Método no permitido."})
         if method == "OPTIONS":
@@ -450,7 +465,8 @@ def backups_from_env(db):
         keep = int(os.getenv("NEXUS_BACKUP_KEEP") or 14)
     except ValueError:
         keep = 14
-    return Backups(db, os.getenv("NEXUS_BACKUP_DIR") or None, keep)
+    from .secretbox import from_env
+    return Backups(db, os.getenv("NEXUS_BACKUP_DIR") or None, keep, box=from_env())
 
 
 def main():

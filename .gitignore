@@ -22,3 +22,12 @@ export-postgres-*/
 
 # Salidas locales de Claude
 Claude outputs/
+
+# Firma y paquetes Android
+*.jks
+*.keystore
+*.p12
+*.apk
+*.aab
+clave.txt
+copias-fuera/
