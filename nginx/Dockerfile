@@ -12,6 +12,7 @@ RUN mkdir -p assets && npm run build:css
 FROM nginx:alpine
 
 COPY nginx/nginx.conf /etc/nginx/nginx.conf
+COPY nginx/seguridad.conf /etc/nginx/seguridad.conf
 
 # Copy web files
 COPY index.html /usr/share/nginx/html/

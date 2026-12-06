@@ -88,6 +88,21 @@ defineAppMethods({
     a.remove();
   },
 
+  // Un id acaba dentro del HTML: los que no son letras, números, «-», «_» o «.» se cambian por uno nuevo
+  limpiarIdsImportados(nodo, cambios = new Map()) {
+    const seguro = v => typeof v === 'string' ? /^[A-Za-z0-9_.-]{1,80}$/.test(v) : Number.isFinite(v);
+    if (Array.isArray(nodo)) nodo.forEach(x => this.limpiarIdsImportados(x, cambios));
+    else if (nodo && typeof nodo === 'object') {
+      for (const [k, v] of Object.entries(nodo)) {
+        if ((k === 'id' || k.endsWith('Id')) && v != null && !seguro(v)) {
+          if (!cambios.has(v)) cambios.set(v, this.uid());
+          nodo[k] = cambios.get(v);
+        } else if (v && typeof v === 'object') this.limpiarIdsImportados(v, cambios);
+      }
+    }
+    return nodo;
+  },
+
   importDataJSON(e) {
     const file = e.target.files[0];
     if (!file) return;
@@ -95,7 +110,8 @@ defineAppMethods({
     reader.onload = (event) => {
       try {
         const imported = JSON.parse(event.target.result);
-        if (imported.projects) {
+        if (imported && Array.isArray(imported.projects)) {
+          this.limpiarIdsImportados(imported);
           this.state = imported;
           this.saveState();
           this.closeModal('modal-settings');

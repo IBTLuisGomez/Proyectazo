@@ -7,6 +7,8 @@ Reglas portadas del backend Spring (SyncService, ProjectService, TaskService, Pe
 Diferencias a propósito: se conservan todos los campos del documento (no solo los conocidos),
 las fechas vuelven con zona (Z) y el id que manda el cliente se respeta.
 """
+import re
+
 from .db import dumps, loads, normalize_dates, now, iso, parse_dt, short_id
 
 WIP_LIMIT = 3
@@ -31,6 +33,15 @@ class BadRequest(Exception):
 
 def _blank(value):
     return value is None or (isinstance(value, str) and not value.strip())
+
+
+# Los ids acaban dentro del HTML de la app: solo letras, números, «-», «_» y «.» (evita inyectar código con un id)
+_ID_RE = re.compile(r"^[A-Za-z0-9_.-]{1,80}$")
+
+
+def _no_id(value):
+    """True si el id falta o no es seguro (entonces se genera uno nuevo o se descarta)."""
+    return not isinstance(value, (str, int)) or isinstance(value, bool) or not _ID_RE.match(str(value))
 
 
 def _clean(doc):
@@ -90,7 +101,7 @@ def clean_nota(incoming):
     doc = normalize_dates(_clean(incoming))
     doc.pop("ownerId", None)
     stamp = iso(now())
-    doc["id"] = str(doc["id"]) if not _blank(doc.get("id")) else short_id("n")
+    doc["id"] = str(doc["id"]) if not _no_id(doc.get("id")) else short_id("n")
     doc["title"] = str(doc.get("title") or "")[:300]
     doc["text"] = str(doc.get("text") or "")[:20000]
     doc["kind"] = "nota" if doc.get("kind") == "nota" else "lista"
@@ -101,7 +112,7 @@ def clean_nota(incoming):
     doc["metaAt"] = doc.get("metaAt") or doc["updatedAt"]
     items, seen = [], set()
     for raw in (doc.get("items") if isinstance(doc.get("items"), list) else [])[:NOTA_ITEMS_MAX]:
-        if not isinstance(raw, dict) or _blank(raw.get("id")) or raw["id"] in seen:
+        if not isinstance(raw, dict) or _no_id(raw.get("id")) or raw["id"] in seen:
             continue
         seen.add(raw["id"])
         item = {"id": str(raw["id"]), "text": str(raw.get("text") or "")[:NOTA_TEXT_MAX], "done": raw.get("done") is True,
@@ -154,7 +165,7 @@ MODULO_DOCS_MAX = 5000        # documentos por colección y cuenta
 
 def clean_modulo_doc(incoming):
     """Valida un documento de módulo. Devuelve None si no se puede guardar."""
-    if not isinstance(incoming, dict) or _blank(incoming.get("id")):
+    if not isinstance(incoming, dict) or _no_id(incoming.get("id")):
         return None
     doc = _clean(incoming)
     doc.pop("ownerId", None)
@@ -253,7 +264,7 @@ class Store:
         """
         incoming = _clean(incoming)
         project_id = incoming.get("id")
-        if _blank(project_id):
+        if _no_id(project_id):
             project_id = short_id("p")
         else:
             row = self._project_row(project_id)
@@ -279,7 +290,7 @@ class Store:
             for log in incoming.get("logs") or []:
                 if isinstance(log, dict):
                     log = normalize_dates(_clean(log))
-                    log["id"] = log.get("id") or short_id("l")
+                    log["id"] = log.get("id") if not _no_id(log.get("id")) else short_id("l")
                     for k in ("projectId", "projectName", "projectEmoji", "projectColor"):
                         log.pop(k, None)
                     conn.execute("INSERT OR IGNORE INTO session_logs(id, project_id, doc) VALUES (?, ?, ?)",
@@ -343,7 +354,7 @@ class Store:
     def _upsert_task(self, conn, owner, project_id, incoming, keep_dates=False):
         incoming = _clean(incoming)
         task_id = incoming.get("id")
-        if _blank(task_id):
+        if _no_id(task_id):
             task_id = short_id("t")
         row = conn.execute("SELECT t.doc, p.owner_id FROM tasks t JOIN projects p ON p.id = t.project_id "
                            "WHERE t.id = ?", (task_id,)).fetchone()
@@ -433,14 +444,14 @@ class Store:
         if _blank(content):
             raise BadRequest("El pensamiento está vacío.")
         item_id = payload.get("id")
-        if not _blank(item_id):
+        if not _no_id(item_id):
             row = self._item_row("pensadero", item_id)
             if row and row["owner_id"] == owner:
                 return loads(row["doc"])  # reintento del mismo envío: idempotente
             if row:
                 item_id = None
         stamp = iso(now())
-        doc = {"id": item_id if not _blank(item_id) else short_id("pen"), "content": content.strip(),
+        doc = {"id": item_id if not _no_id(item_id) else short_id("pen"), "content": content.strip(),
                "category": payload.get("category") or "humo_general", "cognitiveWeight": "medio",
                "isPinned": False, "isResolved": False, "createdAt": stamp, "updatedAt": stamp}
         for key in ("amount", "contactName"):
@@ -525,7 +536,7 @@ class Store:
         with self.db.transaction():
             doc = self._nota_doc(owner, nota_id)
             items = doc.setdefault("items", [])
-            item_id = body.get("id") if not _blank(body.get("id")) else short_id("i")
+            item_id = body.get("id") if not _no_id(body.get("id")) else short_id("i")
             if not any(i.get("id") == item_id for i in items):  # reintento del mismo envío: idempotente
                 stamp = iso(parse_dt(body.get("updatedAt"))) or iso(now())
                 items.append({"id": str(item_id), "text": text[:NOTA_TEXT_MAX], "done": False, "updatedAt": stamp})
@@ -609,7 +620,7 @@ class Store:
             if isinstance(project, dict) and project.get("id") not in DEMO_PROJECT_IDS:
                 self._merge_project(owner, project)
         for item in incoming.get("inbox") or []:
-            if isinstance(item, dict) and not _blank(item.get("id")) and not _blank(item.get("text")):
+            if isinstance(item, dict) and not _no_id(item.get("id")) and not _blank(item.get("text")):
                 doc = normalize_dates(_clean(item))
                 doc.pop("ownerId", None)
                 self.db.execute("INSERT OR IGNORE INTO inbox(id, owner_id, doc) VALUES (?, ?, ?)",
@@ -618,7 +629,7 @@ class Store:
             if isinstance(item, dict):
                 self._merge_pensadero(owner, item)
         for nota in incoming.get("notas") or []:
-            if isinstance(nota, dict) and not _blank(nota.get("id")):
+            if isinstance(nota, dict) and not _no_id(nota.get("id")):
                 self.save_nota(owner, nota)
         self.save_modulos(owner, incoming.get("modulos"))
         return self.pull(owner)
@@ -626,7 +637,7 @@ class Store:
     def _merge_project(self, owner, incoming):
         incoming = _clean(incoming)
         project_id = incoming.get("id")
-        row = None if _blank(project_id) else self._project_row(project_id)
+        row = None if _no_id(project_id) else self._project_row(project_id)
         if row is None:
             if not _blank(incoming.get("name")):
                 self.save_project(owner, incoming, from_sync=True)
@@ -653,7 +664,7 @@ class Store:
         incoming = _clean(incoming)
         task_id = incoming.get("id")
         row = None
-        if not _blank(task_id):
+        if not _no_id(task_id):
             row = conn.execute("SELECT t.doc, t.project_id, p.owner_id FROM tasks t JOIN projects p "
                                "ON p.id = t.project_id WHERE t.id = ?", (task_id,)).fetchone()
         if row is None:
@@ -676,13 +687,13 @@ class Store:
         if _blank(incoming.get("content")):
             return
         item_id = incoming.get("id")
-        if not _blank(item_id) and (item_id.startswith("pens_init_") or item_id.startswith("demo_")):
+        if not _no_id(item_id) and (item_id.startswith("pens_init_") or item_id.startswith("demo_")):
             return
-        row = None if _blank(item_id) else self._item_row("pensadero", item_id)
+        row = None if _no_id(item_id) else self._item_row("pensadero", item_id)
         if row is None:
             doc = normalize_dates(dict(incoming))
             doc.pop("ownerId", None)
-            doc["id"] = item_id if not _blank(item_id) else short_id("pen")
+            doc["id"] = item_id if not _no_id(item_id) else short_id("pen")
             doc.setdefault("category", "humo_general")
             self.db.execute("INSERT INTO pensadero(id, owner_id, doc) VALUES (?, ?, ?)", (doc["id"], owner, dumps(doc)))
             return
