@@ -206,7 +206,7 @@ class NexusHiveBrainApp {
       this.saveState();
       this.render();
     } else {
-      this.flushIndexedDBWrite(JSON.stringify(this.state));
+      this.flushIndexedDBWrite(JSON.stringify(this.state, (k, v) => this.reemplazoBaul(k, v)));
     }
   }
 
@@ -628,6 +628,11 @@ class NexusHiveBrainApp {
       }
       window.location.reload();
     }
+  }
+
+  // Estado listo para exportar: lo del Baúl va solo cifrado
+  estadoSellado() {
+    return JSON.parse(JSON.stringify(this.state, (k, v) => this.reemplazoBaul(k, v)));
   }
 
   saveState() {

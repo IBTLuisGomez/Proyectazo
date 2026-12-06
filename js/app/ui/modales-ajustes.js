@@ -79,7 +79,7 @@ defineAppMethods({
   },
 
   exportDataJSON() {
-    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(this.state, null, 2));
+    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(this.estadoSellado(), null, 2));
     const a = document.createElement('a');
     a.setAttribute("href", dataStr);
     a.setAttribute("download", `nexushivebrain_backup_${new Date().toISOString().slice(0, 10)}.json`);
