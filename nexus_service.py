@@ -380,6 +380,28 @@ class GoogleMailManager:
         except Exception as e:
             print(f"[GoogleMailManager] Error guardando recordatorios: {e}")
 
+    def enviar_sistema(self, destino: str, asunto: str, texto: str) -> bool:
+        """Correo del sistema (recuperar contraseña) desde la cuenta de Gmail del dueño. Texto plano."""
+        gmail_user = self.config.get("gmail_user", "").strip()
+        pwd = self.config.get("gmail_app_password", "").strip().replace(" ", "")
+        if not gmail_user or not pwd or not destino:
+            print("[GoogleMailManager] Correo del sistema sin enviar: Gmail no configurado.")
+            return False
+        try:
+            msg = MIMEText(texto, "plain", "utf-8")
+            msg["Subject"] = asunto
+            msg["From"] = f"Hive Brain <{gmail_user}>"
+            msg["To"] = destino
+            server = smtplib.SMTP(self.config.get("smtp_server", "smtp.gmail.com"), int(self.config.get("smtp_port", 587)), timeout=15)
+            server.starttls()
+            server.login(gmail_user, pwd)
+            server.sendmail(gmail_user, [destino], msg.as_string())
+            server.quit()
+            return True
+        except Exception as e:
+            print(f"[GoogleMailManager] No se pudo enviar el correo del sistema: {type(e).__name__}")
+            return False
+
     def get_status(self) -> dict:
         user = self.config.get("gmail_user", "").strip()
         pwd = self.config.get("gmail_app_password", "").strip()

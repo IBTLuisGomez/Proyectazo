@@ -15,7 +15,7 @@ defineAppMethods({
       const previo = document.activeElement;
       const capa = document.createElement('div');
       capa.id = 'dialogo-app';
-      capa.className = 'fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm sm:p-4';
+      capa.className = 'fixed inset-0 z-[130] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm sm:p-4';
       capa.setAttribute('role', 'dialog');
       capa.setAttribute('aria-modal', 'true');
       capa.setAttribute('aria-labelledby', 'dialogo-app-titulo');

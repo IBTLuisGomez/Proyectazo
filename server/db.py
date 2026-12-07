@@ -14,7 +14,7 @@ import threading
 import uuid
 from datetime import datetime, timezone
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -166,9 +166,32 @@ class Database:
             if path != ":memory:":
                 self.conn.execute("PRAGMA journal_mode = WAL")
             self.conn.executescript(SCHEMA)
-            self.conn.execute(
-                "INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),)
-            )
+            self.conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', '1')")
+            self._migrar()
+
+    def _columnas(self, tabla):
+        return {r["name"] for r in self.conn.execute(f"PRAGMA table_info({tabla})")}
+
+    def _migrar(self):
+        """Cambios de esquema sobre una base existente (cada paso se puede repetir sin romper nada)."""
+        version = int(self.conn.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()["value"])
+        if version < 2:
+            # M1: cuentas de usuario (correo, aceptación de términos, recuperar contraseña, sesiones por dispositivo)
+            if "email" not in self._columnas("users"):
+                self.conn.execute("ALTER TABLE users ADD COLUMN email TEXT")
+            if "accepted_terms_at" not in self._columnas("users"):
+                self.conn.execute("ALTER TABLE users ADD COLUMN accepted_terms_at TEXT")
+            if "user_agent" not in self._columnas("tokens"):
+                self.conn.execute("ALTER TABLE tokens ADD COLUMN user_agent TEXT")
+            self.conn.executescript("""
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(lower(email)) WHERE email IS NOT NULL;
+                CREATE TABLE IF NOT EXISTS password_resets (
+                  token_hash TEXT PRIMARY KEY,
+                  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                  expires_at TEXT NOT NULL
+                );
+            """)
+        self.conn.execute("UPDATE meta SET value = ? WHERE key = 'schema_version'", (str(SCHEMA_VERSION),))
 
     def transaction(self):
         return _Transaction(self)

@@ -81,7 +81,7 @@ def test_auth_y_401(api):
     assert api.call("GET", "/api/health", token=None)[0] == 200
     body = api.login()
     assert body["username"] == "ana" and body["expiresAt"] > 0
-    assert api.call("GET", "/api/auth/me")[1] == {"username": "ana"}
+    assert api.call("GET", "/api/auth/me")[1] == {"username": "ana", "email": None}
     assert api.call("POST", "/api/auth/logout")[0] == 204
     assert api.call("GET", "/api/auth/me")[0] == 401
 
@@ -564,3 +564,66 @@ def test_login_limitado_tambien_por_cuenta(api):
         api.call("POST", "/api/auth/login", {"username": "ana", "password": "mala"}, token=None, headers={"X-Real-IP": f"10.0.0.{i}"})
     status, _, _ = api.call("POST", "/api/auth/login", {"username": "ana", "password": "contraseña-larga"}, token=None, headers={"X-Real-IP": "10.0.0.99"})
     assert status == 429
+
+
+def test_cuentas_registro_recuperar_sesiones_y_borrar(api, monkeypatch):
+    import nexus_service
+    enviados = []
+    monkeypatch.setattr(nexus_service.mail_manager, "enviar_sistema", lambda d, a, t: enviados.append((d, t)) or True)
+    api.ctx.signup_limiter.per_minute = 100
+    alta = {"username": "bea", "email": "bea@ejemplo.com", "password": "clave-larga-bea", "acceptTerms": True}
+    assert api.call("GET", "/api/auth/config", token=None)[1]["registro"] == "cerrado"
+    assert api.call("POST", "/api/auth/register", alta, token=None)[0] == 403
+    monkeypatch.setenv("NEXUS_REGISTRO", "abierto")
+    assert api.call("POST", "/api/auth/register", {**alta, "acceptTerms": False}, token=None)[0] == 400
+    assert api.call("POST", "/api/auth/register", {**alta, "password": "corta"}, token=None)[0] == 400
+    status, body, _ = api.call("POST", "/api/auth/register", alta, token=None)
+    assert status == 201 and body["token"]
+    assert api.call("POST", "/api/auth/register", alta, token=None)[0] == 400  # repetido
+    # entra también con el correo
+    api.login("bea@ejemplo.com", "clave-larga-bea")
+    assert api.call("GET", "/api/auth/me")[1]["email"] == "bea@ejemplo.com"
+    api.call("POST", "/api/projects", {"id": "pb", "name": "De Bea"})
+
+    # recuperar: misma respuesta exista o no; el enlace sirve una vez
+    assert api.call("POST", "/api/auth/recuperar", {"email": "nadie@x.com"}, token=None)[0] == 200
+    assert api.call("POST", "/api/auth/recuperar", {"email": "bea@ejemplo.com"}, token=None)[0] == 200
+    assert len(enviados) == 1
+    import re
+    token = re.search(r"(?:#restablecer=|\): )(\S+)", enviados[0][1]).group(1)
+    assert api.call("POST", "/api/auth/restablecer", {"token": token, "password": "nueva-clave-bea"}, token=None)[0] == 200
+    assert api.call("POST", "/api/auth/restablecer", {"token": token, "password": "otra-clave-bea"}, token=None)[0] == 400
+    assert api.call("GET", "/api/auth/me")[0] == 401  # restablecer cierra las sesiones
+    api.login("bea", "nueva-clave-bea")
+
+    # sesiones: ver y cerrar otra
+    otra = api.call("POST", "/api/auth/login", {"username": "bea", "password": "nueva-clave-bea"}, token=None)[1]["token"]
+    sesiones = api.call("GET", "/api/auth/sesiones")[1]
+    assert len(sesiones) == 2 and sum(s["current"] for s in sesiones) == 1
+    ajena = [s for s in sesiones if not s["current"]][0]
+    assert api.call("DELETE", f"/api/auth/sesiones/{ajena['id']}")[0] == 204
+    assert api.call("GET", "/api/auth/me", token=otra)[0] == 401
+
+    # el dueño no puede borrar su cuenta habiendo otras; bea sí, con contraseña
+    assert api.call("POST", "/api/auth/cuenta/borrar", {"password": "mala"})[0] == 400
+    assert api.call("POST", "/api/auth/cuenta/borrar", {"password": "nueva-clave-bea"})[0] == 204
+    assert api.db.one("SELECT COUNT(*) AS n FROM projects WHERE id = 'pb'")["n"] == 0
+    assert api.db.one("SELECT COUNT(*) AS n FROM users WHERE username = 'bea'")["n"] == 0
+    api.db.execute("INSERT INTO users(username, password_hash) VALUES ('carl', ?)", (auth_mod.hash_password("clave-de-carl"),))
+    api.login()
+    assert api.call("POST", "/api/auth/cuenta/borrar", {"password": "contraseña-larga"})[0] == 403
+
+
+def test_migracion_de_una_base_antigua(tmp_path):
+    import sqlite3
+    viejo = tmp_path / "v1.db"
+    c = sqlite3.connect(viejo)
+    c.executescript("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL); INSERT INTO meta VALUES ('schema_version','1');"
+                    "CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, created_at TEXT);"
+                    "CREATE TABLE tokens (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires_at TEXT NOT NULL, created_at TEXT);"
+                    "INSERT INTO users(username, password_hash) VALUES ('ana', 'x');")
+    c.commit(); c.close()
+    db = Database(str(viejo))
+    assert db.one("SELECT value FROM meta WHERE key='schema_version'")["value"] == "2"
+    assert db.one("SELECT username, email FROM users")["username"] == "ana"
+    Database(str(viejo))  # repetir la migración no rompe nada

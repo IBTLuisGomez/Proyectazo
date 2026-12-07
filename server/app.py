@@ -44,6 +44,7 @@ class Context:
         self.push = push
         self.client_log = ClientLog(db)
         self.limiter = LoginRateLimiter()
+        self.signup_limiter = UsageLimiter(5, 30)  # registro y «olvidé la contraseña», por IP
         self.ai_limiter = UsageLimiter(int(os.getenv("NEXUS_AI_PER_MINUTE", "20")), int(os.getenv("NEXUS_AI_PER_DAY", "400")))
         self.allowed_origins = {o.strip() for o in allowed_origins.split(",") if o.strip()}
 
@@ -78,7 +79,7 @@ def login(h, body, **_):
     cuenta = "u:" + str(body.get("username") or "").strip().lower()[:80]
     if h.ctx.limiter.is_blocked(ip) or h.ctx.limiter.is_blocked(cuenta):
         return 429, {"error": "Demasiados intentos. Espera un minuto y vuelve a probar."}, {"Retry-After": "60"}
-    issued = h.ctx.auth.login(body.get("username"), body.get("password"), body.get("remember") is not False)
+    issued = h.ctx.auth.login(body.get("username"), body.get("password"), body.get("remember") is not False, h.headers.get("User-Agent"))
     if not issued:
         h.ctx.limiter.record_failure(ip)
         h.ctx.limiter.record_failure(cuenta)  # también por cuenta: frena ataques repartidos entre IPs
@@ -89,7 +90,108 @@ def login(h, body, **_):
 
 @route("GET", "/api/auth/me")
 def me(h, user, **_):
-    return 200, {"username": user["username"]}
+    return 200, h.ctx.auth.profile(user) or {"username": user["username"]}
+
+
+# ---------------- Cuentas (M1) ----------------
+def registro_modo():
+    """NEXUS_REGISTRO: cerrado (por defecto: solo el dueño crea cuentas), abierto, o invitacion (pide NEXUS_INVITACION)."""
+    modo = (os.getenv("NEXUS_REGISTRO") or "cerrado").strip().lower()
+    return modo if modo in ("abierto", "invitacion") else "cerrado"
+
+
+def url_publica(h):
+    """Dirección de la app para los enlaces de los correos. Solo NEXUS_PUBLIC_URL o un origen de la lista blanca:
+    nunca la cabecera Host, que la controla quien hace la petición."""
+    base = (os.getenv("NEXUS_PUBLIC_URL") or "").strip().rstrip("/")
+    if base:
+        return base
+    origin = h.headers.get("Origin")
+    return origin if origin and origin in h.ctx.allowed_origins else ""
+
+
+@route("GET", "/api/auth/config", public=True)
+def auth_config(h, **_):
+    return 200, {"registro": registro_modo(), "recuperar": nexus_service.mail_manager.get_status().get("configured") is True}
+
+
+@route("POST", "/api/auth/register", public=True)
+def auth_register(h, body, **_):
+    modo = registro_modo()
+    if modo == "cerrado":
+        return 403, {"error": "El registro está cerrado en este servidor."}
+    if modo == "invitacion" and (body.get("invitacion") or "").strip() != (os.getenv("NEXUS_INVITACION") or "").strip():
+        return 403, {"error": "El código de invitación no es válido."}
+    if not h.ctx.signup_limiter.allow("ip:" + h.client_ip()):
+        return 429, {"error": "Demasiados intentos. Prueba más tarde."}, {"Retry-After": "60"}
+    try:
+        return 201, h.ctx.auth.register(body.get("username"), body.get("email"), body.get("password"),
+                                        body.get("acceptTerms"), h.headers.get("User-Agent"))
+    except AuthError as e:
+        return 400, {"error": str(e)}
+
+
+@route("POST", "/api/auth/recuperar", public=True)
+def auth_recuperar(h, body, **_):
+    # Siempre la misma respuesta: no revela si el correo tiene cuenta
+    respuesta = (200, {"ok": True, "mensaje": "Si ese correo tiene cuenta, te llegará un enlace para elegir otra contraseña."})
+    if not h.ctx.signup_limiter.allow("ip:" + h.client_ip()):
+        return 429, {"error": "Demasiados intentos. Prueba más tarde."}, {"Retry-After": "60"}
+    pedido = h.ctx.auth.start_reset(body.get("email"))
+    if pedido:
+        token, correo = pedido
+        base = url_publica(h)
+        enlace = f"{base}/#restablecer={token}" if base else f"Código (pégalo en Hive Brain → «¿Olvidaste la contraseña?»): {token}"
+        nexus_service.mail_manager.enviar_sistema(
+            correo, "Hive Brain: elegir otra contraseña",
+            f"Alguien (seguramente tú) pidió cambiar la contraseña de Hive Brain.\n\n{enlace}\n\n"
+            "El enlace sirve una vez y caduca en 1 hora. Si no fuiste tú, ignora este correo: tu contraseña no cambia.")
+    return respuesta
+
+
+@route("POST", "/api/auth/restablecer", public=True)
+def auth_restablecer(h, body, **_):
+    if not h.ctx.signup_limiter.allow("ip:" + h.client_ip()):
+        return 429, {"error": "Demasiados intentos. Prueba más tarde."}, {"Retry-After": "60"}
+    try:
+        h.ctx.auth.finish_reset(body.get("token"), body.get("password"))
+    except AuthError as e:
+        return 400, {"error": str(e)}
+    return 200, {"ok": True}
+
+
+@route("PUT", "/api/auth/email")
+def auth_email(h, user, body, **_):
+    try:
+        h.ctx.auth.set_email(user, body.get("email"), body.get("password"))
+    except AuthError as e:
+        return 400, {"error": str(e)}
+    return 200, h.ctx.auth.profile(user)
+
+
+@route("GET", "/api/auth/sesiones")
+def auth_sesiones(h, user, **_):
+    return 200, h.ctx.auth.sessions(user, h.bearer())
+
+
+@route("DELETE", "/api/auth/sesiones/{id}")
+def auth_cerrar_sesion(h, user, id, **_):
+    try:
+        ok = h.ctx.auth.revoke_session(user, int(id))
+    except ValueError:
+        ok = False
+    return (204, None) if ok else (404, {"error": "No existe esa sesión."})
+
+
+@route("POST", "/api/auth/cuenta/borrar")  # POST: lleva la contraseña en el cuerpo
+def auth_borrar_cuenta(h, user, body, **_):
+    if user["id"] == h.ctx.owner_id() and h.ctx.db.one("SELECT COUNT(*) AS n FROM users")["n"] > 1:
+        return 403, {"error": "La cuenta del dueño del servidor no se puede borrar mientras haya otras cuentas."}
+    try:
+        h.ctx.auth.delete_account(user, body.get("password"))
+    except AuthError as e:
+        return 400, {"error": str(e)}
+    return 204, None
 
 
 @route("POST", "/api/auth/logout")

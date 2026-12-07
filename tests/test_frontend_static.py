@@ -148,3 +148,14 @@ def test_sin_manejadores_en_linea_por_la_csp():
     assert not malos, malos
     csp = (ROOT / "nginx" / "seguridad.conf").read_text(encoding="utf-8")
     assert "script-src 'self';" in csp
+
+
+def test_paginas_legales_y_cuentas():
+    for pagina in ("privacidad.html", "terminos.html"):
+        texto = (ROOT / pagina).read_text(encoding="utf-8")
+        assert "<script" not in texto and 'lang="es"' in texto
+    docker = (ROOT / "nginx" / "Dockerfile").read_text(encoding="utf-8")
+    assert "privacidad.html" in docker and "legal/" in docker
+    index = (ROOT / "index.html").read_text(encoding="utf-8")
+    for id_ in ("login-crear-cuenta", "login-olvide", "settings-sesiones"):
+        assert f'id="{id_}"' in index

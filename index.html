@@ -643,8 +643,13 @@
         </button>
       </form>
 
-      <div class="text-[10px] font-mono text-slate-500 text-center">
-        Una vez autenticado, permanecerás conectado durante varios días.
+      <div class="flex items-center justify-between gap-2 text-[12px]">
+        <button type="button" id="login-crear-cuenta" data-on-click='["crearCuenta"]' class="hidden min-h-[40px] px-2 text-cyan-300 hover:text-cyan-200 font-semibold">Crear cuenta</button>
+        <button type="button" id="login-olvide" data-on-click='["olvideContrasena"]' class="hidden min-h-[40px] px-2 ml-auto text-slate-400 hover:text-slate-200">¿Olvidaste la contraseña?</button>
+      </div>
+      <div class="text-[10px] text-slate-500 text-center space-x-3">
+        <a href="privacidad.html" target="_blank" rel="noopener" class="underline hover:text-slate-300">Aviso de privacidad</a>
+        <a href="terminos.html" target="_blank" rel="noopener" class="underline hover:text-slate-300">Términos de uso</a>
       </div>
     </div>
   </div>
@@ -1614,6 +1619,18 @@
             </div>
 
             <!-- Cerrar Sesión -->
+            <!-- Mi cuenta (M1) -->
+            <div class="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
+              <span class="text-[11px] font-mono font-bold text-cyan-300 uppercase block">3. Mi cuenta</span>
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" data-on-click='["cambiarCorreoCuenta"]' class="min-h-[40px] rounded-xl theme-card-subtle border theme-border text-xs font-semibold">📧 Correo</button>
+                <button type="button" data-on-click='["verSesiones"]' class="min-h-[40px] rounded-xl theme-card-subtle border theme-border text-xs font-semibold">📱 Sesiones abiertas</button>
+              </div>
+              <div id="settings-sesiones"></div>
+              <button type="button" data-on-click='["borrarMiCuenta"]' class="w-full min-h-[40px] rounded-xl border border-rose-500/30 text-rose-300 text-xs font-semibold hover:bg-rose-500/10">🗑️ Borrar mi cuenta y mis datos</button>
+              <p class="text-[10px] text-slate-500"><a href="privacidad.html" target="_blank" rel="noopener" class="underline">Aviso de privacidad</a> · <a href="terminos.html" target="_blank" rel="noopener" class="underline">Términos de uso</a></p>
+            </div>
+
             <button type="button" data-on-click='["logout"]' class="w-full py-2 rounded-xl border border-rose-500/30 text-rose-300 font-semibold hover:bg-rose-500/10 transition text-xs flex items-center justify-center gap-1.5">
               <span>🚪</span> <span>Cerrar sesión en este equipo</span>
             </button>
@@ -2531,6 +2548,7 @@
   <script src="js/app/features/temporizador.js"></script>
   <script src="js/baul-core.js"></script>
   <script src="js/app/features/baul-cifrado.js"></script>
+  <script src="js/app/features/cuentas.js"></script>
   <script src="js/app/ui/dialogo.js"></script>
   <script src="js/app/ui/modales-ajustes.js"></script>
   <script src="js/app/views/lienzo.js"></script>

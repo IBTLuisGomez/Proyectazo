@@ -2,6 +2,7 @@
 contraseñas BCrypt ($2a$/$2b$, coste 12) y tokens opacos guardados como SHA-256.
 """
 import hashlib
+import re
 import secrets
 import threading
 import time
@@ -13,6 +14,13 @@ import bcrypt
 from .db import iso, now, parse_dt
 
 MIN_PASSWORD_LENGTH = 8
+NEW_PASSWORD_LENGTH = 10  # cuentas nuevas y contraseñas restablecidas
+USERNAME_RE = re.compile(r"^[A-Za-z0-9_.-]{3,40}$")
+EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,}$")
+RESET_MINUTES = 60
+# Tablas con datos de una cuenta (las tareas y la bitácora cuelgan del proyecto y se borran en cascada)
+OWNER_TABLES = ("projects", "pensadero", "inbox", "notas", "modulos")
+USER_TABLES = ("push_subscriptions", "push_reminders", "client_errors", "tokens", "password_resets")
 BCRYPT_COST = 12
 
 
@@ -59,20 +67,22 @@ class Auth:
         else:
             log(f"Usuario inicial '{user}' creado desde NEXUS_ADMIN_PASSWORD.")
 
-    def login(self, username, password, remember=True):
+    def login(self, username, password, remember=True, user_agent=None):
+        """Con el nombre de usuario o con el correo."""
         if not username or not password:
             return None
-        row = self.db.one("SELECT id, username, password_hash FROM users WHERE username = ?", (username.strip(),))
+        nombre = username.strip()
+        row = self.db.one("SELECT id, username, password_hash FROM users WHERE username = ? OR lower(email) = lower(?)", (nombre, nombre))
         if not row or not check_password(password, row["password_hash"]):
             return None
         self.db.execute("DELETE FROM tokens WHERE expires_at < ?", (iso(now()),))
-        return self._issue(row["id"], row["username"], 30 if remember else 7)
+        return self._issue(row["id"], row["username"], 30 if remember else 7, user_agent)
 
-    def _issue(self, user_id, username, days):
+    def _issue(self, user_id, username, days, user_agent=None):
         raw = secrets.token_urlsafe(32)
         expires = now() + timedelta(days=days)
-        self.db.execute("INSERT INTO tokens(token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)",
-                        (sha256(raw), user_id, iso(expires), iso(now())))
+        self.db.execute("INSERT INTO tokens(token_hash, user_id, expires_at, created_at, user_agent) VALUES (?, ?, ?, ?, ?)",
+                        (sha256(raw), user_id, iso(expires), iso(now()), (user_agent or "")[:200] or None))
         return {"token": raw, "username": username, "expiresAt": int(expires.timestamp() * 1000)}
 
     def resolve(self, raw_token):
@@ -87,6 +97,88 @@ class Auth:
         if expires is None or expires <= now():
             return None
         return {"id": row["id"], "username": row["username"]}
+
+    # ---------------- Cuentas (M1) ----------------
+    def register(self, username, email, password, accepted, user_agent=None):
+        username = (username or "").strip()
+        email = (email or "").strip()
+        if not USERNAME_RE.match(username):
+            raise AuthError("El usuario debe tener de 3 a 40 letras, números, «.», «-» o «_».")
+        if not EMAIL_RE.match(email):
+            raise AuthError("El correo no es válido.")
+        if not password or len(password) < NEW_PASSWORD_LENGTH:
+            raise AuthError(f"La contraseña debe tener al menos {NEW_PASSWORD_LENGTH} caracteres.")
+        if accepted is not True:
+            raise AuthError("Hace falta aceptar los términos y el aviso de privacidad.")
+        if self.db.one("SELECT 1 FROM users WHERE username = ? OR lower(email) = lower(?)", (username, email)):
+            raise AuthError("Ese usuario o correo ya tiene cuenta.")
+        stamp = iso(now())
+        cur = self.db.execute("INSERT INTO users(username, password_hash, created_at, email, accepted_terms_at) VALUES (?, ?, ?, ?, ?)",
+                              (username, hash_password(password), stamp, email, stamp))
+        return self._issue(cur.lastrowid, username, 30, user_agent)
+
+    def profile(self, user):
+        row = self.db.one("SELECT username, email FROM users WHERE id = ?", (user["id"],))
+        return {"username": row["username"], "email": row["email"]} if row else None
+
+    def set_email(self, user, email, password):
+        email = (email or "").strip()
+        row = self.db.one("SELECT password_hash FROM users WHERE id = ?", (user["id"],))
+        if not row or not check_password(password or "", row["password_hash"]):
+            raise AuthError("La contraseña no coincide.")
+        if not EMAIL_RE.match(email):
+            raise AuthError("El correo no es válido.")
+        other = self.db.one("SELECT id FROM users WHERE lower(email) = lower(?)", (email,))
+        if other and other["id"] != user["id"]:
+            raise AuthError("Ese correo ya tiene cuenta.")
+        self.db.execute("UPDATE users SET email = ? WHERE id = ?", (email, user["id"]))
+
+    def start_reset(self, email):
+        """Crea un enlace de un solo uso (1 h). Devuelve (token, correo) o None si no hay cuenta con ese correo."""
+        row = self.db.one("SELECT id, email FROM users WHERE lower(email) = lower(?)", ((email or "").strip(),))
+        if not row:
+            return None
+        raw = secrets.token_urlsafe(32)
+        with self.db.transaction() as conn:
+            conn.execute("DELETE FROM password_resets WHERE user_id = ? OR expires_at < ?", (row["id"], iso(now())))
+            conn.execute("INSERT INTO password_resets(token_hash, user_id, expires_at) VALUES (?, ?, ?)",
+                         (sha256(raw), row["id"], iso(now() + timedelta(minutes=RESET_MINUTES))))
+        return raw, row["email"]
+
+    def finish_reset(self, raw_token, password):
+        if not password or len(password) < NEW_PASSWORD_LENGTH:
+            raise AuthError(f"La contraseña debe tener al menos {NEW_PASSWORD_LENGTH} caracteres.")
+        row = self.db.one("SELECT user_id, expires_at FROM password_resets WHERE token_hash = ?", (sha256(raw_token or ""),))
+        expires = parse_dt(row["expires_at"]) if row else None
+        if not row or expires is None or expires <= now():
+            raise AuthError("El enlace no es válido o ya caducó. Pide otro.")
+        with self.db.transaction() as conn:
+            conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(password), row["user_id"]))
+            conn.execute("DELETE FROM password_resets WHERE user_id = ?", (row["user_id"],))
+            conn.execute("DELETE FROM tokens WHERE user_id = ?", (row["user_id"],))  # cierra todas las sesiones
+
+    def sessions(self, user, raw_token):
+        actual = sha256(raw_token or "")
+        rows = self.db.query("SELECT rowid AS id, token_hash, created_at, expires_at, user_agent FROM tokens "
+                             "WHERE user_id = ? AND expires_at > ? ORDER BY created_at DESC", (user["id"], iso(now())))
+        return [{"id": r["id"], "createdAt": r["created_at"], "expiresAt": r["expires_at"], "device": r["user_agent"] or "",
+                 "current": r["token_hash"] == actual} for r in rows]
+
+    def revoke_session(self, user, session_id):
+        cur = self.db.execute("DELETE FROM tokens WHERE rowid = ? AND user_id = ?", (session_id, user["id"]))
+        return cur.rowcount > 0
+
+    def delete_account(self, user, password):
+        """Borra la cuenta y todos sus datos. Pide la contraseña."""
+        row = self.db.one("SELECT password_hash FROM users WHERE id = ?", (user["id"],))
+        if not row or not check_password(password or "", row["password_hash"]):
+            raise AuthError("La contraseña no coincide.")
+        with self.db.transaction() as conn:
+            for table in OWNER_TABLES:
+                conn.execute(f"DELETE FROM {table} WHERE owner_id = ?", (user["id"],))
+            for table in USER_TABLES:
+                conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (user["id"],))
+            conn.execute("DELETE FROM users WHERE id = ?", (user["id"],))
 
     def logout(self, raw_token):
         if raw_token:
