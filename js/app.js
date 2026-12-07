@@ -2334,6 +2334,7 @@ class NexusHiveBrainApp {
       if (!res.ok) throw new Error('sync ' + res.status);
       const data = await res.json();
       this.mergeRemoteIntoLocal(data);
+      if (this.baulAbierto()) await this.abrirBaulEnMemoria();
       this.state.lastSyncAt = syncStart;
       if (full) this.state.lastFullSyncAt = syncStart;
       this.saveState();
