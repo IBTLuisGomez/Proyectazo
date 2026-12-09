@@ -503,14 +503,14 @@ class GoogleMailManager:
                   <div style="background-color: #1e1b4b; border: 1px solid #4338ca; border-radius: 12px; padding: 18px; margin-bottom: 20px;">
                     <div style="color: #a5b4fc; font-size: 13px; text-transform: uppercase; font-weight: 700; margin-bottom: 6px;">🟢 Conexión Google Mail Activa</div>
                     <p style="margin: 0; font-size: 15px; color: #e0e7ff; line-height: 1.5;">
-                      Tu cuenta <strong>{gmail_user}</strong> está correctamente conectada a Nexus mediante el protocolo seguro de Google Mail.
+                      Tu cuenta <strong>{html_lib.escape(gmail_user)}</strong> está correctamente conectada a Nexus mediante el protocolo seguro de Google Mail.
                     </p>
                   </div>
                   <p style="font-size: 14px; color: #94a3b8; line-height: 1.6; margin-bottom: 20px;">
                     A partir de ahora, cada vez que programes una tarea con <strong>Humo Índigo</strong> o solicites un aviso diferido, Nexus te enviará un recordatorio atómico con los micro-pasos de 15 minutos para vencer la inercia y disfunción ejecutiva.
                   </p>
                   <div style="text-align: center; margin-top: 24px;">
-                    <a href="http://localhost:8000" style="display: inline-block; background: linear-gradient(135deg, #4f46e5, #6366f1); color: #ffffff; text-decoration: none; padding: 10px 24px; border-radius: 10px; font-size: 13px; font-weight: 600;">
+                    <a href="{html_lib.escape(os.environ.get('NEXUS_PUBLIC_URL', 'http://localhost:8000').rstrip('/'))}" style="display: inline-block; background: linear-gradient(135deg, #4f46e5, #6366f1); color: #ffffff; text-decoration: none; padding: 10px 24px; border-radius: 10px; font-size: 13px; font-weight: 600;">
                       Abrir Hive Brain
                     </a>
                   </div>
@@ -666,7 +666,7 @@ class GoogleMailManager:
                 No necesitas terminarlo todo ahora mismo. Tu único objetivo en este momento es realizar los primeros <strong>2 a 5 minutos</strong> para romper la inercia.
               </p>
               <div style="text-align: center; margin-top: 22px;">
-                <a href="http://localhost:8000" style="display: inline-block; background: linear-gradient(135deg, #4f46e5, #6366f1); color: #ffffff; text-decoration: none; padding: 10px 22px; border-radius: 10px; font-size: 13px; font-weight: 600;">
+                <a href="{html_lib.escape(os.environ.get('NEXUS_PUBLIC_URL', 'http://localhost:8000').rstrip('/'))}" style="display: inline-block; background: linear-gradient(135deg, #4f46e5, #6366f1); color: #ffffff; text-decoration: none; padding: 10px 22px; border-radius: 10px; font-size: 13px; font-weight: 600;">
                   Abrir Hive Brain y Marcar Hecho
                 </a>
               </div>

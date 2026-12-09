@@ -221,15 +221,15 @@ class Auth:
         username = user["username"]
         if new_username and new_username.strip():
             username = new_username.strip()
-            if len(username) < 2:
-                raise AuthError("El usuario debe tener al menos 2 caracteres.")
+            if not USERNAME_RE.match(username):
+                raise AuthError("El usuario debe tener entre 3 y 40 caracteres (letras, números, . _ -).")
             other = self.db.one("SELECT id FROM users WHERE username = ?", (username,))
             if other and other["id"] != user["id"]:
                 raise AuthError("Ese nombre de usuario ya existe.")
         password_hash = row["password_hash"]
         if new_password:
-            if len(new_password) < MIN_PASSWORD_LENGTH:
-                raise AuthError(f"La nueva contraseña debe tener al menos {MIN_PASSWORD_LENGTH} caracteres.")
+            if len(new_password) < NEW_PASSWORD_LENGTH:
+                raise AuthError(f"La nueva contraseña debe tener al menos {NEW_PASSWORD_LENGTH} caracteres.")
             password_hash = hash_password(new_password)
         with self.db.transaction() as conn:
             conn.execute("UPDATE users SET username = ?, password_hash = ? WHERE id = ?", (username, password_hash, user["id"]))
