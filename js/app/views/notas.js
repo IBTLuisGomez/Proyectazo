@@ -44,7 +44,11 @@ defineAppMethods({
   refrescarNotas() {
     if (this.currentView === 'notas') this.renderNotasGrid();
     if (this.currentView === 'baul' && this.baulUnlocked && this.baulTab === 'listas' && !this.notaAbiertaId) this.render();
-    if (this.notaAbiertaId) this.renderNotaEditor();
+    // Repintar el editor (p. ej. tras sincronizar) sin quitar el foco al campo en el que se escribe
+    if (this.notaAbiertaId) {
+      if (typeof HBFoco !== 'undefined') HBFoco.preservar(() => this.renderNotaEditor());
+      else this.renderNotaEditor();
+    }
   },
 
   // Dentro de una tarjeta: que el clic en un botón o casilla no abra además la nota
@@ -164,6 +168,7 @@ defineAppMethods({
         class="break-inside-avoid mb-3 p-4 rounded-2xl theme-card border cursor-pointer hover:shadow-lg transition ${this.claseNota(nota)}">
         <div class="flex items-start gap-2">
           <h3 class="flex-1 min-w-0 font-display font-bold text-base break-words">${nota.title || (nota.kind === 'lista' ? 'Lista sin título' : '')}</h3>
+          ${boton('editarNota', '✏️', 'Editar: color, proyecto y etiquetas')}
           ${boton('fijarNota', nota.pinned ? '📌' : '📍', nota.pinned ? 'Dejar de fijar' : 'Fijar arriba')}
         </div>
         ${nota.text ? html`<p class="mt-1 text-sm whitespace-pre-wrap break-words max-h-48 overflow-hidden">${nota.text}</p>` : ''}
@@ -235,12 +240,16 @@ defineAppMethods({
   cerrarNota(desdeAtras = false) {
     const id = this.notaAbiertaId;
     this.notaAbiertaId = null;
+    this._notaPantallaCompleta = false;
+    const pasos = (this._notaEnHistorial ? 1 : 0) + (this._notaCompletaEnHistorial ? 1 : 0);
+    this._notaCompletaEnHistorial = false;
     if (this._notaEnHistorial) {
       this._notaEnHistorial = false;
-      // Con «Listo» se quita la entrada que puso abrirNota; con Atrás ya la quitó el navegador
+      // Con «Listo» se quitan las entradas que pusieron abrirNota (y la pantalla completa);
+      // con Atrás ya las quitó el navegador
       if (desdeAtras !== true && history.state && history.state.nota) {
         this._notaIgnorarPop = true;
-        history.back();
+        history.go(-pasos);
       }
     }
     document.getElementById('nota-editor')?.remove();
@@ -279,18 +288,32 @@ defineAppMethods({
       overlay.setAttribute('aria-modal', 'true');
       overlay.setAttribute('aria-label', 'Editar lista o nota');
       overlay.addEventListener('click', ev => { if (ev.target === overlay) this.cerrarNota(); });
-      overlay.addEventListener('keydown', ev => { if (ev.key === 'Escape') this.cerrarNota(); });
+      // Escape: primero sale de pantalla completa; si no, cierra
+      overlay.addEventListener('keydown', ev => {
+        if (ev.key !== 'Escape') return;
+        if (this._notaPantallaCompleta) this.alternarNotaCompleta(false);
+        else this.cerrarNota();
+      });
       document.body.appendChild(overlay);
       if (!this._notaPopstate) {
         // Botón atrás de Android: cierra el editor
         this._notaPopstate = () => {
           if (this._notaIgnorarPop) { this._notaIgnorarPop = false; return; }
+          // Atrás en pantalla completa: vuelve al tamaño normal sin cerrar
+          if (this.notaAbiertaId && this._notaCompletaEnHistorial) {
+            this._notaCompletaEnHistorial = false;
+            this._notaPantallaCompleta = false;
+            this.renderNotaEditor();
+            return;
+          }
           if (this.notaAbiertaId) this.cerrarNota(true);
         };
         window.addEventListener('popstate', this._notaPopstate);
       }
     }
     const id = nota.id;
+    const completa = this._notaPantallaCompleta === true;
+    overlay.classList.toggle('sm:p-4', !completa);
     const esLista = nota.kind === 'lista';
     const pendientes = NotasCore.pendientes(nota);
     const hechos = NotasCore.hechos(nota);
@@ -307,16 +330,18 @@ defineAppMethods({
     const colores = Object.entries(NotasCore.COLORES).map(([clave, color]) => html`
       <button type="button" data-on-click="${accion('setNotaColor', id, clave)}" title="${color.nombre}" aria-label="Color ${color.nombre}" aria-pressed="${String((nota.color || 'ninguno') === clave)}"
         style="${color.rgb ? `background-color: rgba(${color.rgb}, 0.85);` : ''}"
-        class="h-7 w-7 shrink-0 rounded-full border-2 text-xs ${(nota.color || 'ninguno') === clave ? 'border-cyan-400 scale-110' : 'border-slate-500/40'}">${color.rgb ? '' : '⦸'}</button>`);
+        class="nota-swatch ${color.rgb ? '' : 'nota-swatch-ninguno'} h-7 w-7 shrink-0 rounded-full border-2 text-xs ${(nota.color || 'ninguno') === clave ? 'border-cyan-400 scale-110' : 'border-slate-500/40'}">${color.rgb ? '' : '⦸'}</button>`);
     const accionPie = (metodo, texto) => html`<button type="button" data-on-click="${accion(metodo, id)}"
       class="min-h-[40px] px-3 rounded-xl text-xs font-semibold opacity-80 hover:opacity-100 hover:bg-slate-500/20 transition">${texto}</button>`;
 
     overlay.innerHTML = html`
-      <div style="${this.estiloNota(nota)}" class="w-full sm:max-w-lg max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-3xl theme-card border shadow-2xl ${this.claseNota(nota)}">
+      <div style="${this.estiloNota(nota)}" class="${completa ? 'w-full h-[100dvh] max-h-[100dvh] rounded-none' : 'w-full sm:max-w-lg max-h-[92dvh] rounded-t-3xl sm:rounded-3xl'} flex flex-col theme-card border shadow-2xl ${this.claseNota(nota)}">
         <div class="flex items-center gap-2 px-4 pt-4">
           <input id="nota-editor-titulo" type="text" value="${nota.title || ''}" maxlength="300" placeholder="Título" autocomplete="off"
             data-on-input="${accion('setNotaTitulo', id, '$value')}" data-on-enter="${accion('enfocarNuevoItemNota')}"
             class="flex-1 min-w-0 min-h-[44px] bg-transparent font-display font-bold text-lg outline-none">
+          <button type="button" data-on-click="${accion('alternarNotaCompleta')}" title="${completa ? 'Volver al tamaño normal' : 'Pantalla completa'}" aria-label="${completa ? 'Volver al tamaño normal' : 'Pantalla completa'}" aria-pressed="${String(completa)}"
+            class="h-10 w-10 shrink-0 rounded-full hover:bg-slate-500/20 transition opacity-70 hover:opacity-100">${completa ? '🗗' : '⛶'}</button>
           <button type="button" data-on-click="${accion('fijarNota', id)}" title="${nota.pinned ? 'Dejar de fijar' : 'Fijar arriba'}" aria-label="${nota.pinned ? 'Dejar de fijar' : 'Fijar arriba'}"
             class="h-10 w-10 shrink-0 rounded-full hover:bg-slate-500/20 transition ${nota.pinned ? '' : 'opacity-60'}">${nota.pinned ? '📌' : '📍'}</button>
         </div>
@@ -345,14 +370,14 @@ defineAppMethods({
               class="w-full bg-transparent text-sm leading-relaxed outline-none resize-none">${nota.text || ''}</textarea>`}
         </div>
 
-        <div class="px-4 pt-2 pb-4 border-t theme-border space-y-2">
+        <div id="nota-editor-ajustes" class="px-4 pt-2 pb-4 border-t theme-border space-y-2">
           <input type="text" value="${NotasCore.etiquetas(nota).join(', ')}" maxlength="180" autocomplete="off" placeholder="# Etiquetas, separadas por comas"
             aria-label="Etiquetas" data-on-change="${accion('setNotaEtiquetas', id, '$value')}"
             class="w-full min-h-[40px] bg-transparent text-xs outline-none border-b border-slate-500/30 focus:border-cyan-500">
           <div class="flex items-center gap-2 overflow-x-auto py-1" role="group" aria-label="Color">${colores}</div>
           ${nota.inBaul ? '' : html`<label class="flex items-center gap-2 text-xs"><span class="shrink-0 opacity-80">📁 Proyecto</span>
             <select aria-label="Proyecto" data-on-change="${accion('setNotaProyecto', id, '$value')}"
-              class="flex-1 min-w-0 min-h-[36px] rounded-lg theme-card border px-2 text-xs">
+              class="nota-select flex-1 min-w-0 min-h-[36px] rounded-lg theme-card border px-2 text-xs">
               <option value="">Ninguno</option>
               ${(this.state.projects || []).filter(p => !p.inBaul).map(p => html`<option value="${p.id}" ${nota.projectId === p.id ? raw('selected') : ''}>${p.emoji || '📁'} ${p.name}</option>`)}
             </select></label>`}
@@ -366,6 +391,30 @@ defineAppMethods({
           </div>
         </div>
       </div>`;
+  },
+
+  // Lápiz de la tarjeta: abre el editor y lleva a la vista el color, el proyecto y las etiquetas
+  editarNota(id, ev) {
+    this.detenerClic(ev);
+    this.abrirNota(id);
+    setTimeout(() => document.getElementById('nota-editor-ajustes')?.scrollIntoView({ block: 'nearest' }), 60);
+  },
+
+  // Pantalla completa del editor y vuelta al tamaño normal (también con Atrás o Escape)
+  alternarNotaCompleta(valor) {
+    if (!this.notaAbiertaId) return;
+    const completa = typeof valor === 'boolean' ? valor : !this._notaPantallaCompleta;
+    if (completa === !!this._notaPantallaCompleta) return;
+    this._notaPantallaCompleta = completa;
+    if (completa && this._notaEnHistorial && history.pushState) {
+      history.pushState({ view: this.currentView, nota: this.notaAbiertaId, completa: true }, '', location.hash);
+      this._notaCompletaEnHistorial = true;
+    } else if (!completa && this._notaCompletaEnHistorial) {
+      this._notaCompletaEnHistorial = false;
+      this._notaIgnorarPop = true;
+      history.back();
+    }
+    this.renderNotaEditor();
   },
 
   recordarHechosNota(ev) {

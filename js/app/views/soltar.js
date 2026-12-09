@@ -13,16 +13,7 @@ defineAppMethods({
     const countOf = key => items.filter(x => categoriaVisible(x.category) === key && !(key === 'humo_rojo' && x.isResolved)).length;
 
     const activeFilter = this.pensaderoSmokeFilter || 'all';
-    const nowMs = Date.now();
-    const filteredItems = items.filter(it => {
-      if (activeFilter === 'all') {
-        if (it.category === 'humo_ceniza' && it.hibernatedUntil && it.hibernatedUntil > nowMs) {
-          return false; // sombreado/hibernado para no saturar memoria de trabajo
-        }
-        return true;
-      }
-      return categoriaVisible(it.category) === categoriaVisible(activeFilter);
-    });
+    const filteredItems = this.pensamientosFiltrados(items, activeFilter);
 
     const activeMeta = SMOKE_PALETTE[activeFilter] || SMOKE_PALETTE.humo_general;
 
@@ -51,7 +42,7 @@ defineAppMethods({
               <div class="absolute right-0 z-30 mt-1 w-52 p-1.5 rounded-xl theme-card border theme-border shadow-2xl">
                 <button type="button" data-on-click="${accion('openOrbeQuickGadget')}" class="w-full text-left px-3 py-2 rounded-lg text-xs font-medium hover:bg-slate-500/15">🔮 Gadget de vaciado</button>
                 <button type="button" data-on-click="${accion('triggerShockwave')}" class="w-full text-left px-3 py-2 rounded-lg text-xs font-medium hover:bg-slate-500/15">🌊 Pulso</button>
-                <button type="button" data-on-click="${accion('clearPensaderoPrompts')}" class="w-full text-left px-3 py-2 rounded-lg text-xs font-medium hover:bg-slate-500/15">🧹 Limpiar no fijados</button>
+                <button type="button" data-on-click="${accion('clearPensaderoPrompts')}" class="w-full text-left px-3 py-2 rounded-lg text-xs font-medium hover:bg-slate-500/15" title="Quita de la lista todos los pensamientos que no tienen 📌. Los fijados y los del Baúl se quedan.">🧹 Vaciar lista (menos 📌 fijados)</button>
               </div>
             </details>
           </div>
@@ -108,8 +99,9 @@ defineAppMethods({
           <!-- CAPTURA ÚNICA: UN SOLO CAMPO Y EL ORBE (SIN ELEGIR COLOR ANTES) -->
           <div class="relative z-20 w-full max-w-xl mx-auto my-2 p-2 rounded-2xl bg-slate-900/95 border border-slate-700/80 shadow-2xl flex items-center gap-2">
             <input type="text" id="soltar-input" placeholder="Escribe lo que tienes en la cabeza..." 
-              data-on-enter="${accion('quickSoltar')}"
-              class="flex-1 bg-transparent px-3 py-2 text-xs sm:text-sm text-white placeholder-slate-400 focus:outline-none" />
+              data-on-enter="${accion('quickSoltar')}" autocomplete="off" enterkeyhint="send"
+              style="color:#f8fafc;caret-color:#22d3ee;-webkit-text-fill-color:#f8fafc;"
+              class="flex-1 min-w-0 min-h-[44px] bg-transparent px-3 py-2 text-sm text-white placeholder-slate-400 focus:outline-none" />
             <button type="button" data-on-click="${accion('dictateField', 'soltar-input')}" class="p-2 text-slate-400 hover:text-cyan-400 transition" title="Dictar por voz" aria-label="Dictar por voz">
               🎙️
             </button>
@@ -148,13 +140,7 @@ defineAppMethods({
 
           <!-- Contenedor scrollable de Tarjetas -->
           <div class="space-y-3 pb-8" id="pensadero-list">
-            ${filteredItems.length === 0 ? `
-              <div class="p-8 text-center rounded-3xl border border-dashed border-slate-800 bg-slate-950/40 text-slate-400">
-                <span class="text-3xl block mb-2">💡</span>
-                <p class="font-semibold text-sm">Tu espacio de Soltar está despejado en este filtro.</p>
-                <p class="text-xs mt-1 text-slate-500">Escribe en el campo arriba para soltar pensamientos de inmediato.</p>
-              </div>
-            ` : filteredItems.map((item, idx) => this.renderPensaderoCard(item, idx)).join('')}
+            ${this.htmlListaPensadero(filteredItems)}
           </div>
         </div>
 
@@ -163,7 +149,9 @@ defineAppMethods({
 
     setTimeout(() => {
       const inp = document.getElementById('soltar-input');
+      if (inp) this.mantenerVisibleAlEscribir(inp);
       if (inp && !('ontouchstart' in window)) inp.focus();
+      this.instalarMenusPensamiento();
     }, 100);
 
     setTimeout(() => {
@@ -428,7 +416,9 @@ defineAppMethods({
 
   setOrbeColor(category) {
     const meta = SMOKE_PALETTE[category] || SMOKE_PALETTE.humo_general;
+    const cambioFiltro = this.pensaderoSmokeFilter !== category;
     this.pensaderoSmokeFilter = category;
+    if (cambioFiltro) this.refrescarListaPensadero();
 
     const indicator = document.getElementById('orbe-color-indicator');
     if (indicator) {
@@ -1341,7 +1331,7 @@ defineAppMethods({
         : { call: ['hibernateThought', id, 14], icon: '❄️', label: '14 días', title: 'Congelar 14 días' }
     };
     const primary = primaryByCategory[item.category]
-      || { call: ['autoClassifyThought', id], icon: '🎨', label: 'Clasificar', title: 'Sugerir color y proyecto' };
+      || { call: ['clasificarPensamiento', id], icon: '🎨', label: 'Clasificar', title: 'Clasificar: automático y, si no hay pistas, a mano' };
 
     // Proyecto: directo al sugerido si lo hay; si no, el selector
     const suggested = item.suggestedProjectId && (this.state.projects || []).find(p => p.id === item.suggestedProjectId);
@@ -1365,6 +1355,7 @@ defineAppMethods({
         </div>
         <p class="text-base font-semibold leading-relaxed">${this.escapeHtml(item.content)}</p>
         ${this.captureChips(item)}
+        ${this.etiquetasPensamiento(item).length ? `<p class="mt-1.5 text-[11px] theme-text-muted break-words">${this.etiquetasPensamiento(item).map(e => `#${this.escapeHtml(e)}`).join(' ')}</p>` : ''}
         ${item.amount ? `<p class="text-xs text-orange-400 mt-1">💳 Importe: $${this.escapeHtml(item.amount)}</p>` : ''}
         ${item.streakCount ? `<p class="text-xs text-emerald-400 mt-1">🔥 Racha: ${item.streakCount} días</p>` : ''}
         ${item.contactName ? `<p class="text-xs text-purple-300 mt-1">👤 ${this.escapeHtml(item.contactName)}</p>` : ''}
@@ -1381,7 +1372,7 @@ defineAppMethods({
 
           <details class="relative ml-auto thought-more">
             <summary class="${btn} theme-card-subtle border theme-border cursor-pointer list-none" title="Más opciones" aria-label="Más opciones">⋯</summary>
-            <div class="absolute right-0 z-30 mt-1 w-64 p-1.5 rounded-xl theme-card border theme-border shadow-2xl space-y-0.5">
+            <div class="thought-more-panel absolute right-0 z-30 mt-1 w-64 p-1.5 rounded-xl theme-card border theme-border shadow-2xl space-y-0.5" style="max-height:min(70vh,28rem);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;">
               <p class="px-3 pt-1.5 text-[11px] font-bold uppercase tracking-wide theme-text-muted">Convertir en</p>
               <button data-on-click="${accion('quickDispatchThoughtToProject', id)}" class="${menuBtn}">✅ Tarea de un proyecto…</button>
               <button data-on-click="${accion('pensamientoANota', id, 'nota')}" class="${menuBtn}">📝 Nota</button>
@@ -1395,6 +1386,7 @@ defineAppMethods({
 
               <p class="px-3 pt-2 mt-1 border-t theme-border text-[11px] font-bold uppercase tracking-wide theme-text-muted">Organizar</p>
               <button data-on-click="${accion('openEditThoughtModal', id)}" class="${menuBtn}">✏️ Editar</button>
+              <button data-on-click="${accion('clasificarAMano', id)}" class="${menuBtn}">🏷️ Proyecto, color y etiquetas…</button>
               <button data-on-click="${accion('togglePinPensadero', id)}" class="${menuBtn}">📌 ${item.isPinned ? 'Desfijar' : 'Fijar arriba'}</button>
               <label class="block px-3 pt-1 text-[11px] theme-text-muted">🎨 Color</label>
               <select data-on-change="${accion('changeThoughtCategory', id, '$value')}" class="w-full min-h-[40px] theme-card-subtle border theme-border text-xs rounded-lg px-2 py-1.5 mb-1 cursor-pointer" aria-label="Cambiar color del pensamiento">
@@ -1402,9 +1394,9 @@ defineAppMethods({
               </select>
               ${this.renderSelectorPaso(item)}
 
-              <details class="mt-1 border-t theme-border pt-1">
-                <summary class="${menuBtn} cursor-pointer list-none theme-text-muted">➕ Más</summary>
-                <div class="space-y-0.5 pt-0.5">
+              <details class="thought-more-sub mt-1 border-t theme-border pt-1">
+                <summary class="${menuBtn} cursor-pointer list-none theme-text-muted">➕ Más ▾</summary>
+                <div class="space-y-0.5 pt-0.5 pl-2 ml-2 border-l theme-border">
                   <button data-on-click="${accion('autoClassifyThought', id)}" class="${menuBtn}">✨ Sugerir color y proyecto</button>
                   <button data-on-click="${accion('dispatchThoughtByVoice', id)}" class="${menuBtn}">🎙️ Decidir por voz</button>
                   ${extras.join('')}
@@ -1461,15 +1453,25 @@ defineAppMethods({
     this.deleteOnServer('pensadero', item.id); // encola si no hay red
   },
 
-  clearPensaderoPrompts() {
-    // Sin confirmación: se puede deshacer desde el aviso
+  // "Vaciar lista": quita de Soltar todo lo que no está fijado (📌). Los fijados y los del Baúl se quedan.
+  async clearPensaderoPrompts() {
     const antes = [...(this.state.pensadero || [])];
-    const quitados = antes.filter(item => !item.isPinned).length;
-    if (!quitados) return;
-    this.state.pensadero = antes.filter(item => item.isPinned);
+    const quitados = antes.filter(item => !item.isPinned && !item.inBaul).length;
+    if (!quitados) { this.avisar('No hay pensamientos sin fijar que quitar.'); return; }
+    const ok = await this.confirmar({
+      titulo: `¿Vaciar ${quitados} pensamiento${quitados === 1 ? '' : 's'}?`,
+      mensaje: 'Se quitan de la lista todos los pensamientos que no tienen 📌 Fijado. Los fijados y los del Baúl se quedan. Podrás deshacerlo unos segundos desde el aviso.',
+      aceptar: 'Vaciar', peligro: true
+    });
+    if (!ok) return;
+    const borrados = antes.filter(item => !item.isPinned && !item.inBaul);
+    this.state.pensadero = antes.filter(item => item.isPinned || item.inBaul);
     this.saveState();
     this.render();
+    // Borrado real en el servidor (y en los otros dispositivos) cuando ya pasó el plazo de «Deshacer»
+    const temporizador = setTimeout(() => borrados.forEach(item => item.id && this.deleteOnServer('pensadero', item.id)), 8000);
     this.showToast(`🧹 ${quitados} pensamiento${quitados === 1 ? '' : 's'} sin fijar quitado${quitados === 1 ? '' : 's'}`, () => {
+      clearTimeout(temporizador);
       this.state.pensadero = antes;
       this.saveState();
       this.render();
@@ -1584,5 +1586,211 @@ defineAppMethods({
       this.avisar(`✓ Tarea en el Buzón de «${p.name}».`);
       this.openKanbanProject(p.id);
     }
+  },
+  // Pensamientos visibles con el filtro (color) activo. Los hibernados no salen en "Todos".
+  pensamientosFiltrados(items, activeFilter) {
+    const nowMs = Date.now();
+    return items.filter(it => {
+      if (activeFilter === 'all') {
+        return !(it.category === 'humo_ceniza' && it.hibernatedUntil && it.hibernatedUntil > nowMs);
+      }
+      return categoriaVisible(it.category) === categoriaVisible(activeFilter);
+    });
+  },
+
+  htmlListaPensadero(filteredItems) {
+    return filteredItems.length === 0 ? `
+              <div class="p-8 text-center rounded-3xl border border-dashed border-slate-800 bg-slate-950/40 text-slate-400">
+                <span class="text-3xl block mb-2">💡</span>
+                <p class="font-semibold text-sm">Tu espacio de Soltar está despejado en este filtro.</p>
+                <p class="text-xs mt-1 text-slate-500">Escribe en el campo arriba para soltar pensamientos de inmediato.</p>
+              </div>
+            ` : filteredItems.map((item, idx) => this.renderPensaderoCard(item, idx)).join('');
+  },
+
+  // Al elegir color en el orbe, solo se repinta la lista de abajo (sin recargar la vista ni el orbe)
+  refrescarListaPensadero() {
+    const lista = document.getElementById('pensadero-list');
+    if (!lista) return;
+    const items = (this.state.pensadero || []).filter(x => !x.inBaul);
+    lista.innerHTML = this.htmlListaPensadero(this.pensamientosFiltrados(items, this.pensaderoSmokeFilter || 'all'));
+  },
+
+  // Con el teclado del móvil abierto, el campo de Soltar queda a la vista
+  mantenerVisibleAlEscribir(inp) {
+    if (inp.dataset.visible) return;
+    inp.dataset.visible = '1';
+    const centrar = () => { if (document.activeElement === inp) inp.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+    inp.addEventListener('focus', () => setTimeout(centrar, 300));
+    if (window.visualViewport) {
+      const alCambiar = () => { if (!inp.isConnected) return window.visualViewport.removeEventListener('resize', alCambiar); centrar(); };
+      window.visualViewport.addEventListener('resize', alCambiar);
+    }
+  },
+
+  // Menú "⋯" de las tarjetas: se coloca fijo dentro de la pantalla, hace scroll propio
+  // (sin arrastrar la página) y se cierra si la página se desplaza.
+  instalarMenusPensamiento() {
+    if (this._menusPensamiento) return;
+    this._menusPensamiento = true;
+    const colocar = d => {
+      const panel = d.querySelector(':scope > .thought-more-panel');
+      const sum = d.querySelector(':scope > summary');
+      if (!panel || !sum) return;
+      const vv = window.visualViewport;
+      const altoVista = vv ? vv.height : window.innerHeight;
+      const anchoVista = window.innerWidth;
+      const r = sum.getBoundingClientRect();
+      const margen = 8;
+      const ancho = Math.min(256, anchoVista - margen * 2);
+      const abajo = altoVista - r.bottom - margen;
+      const arriba = r.top - margen;
+      const haciaArriba = abajo < 260 && arriba > abajo;
+      Object.assign(panel.style, {
+        position: 'fixed', zIndex: '60', marginTop: '0', width: `${ancho}px`,
+        left: `${Math.max(margen, Math.min(r.right - ancho, anchoVista - ancho - margen))}px`, right: 'auto',
+        top: haciaArriba ? 'auto' : `${r.bottom + 4}px`,
+        bottom: haciaArriba ? `${window.innerHeight - r.top + 4}px` : 'auto',
+        maxHeight: `${Math.max(160, (haciaArriba ? arriba : abajo) - 4)}px`
+      });
+    };
+    document.addEventListener('toggle', e => {
+      const d = e.target;
+      if (!(d instanceof HTMLElement)) return;
+      if (d.classList.contains('thought-more') && d.hasAttribute('open')) {
+        document.querySelectorAll('details.thought-more[open]').forEach(o => { if (o !== d) o.removeAttribute('open'); });
+        colocar(d);
+      } else if (d.classList.contains('thought-more-sub') && d.hasAttribute('open')) {
+        // El submenú se abre dentro del mismo panel: se desplaza para que se vea entero
+        d.querySelector(':scope > div')?.scrollIntoView({ block: 'nearest' });
+      }
+    }, true);
+    document.addEventListener('scroll', e => {
+      const t = e.target;
+      if (t instanceof Element && t.closest('.thought-more-panel')) return;
+      document.querySelectorAll('details.thought-more[open]').forEach(d => d.removeAttribute('open'));
+    }, true);
+    window.addEventListener('resize', () => document.querySelectorAll('details.thought-more[open]').forEach(colocar));
+  },
+
+  // Etiquetas propias del pensamiento (las pone el usuario; también pasan a la nota o lista al convertirlo)
+  etiquetasPensamiento(item) {
+    return NotasCore.limpiarEtiquetas(Array.isArray(item && item.labels) ? item.labels : []);
+  },
+
+  // Botón "Clasificar": primero lo automático (proyecto por palabras clave o color por pistas);
+  // si no hay pistas, abre la clasificación a mano.
+  clasificarPensamiento(target) {
+    const item = this.getPensaderoItem(target);
+    if (!item) return;
+    const text = (item.content || '').trim();
+    const hayProyecto = !!this.findProjectForText(text);
+    const local = CapturaParser.classifyLocal(text, { memory: this.state.settings?.classifierMemory });
+    if (hayProyecto || local.matched) return this.autoClassifyThought(item.id);
+    this.clasificarAMano(item.id);
+  },
+
+  // Clasificar o editar a mano (también después de crearlo): color, proyecto sugerido y etiquetas;
+  // o convertirlo ya en tarea, nota o lista.
+  clasificarAMano(target) {
+    const item = this.getPensaderoItem(target);
+    if (!item) return;
+    const proyectos = this.state.projects || [];
+    const esc = v => this.escapeHtml(String(v == null ? '' : v));
+    document.getElementById('dialogo-app')?.remove();
+    const previo = document.activeElement;
+    const capa = document.createElement('div');
+    capa.id = 'dialogo-app';
+    capa.className = 'fixed inset-0 z-[130] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm sm:p-4';
+    capa.setAttribute('role', 'dialog');
+    capa.setAttribute('aria-modal', 'true');
+    capa.setAttribute('aria-labelledby', 'dialogo-app-titulo');
+    const campo = 'w-full min-h-[44px] px-3 rounded-xl theme-card-subtle border theme-border text-sm outline-none focus:border-cyan-500';
+    const btnSec = 'min-h-[44px] px-3 rounded-xl text-sm font-semibold theme-card-subtle border theme-border hover:bg-slate-500/20 transition';
+    capa.innerHTML = `
+      <form class="w-full sm:max-w-md max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl theme-card border shadow-2xl p-5 space-y-4" style="overscroll-behavior:contain" novalidate>
+        <h2 id="dialogo-app-titulo" class="font-display font-bold text-lg">🏷️ Clasificar pensamiento</h2>
+        <p class="text-sm theme-text-muted break-words">${esc(item.content)}</p>
+        <label class="block text-xs font-bold">🎨 Color
+          <select name="color" class="${campo} mt-1">
+            ${SMOKE_VISIBLE_KEYS.map(k => { const own = categoriaVisible(item.category) === k; return `<option value="${own ? esc(item.category) : k}" ${own ? 'selected' : ''}>${SMOKE_PALETTE[k].icon} ${SMOKE_PALETTE[k].name}</option>`; }).join('')}
+          </select>
+        </label>
+        <label class="block text-xs font-bold">🚀 Proyecto
+          <select name="proyecto" class="${campo} mt-1">
+            <option value="">Sin proyecto (decidir luego)</option>
+            ${proyectos.map(p => `<option value="${esc(p.id)}" ${p.id === item.suggestedProjectId ? 'selected' : ''}>${esc(p.emoji || '🎯')} ${esc(p.name)}</option>`).join('')}
+          </select>
+        </label>
+        <label class="block text-xs font-bold"># Etiquetas
+          <input name="etiquetas" type="text" maxlength="180" autocomplete="off" value="${esc(this.etiquetasPensamiento(item).join(', '))}" placeholder="Separadas por comas: casa, ideas" class="${campo} mt-1">
+        </label>
+        <div class="space-y-2">
+          <p class="text-xs font-bold">Convertir ya en…</p>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" data-dialogo="tarea" class="${btnSec}">✅ Tarea del proyecto</button>
+            <button type="button" data-dialogo="nota" class="${btnSec}">📝 Nota</button>
+            <button type="button" data-dialogo="lista" class="${btnSec}">☑ Lista</button>
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" data-dialogo="no" class="min-h-[44px] px-4 rounded-xl text-sm font-semibold theme-text-muted hover:bg-slate-500/20 transition">Cancelar</button>
+          <button type="submit" class="min-h-[44px] px-5 rounded-xl text-sm font-bold transition bg-cyan-500 hover:bg-cyan-400 text-slate-950">Guardar</button>
+        </div>
+      </form>`;
+    const form = capa.querySelector('form');
+    const cerrar = () => {
+      capa.remove();
+      document.removeEventListener('keydown', tecla, true);
+      if (previo && typeof previo.focus === 'function' && previo.isConnected) previo.focus();
+    };
+    const tecla = ev => { if (ev.key === 'Escape') { ev.stopPropagation(); cerrar(); } };
+    const aplicar = () => {
+      const color = form.elements.color.value;
+      const proyectoId = form.elements.proyecto.value;
+      item.labels = NotasCore.limpiarEtiquetas(String(form.elements.etiquetas.value || '').split(','));
+      item.suggestedProjectId = proyectoId || null;
+      item.updatedAt = new Date().toISOString();
+      if (color && color !== item.category) this.changeThoughtCategory(item.id, color);
+      else { this.saveState(); this.render(); }
+      if (this.backendAvailable && item.id) {
+        fetch(`${this.API_BASE}/pensadero/${item.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ labels: item.labels, suggestedProjectId: item.suggestedProjectId })
+        }).catch(() => {});
+      }
+      return proyectoId;
+    };
+    form.addEventListener('submit', ev => {
+      ev.preventDefault();
+      aplicar();
+      cerrar();
+      this.avisar('✓ Pensamiento clasificado');
+    });
+    capa.querySelectorAll('[data-dialogo]').forEach(b => b.addEventListener('click', () => {
+      const que = b.getAttribute('data-dialogo');
+      if (que === 'no') return cerrar();
+      const proyectoId = aplicar();
+      const etiquetas = this.etiquetasPensamiento(item);
+      cerrar();
+      if (que === 'tarea') {
+        if (proyectoId) this.executeDispatchThought(item.id, proyectoId, 'buzon');
+        else this.quickDispatchThoughtToProject(item.id);
+      } else {
+        const antes = new Set(this.listaNotas().map(n => n.id));
+        this.pensamientoANota(item.id, que);
+        const nota = this.listaNotas().find(n => !antes.has(n.id));
+        if (nota && etiquetas.length) {
+          nota.labels = NotasCore.limpiarEtiquetas([...(nota.labels || []), ...etiquetas]);
+          this.notaCambiada(nota, { meta: true });
+          this.saveState();
+        }
+      }
+    }));
+    capa.addEventListener('click', ev => { if (ev.target === capa) cerrar(); });
+    document.addEventListener('keydown', tecla, true);
+    document.body.appendChild(capa);
+    setTimeout(() => form.elements.color.focus(), 30);
   },
 });

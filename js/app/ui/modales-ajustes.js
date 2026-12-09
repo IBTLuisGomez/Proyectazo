@@ -65,6 +65,7 @@ defineAppMethods({
     this.applyFormFactor();
     this.refreshPinSettings();
     this.updateNotificationUI();
+    if (typeof this.mostrarEstadoCorreo === 'function') this.mostrarEstadoCorreo();
     this.openModal('modal-settings');
   },
 

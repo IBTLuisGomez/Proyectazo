@@ -96,3 +96,46 @@ html.theme-light #nexus-orb-glow { opacity: 0.35 !important; }
 /* Herramientas secundarias de las tarjetas: plegadas tras «⋯» */
 details.task-tools > summary { list-style: none; cursor: pointer; }
 details.task-tools > summary::-webkit-details-marker { display: none; }
+
+/* ==========================================================================
+   VENTANAS EMERGENTES (todos los temas): contraste, controles nativos y desplazamiento
+   ========================================================================== */
+/* Controles nativos (desplegables, selector de color, barras) con los colores del tema */
+html { color-scheme: dark; }
+html.theme-light { color-scheme: light; }
+option, optgroup { background-color: var(--bg-card); color: var(--text-main); }
+.nota-color select option { background-color: var(--bg-card) !important; color: var(--text-main) !important; }
+
+/* Lo escrito en un campo no es un nodo de texto y js/app/ui/contraste.js no lo mide:
+   dentro de tarjetas y ventanas, el texto de los campos sigue al tema */
+:is(.theme-card, .theme-card-subtle, .nexus-modal-container, [role="dialog"]) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), textarea, select):not(.keep-dark *) {
+  color: var(--text-main);
+}
+:is(.theme-card, .theme-card-subtle, .nexus-modal-container, [role="dialog"]) :is(input, textarea)::placeholder {
+  color: var(--text-muted);
+  opacity: 0.85;
+}
+/* Temas oscuros: contraste.js marca el texto ilegible de las ventanas emergentes */
+html:not(.theme-light) .on-light { color: #0f172a !important; }
+html:not(.theme-light) .on-dark { color: #f8fafc !important; }
+
+/* El desplazamiento dentro de una ventana no arrastra la página de fondo */
+#jarvis-panel, #nota-editor, #dialogo-app, .nexus-modal-wrapper { overscroll-behavior: contain; }
+#jarvis-log, #nota-editor .overflow-y-auto, .nexus-modal-scroll-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+body.hb-scroll-bloqueado { overflow: hidden !important; overscroll-behavior: none; }
+
+/* --- Notas: selector de color y de proyecto visibles en los dos temas --- */
+.nota-swatch { border-color: var(--border-highlight, rgba(100, 116, 139, 0.6)) !important; }
+.nota-swatch-ninguno { background-color: var(--bg-card-subtle) !important; color: var(--text-main) !important; }
+.nota-swatch[aria-pressed="true"] { border-color: #06b6d4 !important; box-shadow: 0 0 0 2px var(--bg-card), 0 0 0 4px #06b6d4; }
+.nota-select { background-color: var(--bg-card-subtle) !important; color: var(--text-main) !important; border-color: var(--border-highlight, rgba(100, 116, 139, 0.6)) !important; }
+.nota-color .nota-select { background-color: rgba(var(--nota-rgb), 0.18) !important; }
+
+/* --- Dock flotante arrastrable [ORBE | NEXUS IA]: mismo aspecto mientras se mueve --- */
+#universal-nexus-fab { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
+#universal-nexus-fab.fab-arrastrando { cursor: grabbing; will-change: left, top; }
+#universal-nexus-fab.fab-arrastrando button { transform: none !important; pointer-events: none; }

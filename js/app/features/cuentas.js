@@ -103,7 +103,49 @@ defineAppMethods({
     return true;
   },
 
+  // Enlace del correo: …/#verificar=TOKEN
+  revisarEnlaceDeVerificar() {
+    const m = /^#verificar=([A-Za-z0-9_-]{20,200})$/.exec(window.location.hash || '');
+    if (!m) return false;
+    history.replaceState(null, '', window.location.pathname); // el token no se queda en la barra ni en el historial
+    setTimeout(() => this.verificarCorreoConToken(m[1]), 400);
+    return true;
+  },
+
+  async verificarCorreoConToken(token) {
+    const r = await this._authFetch('/auth/verificar', { token });
+    this.avisar(r.ok ? '✓ Correo confirmado. Ya puedes recuperar la contraseña con él.' : (r.datos && r.datos.error) || 'No se pudo confirmar el correo.');
+    if (r.ok) this.mostrarEstadoCorreo();
+  },
+
   // ---------------- Ajustes → Mi cuenta ----------------
+  async mostrarEstadoCorreo() {
+    const caja = document.getElementById('settings-correo-estado');
+    if (!caja) return;
+    const r = await this._authFetch('/auth/me', undefined, 'GET');
+    if (!r.ok || !r.datos || !r.datos.email || r.datos.emailVerified) {
+      caja.innerHTML = '';
+      return;
+    }
+    caja.innerHTML = html`<p class="flex items-center justify-between gap-2 text-[11px] text-amber-300">
+      <span>Correo sin confirmar</span>
+      <span class="flex gap-1">
+        <button type="button" data-on-click="${accion('reenviarVerificacionCorreo')}" class="min-h-[32px] px-2 rounded-lg hover:bg-amber-500/10 font-semibold">Reenviar</button>
+        <button type="button" data-on-click="${accion('pedirCodigoVerificacion')}" class="min-h-[32px] px-2 rounded-lg hover:bg-amber-500/10">Tengo el código</button>
+      </span>
+    </p>`;
+  },
+
+  async reenviarVerificacionCorreo() {
+    const r = await this._authFetch('/auth/verificar/reenviar', {});
+    this.avisar(r.ok ? (r.datos && r.datos.mensaje) || '✓ Enviado.' : (r.datos && r.datos.error) || 'No se pudo reenviar.');
+  },
+
+  async pedirCodigoVerificacion() {
+    const codigo = await this.pedirTexto({ titulo: 'Confirmar correo', mensaje: 'Pega el código que te llegó por correo.', aceptar: 'Confirmar', max: 200 });
+    if (codigo) await this.verificarCorreoConToken(codigo.trim());
+  },
+
   async cambiarCorreoCuenta() {
     const actual = await this._authFetch('/auth/me', undefined, 'GET');
     const email = await this.pedirTexto({ titulo: 'Correo de la cuenta', mensaje: 'Para recuperar la contraseña.', valor: (actual.datos && actual.datos.email) || '', aceptar: 'Siguiente', max: 254 });
@@ -111,7 +153,8 @@ defineAppMethods({
     const password = await this.pedirTexto({ titulo: 'Tu contraseña', mensaje: 'Para confirmar que eres tú.', tipo: 'password', aceptar: 'Guardar', max: 200 });
     if (password === null) return;
     const r = await this._authFetch('/auth/email', { email: email.trim(), password }, 'PUT');
-    this.avisar(r.ok ? '✓ Correo guardado.' : (r.datos && r.datos.error) || 'No se pudo guardar.');
+    this.avisar(r.ok ? (r.datos && r.datos.emailVerified ? '✓ Correo guardado.' : '✓ Correo guardado. Te mandamos un enlace para confirmarlo.') : (r.datos && r.datos.error) || 'No se pudo guardar.');
+    if (r.ok) this.mostrarEstadoCorreo();
   },
 
   async verSesiones() {

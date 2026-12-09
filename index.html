@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
   <meta name="theme-color" content="#1e293b" id="theme-color-meta" />
+  <script src="js/arranque.js"></script>
   <meta name="description" content="Hive Brain — Ecosistema Cognitivo TDAH: Sistema de gestión multiproyecto diseñado para TDAH con orbe 3D, Ruido Marrón y Modo Zen." />
   <title>Hive Brain — Ecosistema Cognitivo TDAH</title>
   <link rel="manifest" href="manifest.json" />
@@ -163,6 +164,8 @@
       html:not([data-form="tablet"]) .kanban-col { min-width: 0; max-width: none; flex: initial; }
     }
     #mobile-nav-shell button { min-height: 48px; }
+    html[data-installed="1"] .desktop-install-btn,
+    html[data-installed="1"] .pwa-install-only { display: none !important; }
     @media (max-width: 767px) {
       .desktop-install-btn { display: none !important; }
     }
@@ -1626,6 +1629,7 @@
                 <button type="button" data-on-click='["cambiarCorreoCuenta"]' class="min-h-[40px] rounded-xl theme-card-subtle border theme-border text-xs font-semibold">📧 Correo</button>
                 <button type="button" data-on-click='["verSesiones"]' class="min-h-[40px] rounded-xl theme-card-subtle border theme-border text-xs font-semibold">📱 Sesiones abiertas</button>
               </div>
+              <div id="settings-correo-estado"></div>
               <div id="settings-sesiones"></div>
               <button type="button" data-on-click='["borrarMiCuenta"]' class="w-full min-h-[40px] rounded-xl border border-rose-500/30 text-rose-300 text-xs font-semibold hover:bg-rose-500/10">🗑️ Borrar mi cuenta y mis datos</button>
               <p class="text-[10px] text-slate-500"><a href="privacidad.html" target="_blank" rel="noopener" class="underline">Aviso de privacidad</a> · <a href="terminos.html" target="_blank" rel="noopener" class="underline">Términos de uso</a></p>
@@ -1890,7 +1894,7 @@
 
       <div class="nexus-modal-scroll-body space-y-4 text-xs">
         <!-- 1. Botón de Instalación Directa / Instala Aquí -->
-        <div class="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/20 via-teal-500/15 to-cyan-500/20 border-2 border-emerald-500/50 shadow-xl flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div class="pwa-install-only p-4 rounded-2xl bg-gradient-to-r from-emerald-500/20 via-teal-500/15 to-cyan-500/20 border-2 border-emerald-500/50 shadow-xl flex flex-col sm:flex-row items-center justify-between gap-3">
           <div class="text-center sm:text-left">
             <div class="flex items-center justify-center sm:justify-start gap-2">
               <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
@@ -2555,6 +2559,7 @@
   <script src="js/app/features/movil.js"></script>
   <script src="js/app/features/captura.js"></script>
   <script src="js/app/ui/contraste.js"></script>
+  <script src="js/app/ui/foco.js"></script>
   <script src="js/app/features/fechas.js"></script>
   <script src="js/app/features/jarvis.js"></script>
   <script src="js/app/features/acompanamiento.js"></script>

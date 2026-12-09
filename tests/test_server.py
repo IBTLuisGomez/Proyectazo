@@ -81,7 +81,7 @@ def test_auth_y_401(api):
     assert api.call("GET", "/api/health", token=None)[0] == 200
     body = api.login()
     assert body["username"] == "ana" and body["expiresAt"] > 0
-    assert api.call("GET", "/api/auth/me")[1] == {"username": "ana", "email": None}
+    assert api.call("GET", "/api/auth/me")[1] == {"username": "ana", "email": None, "emailVerified": False}
     assert api.call("POST", "/api/auth/logout")[0] == 204
     assert api.call("GET", "/api/auth/me")[0] == 401
 
@@ -189,7 +189,24 @@ def test_sync_gana_lo_mas_nuevo_y_conserva_campos(api):
     assert api.call("GET", "/api/sync")[1]["projects"]
     status, data, _ = api.call("POST", "/api/sync", {"wipe": True}, headers={"X-Confirm-Wipe": "BORRAR-TODO"})
     vacio = {"habits": [], "people": [], "expenses": [], "energy": [], "events": []}
-    assert data == {"projects": [], "inbox": [], "pensadero": [], "notas": [], "modulos": vacio}
+    assert data == {"projects": [], "inbox": [], "pensadero": [], "notas": [], "modulos": vacio,
+                    "deleted": {"projects": [], "tasks": [], "pensadero": []}}
+
+
+def test_sync_no_resucita_lo_borrado_en_otro_dispositivo(api):
+    api.login()
+    viejo = {"pensadero": [{"id": "pz1", "content": "idea", "updatedAt": "2026-01-01T00:00:00Z"}],
+             "projects": [{"id": "pr1", "name": "P", "updatedAt": "2026-01-01T00:00:00Z",
+                           "tasks": [{"id": "tk1", "title": "t", "updatedAt": "2026-01-01T00:00:00Z"}]}]}
+    api.call("POST", "/api/sync", viejo)
+    assert api.call("DELETE", "/api/pensadero/pz1")[0] == 204
+    api.call("DELETE", "/api/tasks/tk1")
+    data = api.call("POST", "/api/sync", viejo)[1]  # el móvil vuelve a subir su copia local
+    assert data["pensadero"] == [] and data["projects"][0]["tasks"] == []
+    assert data["deleted"]["pensadero"] == ["pz1"] and data["deleted"]["tasks"] == ["tk1"]
+    api.call("DELETE", "/api/projects/pr1")
+    data = api.call("POST", "/api/sync", viejo)[1]
+    assert data["projects"] == [] and data["deleted"]["projects"] == ["pr1"]
 
 
 def test_push_un_aviso_por_tarea_y_envio(api):
@@ -585,11 +602,17 @@ def test_cuentas_registro_recuperar_sesiones_y_borrar(api, monkeypatch):
     assert api.call("GET", "/api/auth/me")[1]["email"] == "bea@ejemplo.com"
     api.call("POST", "/api/projects", {"id": "pb", "name": "De Bea"})
 
+    # el alta manda «Confirma tu correo»; se confirma con el código
+    import re
+    assert len(enviados) == 1 and enviados[0][0] == "bea@ejemplo.com"
+    codigo = re.search(r"\): (\S+)", enviados[0][1]).group(1)
+    assert api.call("POST", "/api/auth/verificar", {"token": codigo}, token=None)[0] == 200
+    enviados.clear()
+
     # recuperar: misma respuesta exista o no; el enlace sirve una vez
     assert api.call("POST", "/api/auth/recuperar", {"email": "nadie@x.com"}, token=None)[0] == 200
     assert api.call("POST", "/api/auth/recuperar", {"email": "bea@ejemplo.com"}, token=None)[0] == 200
     assert len(enviados) == 1
-    import re
     token = re.search(r"(?:#restablecer=|\): )(\S+)", enviados[0][1]).group(1)
     assert api.call("POST", "/api/auth/restablecer", {"token": token, "password": "nueva-clave-bea"}, token=None)[0] == 200
     assert api.call("POST", "/api/auth/restablecer", {"token": token, "password": "otra-clave-bea"}, token=None)[0] == 400
@@ -624,6 +647,93 @@ def test_migracion_de_una_base_antigua(tmp_path):
                     "INSERT INTO users(username, password_hash) VALUES ('ana', 'x');")
     c.commit(); c.close()
     db = Database(str(viejo))
-    assert db.one("SELECT value FROM meta WHERE key='schema_version'")["value"] == "2"
+    assert db.one("SELECT value FROM meta WHERE key='schema_version'")["value"] == "3"
     assert db.one("SELECT username, email FROM users")["username"] == "ana"
+    Database(str(viejo))  # repetir la migración no rompe nada
+
+
+def _alta_con_correo(api, monkeypatch, enviados):
+    import nexus_service
+    monkeypatch.setattr(nexus_service.mail_manager, "enviar_sistema", lambda d, a, t: enviados.append((d, a, t)) or True)
+    monkeypatch.setenv("NEXUS_REGISTRO", "abierto")
+    monkeypatch.setenv("NEXUS_PUBLIC_URL", "https://hive.ejemplo.com")
+    api.ctx.signup_limiter.per_minute = 100
+    alta = {"username": "dora", "email": "dora@ejemplo.com", "password": "clave-larga-dora", "acceptTerms": True}
+    status, body, _ = api.call("POST", "/api/auth/register", alta, token=None)
+    assert status == 201
+    return body["token"]
+
+
+def test_registro_manda_verificacion_y_sirve_una_vez(api, monkeypatch):
+    import re
+    enviados = []
+    tok = _alta_con_correo(api, monkeypatch, enviados)
+    assert len(enviados) == 1 and enviados[0][0] == "dora@ejemplo.com" and "onfirma tu correo" in enviados[0][1]
+    assert "https://hive.ejemplo.com/#verificar=" in enviados[0][2]
+    token = re.search(r"#verificar=(\S+)", enviados[0][2]).group(1)
+    assert token in enviados[0][2].split("Código", 1)[1]  # el código también va en texto plano
+    assert api.db.one("SELECT token_hash FROM email_verifications")["token_hash"] != token  # guardado con hash
+    assert api.call("GET", "/api/auth/me", token=tok)[1]["emailVerified"] is False
+    assert api.call("POST", "/api/auth/verificar", {"token": token}, token=None)[0] == 200
+    assert api.call("POST", "/api/auth/verificar", {"token": token}, token=None)[0] == 400  # un solo uso
+    assert api.call("GET", "/api/auth/me", token=tok)[1]["emailVerified"] is True
+    # reenviar estando confirmado no manda nada
+    assert api.call("POST", "/api/auth/verificar/reenviar", {}, token=tok)[0] == 200
+    assert len(enviados) == 1
+    # cambiar el correo lo deja sin confirmar y manda otro enlace
+    assert api.call("PUT", "/api/auth/email", {"email": "dora2@ejemplo.com", "password": "clave-larga-dora"}, token=tok)[1]["emailVerified"] is False
+    assert len(enviados) == 2 and enviados[1][0] == "dora2@ejemplo.com"
+
+
+def test_verificacion_invalida_caducada_y_reenvio(api, monkeypatch):
+    import re
+    enviados = []
+    tok = _alta_con_correo(api, monkeypatch, enviados)
+    assert api.call("POST", "/api/auth/verificar", {"token": "no-existe-este-token-xx"}, token=None)[0] == 400
+    assert api.call("POST", "/api/auth/verificar/reenviar", {}, token=None)[0] == 401
+    assert api.call("POST", "/api/auth/verificar/reenviar", {}, token=tok)[0] == 200
+    assert len(enviados) == 2 and api.db.one("SELECT COUNT(*) AS n FROM email_verifications")["n"] == 1  # el anterior se invalida
+    viejo = re.search(r"#verificar=(\S+)", enviados[0][2]).group(1)
+    assert api.call("POST", "/api/auth/verificar", {"token": viejo}, token=None)[0] == 400
+    nuevo = re.search(r"#verificar=(\S+)", enviados[1][2]).group(1)
+    api.db.execute("UPDATE email_verifications SET expires_at = '2000-01-01T00:00:00+00:00'")
+    assert api.call("POST", "/api/auth/verificar", {"token": nuevo}, token=None)[0] == 400
+    assert api.call("GET", "/api/auth/me", token=tok)[1]["emailVerified"] is False
+
+
+def test_registro_sin_correo_configurado_no_falla(api, monkeypatch):
+    import nexus_service
+    monkeypatch.setenv("NEXUS_REGISTRO", "abierto")
+    monkeypatch.setattr(nexus_service.mail_manager, "enviar_sistema", lambda d, a, t: False)
+    alta = {"username": "eva", "email": "eva@ejemplo.com", "password": "clave-larga-eva", "acceptTerms": True}
+    status, body, _ = api.call("POST", "/api/auth/register", alta, token=None)
+    assert status == 201
+    assert api.call("POST", "/api/auth/verificar/reenviar", {}, token=body["token"])[0] == 503
+
+
+def test_recuperar_ignora_correo_sin_confirmar(api, monkeypatch):
+    enviados = []
+    _alta_con_correo(api, monkeypatch, enviados)
+    status, body, _ = api.call("POST", "/api/auth/recuperar", {"email": "dora@ejemplo.com"}, token=None)
+    assert status == 200 and body["ok"] is True  # misma respuesta genérica
+    assert len(enviados) == 1  # solo el de verificación
+    assert api.db.one("SELECT COUNT(*) AS n FROM password_resets")["n"] == 0
+
+
+def test_migracion_de_v2_a_v3(tmp_path):
+    import sqlite3
+    viejo = tmp_path / "v2.db"
+    c = sqlite3.connect(viejo)
+    c.executescript("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL); INSERT INTO meta VALUES ('schema_version','2');"
+                    "CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,"
+                    " created_at TEXT, email TEXT, accepted_terms_at TEXT);"
+                    "CREATE TABLE tokens (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires_at TEXT NOT NULL, created_at TEXT, user_agent TEXT);"
+                    "CREATE TABLE password_resets (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires_at TEXT NOT NULL);"
+                    "INSERT INTO users(username, password_hash, email) VALUES ('ana', 'x', 'ana@ejemplo.com');")
+    c.commit(); c.close()
+    db = Database(str(viejo))
+    assert db.one("SELECT value FROM meta WHERE key='schema_version'")["value"] == "3"
+    fila = db.one("SELECT email, email_verified_at FROM users")
+    assert fila["email"] == "ana@ejemplo.com" and fila["email_verified_at"] is None
+    assert db.one("SELECT COUNT(*) AS n FROM email_verifications")["n"] == 0
     Database(str(viejo))  # repetir la migración no rompe nada

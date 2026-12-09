@@ -125,10 +125,61 @@ def auth_register(h, body, **_):
     if not h.ctx.signup_limiter.allow("ip:" + h.client_ip()):
         return 429, {"error": "Demasiados intentos. Prueba más tarde."}, {"Retry-After": "60"}
     try:
-        return 201, h.ctx.auth.register(body.get("username"), body.get("email"), body.get("password"),
-                                        body.get("acceptTerms"), h.headers.get("User-Agent"))
+        issued = h.ctx.auth.register(body.get("username"), body.get("email"), body.get("password"),
+                                     body.get("acceptTerms"), h.headers.get("User-Agent"))
     except AuthError as e:
         return 400, {"error": str(e)}
+    enviar_verificacion(h, None, issued)
+    return 201, issued
+
+
+def enviar_verificacion(h, user_id, issued=None):
+    """Manda «Confirma tu correo». Si el correo no está configurado o falla, no rompe nada: devuelve False."""
+    if user_id is None and issued:
+        user = h.ctx.auth.resolve(issued.get("token"))
+        user_id = user["id"] if user else None
+    if user_id is None:
+        return False
+    pedido = h.ctx.auth.start_verification(user_id)
+    if not pedido:
+        return False
+    token, correo = pedido
+    base = url_publica(h)
+    enlace = f"{base}/#verificar={token}" if base else ""
+    try:
+        return bool(nexus_service.mail_manager.enviar_sistema(
+            correo, "Hive Brain: confirma tu correo",
+            "Confirma que este correo es tuyo para poder recuperar la contraseña de Hive Brain.\n\n"
+            + (f"{enlace}\n\n" if enlace else "")
+            + f"Código (pégalo en Hive Brain → Ajustes → Mi cuenta): {token}\n\n"
+            "El enlace sirve una vez y caduca en 24 horas. Si no creaste una cuenta, ignora este correo."))
+    except Exception:  # noqa: BLE001 — sin correo configurado el alta sigue
+        return False
+
+
+@route("POST", "/api/auth/verificar", public=True)
+def auth_verificar(h, body, **_):
+    if not h.ctx.signup_limiter.allow("ip:" + h.client_ip()):
+        return 429, {"error": "Demasiados intentos. Prueba más tarde."}, {"Retry-After": "60"}
+    try:
+        h.ctx.auth.finish_verification(body.get("token"))
+    except AuthError as e:
+        return 400, {"error": str(e)}
+    return 200, {"ok": True}
+
+
+@route("POST", "/api/auth/verificar/reenviar")
+def auth_verificar_reenviar(h, user, **_):
+    if not h.ctx.signup_limiter.allow("user:" + str(user["id"])):
+        return 429, {"error": "Demasiados intentos. Prueba más tarde."}, {"Retry-After": "60"}
+    perfil = h.ctx.auth.profile(user) or {}
+    if perfil.get("emailVerified"):
+        return 200, {"ok": True, "mensaje": "Tu correo ya está confirmado."}
+    if not perfil.get("email"):
+        return 400, {"error": "Primero guarda un correo."}
+    if not enviar_verificacion(h, user["id"]):
+        return 503, {"error": "No se pudo mandar el correo. Revisa la configuración del correo del servidor."}
+    return 200, {"ok": True, "mensaje": "Te mandamos un enlace para confirmar tu correo."}
 
 
 @route("POST", "/api/auth/recuperar", public=True)
@@ -166,6 +217,7 @@ def auth_email(h, user, body, **_):
         h.ctx.auth.set_email(user, body.get("email"), body.get("password"))
     except AuthError as e:
         return 400, {"error": str(e)}
+    enviar_verificacion(h, user["id"])  # solo manda si el correo quedó sin confirmar
     return 200, h.ctx.auth.profile(user)
 
 
