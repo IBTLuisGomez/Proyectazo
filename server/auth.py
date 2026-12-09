@@ -18,9 +18,10 @@ NEW_PASSWORD_LENGTH = 10  # cuentas nuevas y contraseñas restablecidas
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_.-]{3,40}$")
 EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,}$")
 RESET_MINUTES = 60
+VERIFY_HOURS = 24
 # Tablas con datos de una cuenta (las tareas y la bitácora cuelgan del proyecto y se borran en cascada)
 OWNER_TABLES = ("projects", "pensadero", "inbox", "notas", "modulos")
-USER_TABLES = ("push_subscriptions", "push_reminders", "client_errors", "tokens", "password_resets")
+USER_TABLES = ("push_subscriptions", "push_reminders", "client_errors", "tokens", "password_resets", "email_verifications")
 BCRYPT_COST = 12
 
 
@@ -118,8 +119,10 @@ class Auth:
         return self._issue(cur.lastrowid, username, 30, user_agent)
 
     def profile(self, user):
-        row = self.db.one("SELECT username, email FROM users WHERE id = ?", (user["id"],))
-        return {"username": row["username"], "email": row["email"]} if row else None
+        row = self.db.one("SELECT username, email, email_verified_at FROM users WHERE id = ?", (user["id"],))
+        if not row:
+            return None
+        return {"username": row["username"], "email": row["email"], "emailVerified": bool(row["email"] and row["email_verified_at"])}
 
     def set_email(self, user, email, password):
         email = (email or "").strip()
@@ -131,11 +134,38 @@ class Auth:
         other = self.db.one("SELECT id FROM users WHERE lower(email) = lower(?)", (email,))
         if other and other["id"] != user["id"]:
             raise AuthError("Ese correo ya tiene cuenta.")
-        self.db.execute("UPDATE users SET email = ? WHERE id = ?", (email, user["id"]))
+        with self.db.transaction() as conn:
+            # Un correo nuevo vuelve a quedar sin confirmar (si es el mismo, no cambia nada)
+            conn.execute("UPDATE users SET email_verified_at = NULL WHERE id = ? AND lower(coalesce(email, '')) != lower(?)", (user["id"], email))
+            conn.execute("UPDATE users SET email = ? WHERE id = ?", (email, user["id"]))
+
+    def start_verification(self, user_id):
+        """Crea un enlace de un solo uso (24 h) para confirmar el correo. Devuelve (token, correo) o None."""
+        row = self.db.one("SELECT email, email_verified_at FROM users WHERE id = ?", (user_id,))
+        if not row or not row["email"] or row["email_verified_at"]:
+            return None
+        raw = secrets.token_urlsafe(32)
+        with self.db.transaction() as conn:
+            conn.execute("DELETE FROM email_verifications WHERE user_id = ? OR expires_at < ?", (user_id, iso(now())))
+            conn.execute("INSERT INTO email_verifications(token_hash, user_id, email, expires_at) VALUES (?, ?, ?, ?)",
+                         (sha256(raw), user_id, row["email"], iso(now() + timedelta(hours=VERIFY_HOURS))))
+        return raw, row["email"]
+
+    def finish_verification(self, raw_token):
+        row = self.db.one("SELECT user_id, email, expires_at FROM email_verifications WHERE token_hash = ?", (sha256(raw_token or ""),))
+        expires = parse_dt(row["expires_at"]) if row else None
+        if not row or expires is None or expires <= now():
+            raise AuthError("El enlace no es válido o ya caducó. Pide otro desde Ajustes.")
+        with self.db.transaction() as conn:
+            # Solo vale para el correo al que se mandó: si se cambió después, no confirma el nuevo
+            conn.execute("UPDATE users SET email_verified_at = ? WHERE id = ? AND lower(email) = lower(?)",
+                         (iso(now()), row["user_id"], row["email"]))
+            conn.execute("DELETE FROM email_verifications WHERE user_id = ?", (row["user_id"],))
 
     def start_reset(self, email):
-        """Crea un enlace de un solo uso (1 h). Devuelve (token, correo) o None si no hay cuenta con ese correo."""
-        row = self.db.one("SELECT id, email FROM users WHERE lower(email) = lower(?)", ((email or "").strip(),))
+        """Crea un enlace de un solo uso (1 h). Devuelve (token, correo) o None si no hay cuenta con ese correo confirmado."""
+        row = self.db.one("SELECT id, email FROM users WHERE lower(email) = lower(?) AND email_verified_at IS NOT NULL",
+                          ((email or "").strip(),))
         if not row:
             return None
         raw = secrets.token_urlsafe(32)

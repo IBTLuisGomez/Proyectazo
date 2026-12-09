@@ -61,7 +61,7 @@ services:
   # ---- HTTPS con certificado automático (perfil "https") ----
   caddy:
     profiles: ["https"]
-    image: caddy:2-alpine
+    image: caddy:2.11.9-alpine
     container_name: nexus-caddy
     restart: always
     depends_on:

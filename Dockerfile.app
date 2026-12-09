@@ -1,5 +1,5 @@
 # Backend único de Nexus Orb: API de la app + IA/Jarvis en un solo proceso Python (~60 MB de RAM)
-FROM python:3.11-slim
+FROM python:3.11.18-slim
 
 WORKDIR /app
 COPY server/requirements.txt server/requirements.txt

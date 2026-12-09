@@ -10,8 +10,8 @@ android {
         applicationId = "com.nexus.orb"
         minSdk = 24  // Android 7: tabletas antiguas (java.time con desugaring)
         targetSdk = 34
-        versionCode = 4
-        versionName = "1.3.0"
+        versionCode = 5
+        versionName = "1.3.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

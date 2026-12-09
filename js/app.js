@@ -903,7 +903,8 @@ class NexusHiveBrainApp {
     });
 
     // Initialize history state on first landing
-    const restableciendo = this.revisarEnlaceDeRestablecer(); // enlace del correo «elegir otra contraseña»
+    // enlaces del correo: «elegir otra contraseña» o «confirma tu correo»
+    const restableciendo = this.revisarEnlaceDeRestablecer() || this.revisarEnlaceDeVerificar();
     if (restableciendo || !window.location.hash) {
       window.history.replaceState({ view: this.currentView }, '', `#${this.currentView}`);
     } else {

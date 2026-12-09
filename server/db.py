@@ -14,7 +14,7 @@ import threading
 import uuid
 from datetime import datetime, timezone
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -196,6 +196,18 @@ class Database:
                 CREATE TABLE IF NOT EXISTS password_resets (
                   token_hash TEXT PRIMARY KEY,
                   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                  expires_at TEXT NOT NULL
+                );
+            """)
+        if version < 3:
+            # Verificación del correo: las cuentas existentes quedan sin confirmar (se confirman desde Ajustes)
+            if "email_verified_at" not in self._columnas("users"):
+                self.conn.execute("ALTER TABLE users ADD COLUMN email_verified_at TEXT")
+            self.conn.executescript("""
+                CREATE TABLE IF NOT EXISTS email_verifications (
+                  token_hash TEXT PRIMARY KEY,
+                  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                  email TEXT NOT NULL,
                   expires_at TEXT NOT NULL
                 );
             """)
