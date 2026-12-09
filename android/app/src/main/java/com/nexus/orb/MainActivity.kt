@@ -116,6 +116,8 @@ class MainActivity : AppCompatActivity() {
         val settings: WebSettings = webView.settings
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
+        // La web reconoce la app instalada (oculta "Instalar app") por este sufijo
+        settings.userAgentString = settings.userAgentString + " HiveBrainApp"
         settings.databaseEnabled = true
         settings.mediaPlaybackRequiresUserGesture = false
         // Seguridad: sin acceso a archivos del teléfono desde la página

@@ -53,6 +53,14 @@ CREATE TABLE IF NOT EXISTS pensadero (
   doc TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_pensadero_owner ON pensadero(owner_id);
+-- Marcas de borrado: lo borrado en un dispositivo no vuelve al sincronizar desde otro
+CREATE TABLE IF NOT EXISTS tombstones (
+  owner_id INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  id TEXT NOT NULL,
+  deleted_at TEXT NOT NULL,
+  PRIMARY KEY (owner_id, kind, id)
+);
 CREATE TABLE IF NOT EXISTS inbox (
   id TEXT PRIMARY KEY,
   owner_id INTEGER NOT NULL,

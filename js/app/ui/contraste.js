@@ -1,7 +1,8 @@
 'use strict';
 // Guardia de contraste del tema claro: la interfaz reutiliza colores pensados para fondo oscuro.
 // Tras cada render mide el texto contra su fondo real y marca con .on-light lo que no llega a
-// WCAG AA; assets/contraste.css lo oscurece conservando el tono. En temas oscuros no hace nada.
+// WCAG AA; assets/contraste.css lo oscurece conservando el tono. En temas oscuros solo revisa las
+// ventanas emergentes (assets/tema-claro.css da el color en ese caso).
 // Métodos de NexusHiveBrainApp (la clase base está en js/app.js).
 
 defineAppMethods({
@@ -23,9 +24,13 @@ defineAppMethods({
 
   applyContrastGuard() {
     const light = document.documentElement.classList.contains('theme-light');
+    // En temas oscuros solo se revisan las ventanas emergentes: ahí se mezclan tarjetas claras
+    // (bg-white, colores de nota…) con texto pensado para otro fondo
+    let raices = [document.body];
     if (!light) {
       document.querySelectorAll('.on-light, .on-dark').forEach(el => el.classList.remove('on-light', 'on-dark'));
-      return;
+      raices = [...document.querySelectorAll('[role="dialog"], [role="alertdialog"], .nexus-modal-wrapper:not(.hidden)')];
+      if (!raices.length) return;
     }
     const parse = c => {
       const m = /rgba?\(([^)]+)\)/.exec(c || '');
@@ -66,7 +71,7 @@ defineAppMethods({
       bgCache.set(el, bg);
       return bg;
     };
-    for (const el of document.body.querySelectorAll('*')) {
+    for (const el of raices.flatMap(r => [...r.querySelectorAll('*')])) {
       if (el.classList.contains('on-light') || el.classList.contains('on-dark')) continue;
       const hasText = [...el.childNodes].some(n => n.nodeType === 3 && /[\p{L}\d]/u.test(n.textContent));
       if (!hasText || !el.offsetParent) continue;

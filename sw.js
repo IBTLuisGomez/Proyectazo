@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nexus-orb-v3.38';
+const CACHE_NAME = 'nexus-orb-v3.40';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const ASSETS_TO_CACHE = [
   './assets/tailwind.css',
   './assets/contraste.css',
   './assets/tema-claro.css',
+  './js/arranque.js',
   './js/errores.js',
   './js/idb-store.js',
   './js/smoke-palette.js',
@@ -41,6 +42,7 @@ const ASSETS_TO_CACHE = [
   './js/app/features/movil.js',
   './js/app/features/captura.js',
   './js/app/ui/contraste.js',
+  './js/app/ui/foco.js',
   './js/app/features/fechas.js',
   './js/app/features/jarvis.js',
   './js/app/features/acompanamiento.js',

@@ -38,7 +38,7 @@ defineAppMethods({
           </div>
 
           <!-- 6. Versión de Escritorio -->
-          <div data-on-click="${accion('triggerDesktopInstall')}" class="p-4 sm:p-5 rounded-3xl bg-slate-900 border border-slate-800 hover:border-slate-700 text-left transition cursor-pointer flex items-start gap-4 group">
+          <div data-on-click="${accion('triggerDesktopInstall')}" class="pwa-install-only p-4 sm:p-5 rounded-3xl bg-slate-900 border border-slate-800 hover:border-slate-700 text-left transition cursor-pointer flex items-start gap-4 group">
             <div class="w-12 h-12 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-2xl shrink-0 group-hover:scale-105 transition">
               💻
             </div>

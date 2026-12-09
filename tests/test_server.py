@@ -189,7 +189,24 @@ def test_sync_gana_lo_mas_nuevo_y_conserva_campos(api):
     assert api.call("GET", "/api/sync")[1]["projects"]
     status, data, _ = api.call("POST", "/api/sync", {"wipe": True}, headers={"X-Confirm-Wipe": "BORRAR-TODO"})
     vacio = {"habits": [], "people": [], "expenses": [], "energy": [], "events": []}
-    assert data == {"projects": [], "inbox": [], "pensadero": [], "notas": [], "modulos": vacio}
+    assert data == {"projects": [], "inbox": [], "pensadero": [], "notas": [], "modulos": vacio,
+                    "deleted": {"projects": [], "tasks": [], "pensadero": []}}
+
+
+def test_sync_no_resucita_lo_borrado_en_otro_dispositivo(api):
+    api.login()
+    viejo = {"pensadero": [{"id": "pz1", "content": "idea", "updatedAt": "2026-01-01T00:00:00Z"}],
+             "projects": [{"id": "pr1", "name": "P", "updatedAt": "2026-01-01T00:00:00Z",
+                           "tasks": [{"id": "tk1", "title": "t", "updatedAt": "2026-01-01T00:00:00Z"}]}]}
+    api.call("POST", "/api/sync", viejo)
+    assert api.call("DELETE", "/api/pensadero/pz1")[0] == 204
+    api.call("DELETE", "/api/tasks/tk1")
+    data = api.call("POST", "/api/sync", viejo)[1]  # el móvil vuelve a subir su copia local
+    assert data["pensadero"] == [] and data["projects"][0]["tasks"] == []
+    assert data["deleted"]["pensadero"] == ["pz1"] and data["deleted"]["tasks"] == ["tk1"]
+    api.call("DELETE", "/api/projects/pr1")
+    data = api.call("POST", "/api/sync", viejo)[1]
+    assert data["projects"] == [] and data["deleted"]["projects"] == ["pr1"]
 
 
 def test_push_un_aviso_por_tarea_y_envio(api):

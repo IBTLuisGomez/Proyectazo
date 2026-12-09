@@ -64,6 +64,8 @@ defineAppMethods({
       document.body.appendChild(panel);
     }
     panel.classList.remove('hidden');
+    // El desplazamiento dentro del chat no debe arrastrar la página de fondo (sobre todo en el móvil)
+    document.body.classList.add('hb-scroll-bloqueado');
     this._jarvisMode = undefined; // se vuelve a preguntar al servidor: puede haberse configurado la IA
     this.updateJarvisVoiceButton();
     this.renderJarvisLog();
@@ -79,6 +81,7 @@ defineAppMethods({
 
   closeJarvis() {
     document.getElementById('jarvis-panel')?.classList.add('hidden');
+    document.body.classList.remove('hb-scroll-bloqueado');
     try { window.speechSynthesis?.cancel(); } catch (e) {}
   },
 

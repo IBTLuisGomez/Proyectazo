@@ -307,6 +307,24 @@ class Store:
 
     def delete_project(self, owner, project_id):
         self.db.execute("DELETE FROM projects WHERE id = ? AND owner_id = ?", (project_id, owner))
+        self._tombstone(owner, "project", project_id)
+
+    def _tombstone(self, owner, kind, item_id):
+        if not _no_id(item_id):
+            self.db.execute("INSERT OR REPLACE INTO tombstones(owner_id, kind, id, deleted_at) VALUES (?, ?, ?, ?)",
+                            (owner, kind, item_id, iso(now())))
+
+    def _is_tombstoned(self, owner, kind, item_id):
+        return not _no_id(item_id) and self.db.one(
+            "SELECT 1 FROM tombstones WHERE owner_id = ? AND kind = ? AND id = ?", (owner, kind, item_id)) is not None
+
+    def list_tombstones(self, owner):
+        out = {"projects": [], "tasks": [], "pensadero": []}
+        names = {"project": "projects", "task": "tasks", "pensadero": "pensadero"}
+        for r in self.db.query("SELECT kind, id FROM tombstones WHERE owner_id = ?", (owner,)):
+            if r["kind"] in names:
+                out[names[r["kind"]]].append(r["id"])
+        return out
 
     def skip_project(self, owner, project_id):
         doc = self._require_project(owner, project_id)
@@ -421,6 +439,7 @@ class Store:
         row = self._task_row(task_id)
         if row and row["owner_id"] == owner:
             self.db.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
+            self._tombstone(owner, "task", task_id)
 
     # ---------------- Pensadero ----------------
     def _item_row(self, table, item_id):
@@ -480,6 +499,7 @@ class Store:
 
     def delete_pensadero(self, owner, item_id):
         self.db.execute("DELETE FROM pensadero WHERE id = ? AND owner_id = ?", (item_id, owner))
+        self._tombstone(owner, "pensadero", item_id)
 
     # ---------------- Notas y listas de pendientes (tipo Keep) ----------------
     # Una nota borrada se queda como marca (deleted) para que otro dispositivo no la resucite al sincronizar.
@@ -606,14 +626,15 @@ class Store:
         epoch = parse_dt("1970-01-01T00:00:00Z")
         inbox.sort(key=lambda d: parse_dt(d.get("createdAt")) or epoch, reverse=True)
         return {"projects": self.list_projects(owner), "inbox": inbox, "pensadero": self.list_pensadero(owner),
-                "notas": self.list_notas(owner, include_deleted=True), "modulos": self.list_modulos(owner)}
+                "notas": self.list_notas(owner, include_deleted=True), "modulos": self.list_modulos(owner),
+                "deleted": self.list_tombstones(owner)}
 
     def push(self, owner, incoming):
         if not isinstance(incoming, dict):
             return self.pull(owner)
         if incoming.get("wipe") is True:
             with self.db.transaction() as conn:
-                for table in ("projects", "inbox", "pensadero", "notas", "modulos"):
+                for table in ("projects", "inbox", "pensadero", "notas", "modulos", "tombstones"):
                     conn.execute(f"DELETE FROM {table} WHERE owner_id = ?", (owner,))
             return self.pull(owner)
         for project in incoming.get("projects") or []:
@@ -639,6 +660,8 @@ class Store:
         project_id = incoming.get("id")
         row = None if _no_id(project_id) else self._project_row(project_id)
         if row is None:
+            if self._is_tombstoned(owner, "project", project_id):
+                return  # borrado en otro dispositivo: no se resucita
             if not _blank(incoming.get("name")):
                 self.save_project(owner, incoming, from_sync=True)
             return
@@ -668,6 +691,9 @@ class Store:
             row = conn.execute("SELECT t.doc, t.project_id, p.owner_id FROM tasks t JOIN projects p "
                                "ON p.id = t.project_id WHERE t.id = ?", (task_id,)).fetchone()
         if row is None:
+            if not _no_id(task_id) and conn.execute("SELECT 1 FROM tombstones WHERE owner_id = ? AND kind = 'task' "
+                                                    "AND id = ?", (owner, task_id)).fetchone():
+                return
             self._upsert_task(conn, owner, project_id, incoming, keep_dates=True)
             return
         if row["owner_id"] != owner:
@@ -691,6 +717,8 @@ class Store:
             return
         row = None if _no_id(item_id) else self._item_row("pensadero", item_id)
         if row is None:
+            if self._is_tombstoned(owner, "pensadero", item_id):
+                return  # borrado en otro dispositivo: no se resucita
             doc = normalize_dates(dict(incoming))
             doc.pop("ownerId", None)
             doc["id"] = item_id if not _no_id(item_id) else short_id("pen")

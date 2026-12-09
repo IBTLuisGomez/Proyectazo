@@ -31,7 +31,8 @@ defineAppMethods({
       }, { once: true });
     }
 
-    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone
+      || document.documentElement.dataset.installed === '1';
     const lbl = document.getElementById('pwa-btn-label');
     if (lbl) {
       if (isStandalone) {

@@ -204,7 +204,7 @@ class NexusHiveBrainApp {
       }
       this.captureEntitySignatures();
       this.saveState();
-      this.render();
+      this.renderCuandoNoEscriba();
     } else {
       this.flushIndexedDBWrite(JSON.stringify(this.state, (k, v) => this.reemplazoBaul(k, v)));
     }
@@ -496,6 +496,7 @@ class NexusHiveBrainApp {
   initDesktopInstallPrompt() {
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
+      if (document.documentElement.dataset.installed === '1') return; // ya instalada: no ofrecer instalar
       this._deferredDesktopPrompt = e;
       this.deferredPrompt = e;
       const installBtns = document.querySelectorAll('.desktop-install-btn');
@@ -574,7 +575,8 @@ class NexusHiveBrainApp {
       }
     }
 
-    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone
+      || document.documentElement.dataset.installed === '1';
     if (isStandalone) {
       this.showToast('✓ Hive Brain ya está instalado y ejecutándose como app nativa');
       const lbl = document.getElementById('pwa-btn-label');
@@ -804,6 +806,7 @@ class NexusHiveBrainApp {
       this.state.settings.theme = themeName;
       this.saveState();
     }
+    try { localStorage.setItem('nexus_theme', themeName); } catch (e) {} // lo lee js/arranque.js antes de pintar
     // Con movimiento reducido el orbe no tiene bucle: repintarlo para que adopte el tema
     if (this.shaderEngine && !this.shaderEngine.animId) this.shaderEngine.renderFrame();
   }
@@ -927,93 +930,91 @@ class NexusHiveBrainApp {
   }
 
   // --- DOCK FLOTANTE DUAL [ORBE + NEXUS IA] ARRASTRABLE (TOUCH & MOUSE CON PERSISTENCIA) ---
+  // Dock flotante [ORBE | NEXUS IA]: se arrastra desde cualquier punto (manija o botones).
+  // Pulsar y soltar sin moverse es un toque normal; si se arrastra, el clic siguiente se anula.
+  // El dock va con position: fixed propio (su <aside> es solo el ancla inicial), sin transición
+  // mientras se mueve para que no pierda el estilo ni vaya a saltos.
   initDraggableNexusFab() {
     const fab = document.getElementById('universal-nexus-fab');
-    const handle = document.getElementById('nexus-fab-handle') || fab;
-    if (!fab) return;
+    if (!fab || fab._hbArrastre) return;
+    fab._hbArrastre = true;
+    fab.style.touchAction = 'none';
+
+    const MARGEN = 8;
+    const colocar = (left, top) => {
+      const maxLeft = Math.max(MARGEN, window.innerWidth - fab.offsetWidth - MARGEN);
+      const maxTop = Math.max(MARGEN, window.innerHeight - fab.offsetHeight - MARGEN);
+      const l = Math.max(MARGEN, Math.min(left, maxLeft));
+      const t = Math.max(MARGEN, Math.min(top, maxTop));
+      fab.style.position = 'fixed';
+      fab.style.left = `${l}px`;
+      fab.style.top = `${t}px`;
+      fab.style.right = 'auto';
+      fab.style.bottom = 'auto';
+      return { left: l, top: t };
+    };
 
     // Restaurar posición previa guardada si es válida
-    const saved = localStorage.getItem('nexus_fab_pos');
-    if (saved) {
-      try {
-        const pos = JSON.parse(saved);
-        if (typeof pos.left === 'number' && typeof pos.top === 'number') {
-          const maxLeft = Math.max(16, window.innerWidth - (fab.offsetWidth || 180) - 16);
-          const maxTop = Math.max(16, window.innerHeight - (fab.offsetHeight || 50) - 16);
-          const clampLeft = Math.max(16, Math.min(pos.left, maxLeft));
-          const clampTop = Math.max(16, Math.min(pos.top, maxTop));
-          fab.style.left = `${clampLeft}px`;
-          fab.style.top = `${clampTop}px`;
-          fab.style.right = 'auto';
-          fab.style.bottom = 'auto';
-        }
-      } catch(err) {}
-    }
+    try {
+      const pos = JSON.parse(localStorage.getItem('nexus_fab_pos') || 'null');
+      if (pos && typeof pos.left === 'number' && typeof pos.top === 'number') colocar(pos.left, pos.top);
+    } catch (err) {}
 
-    let isDragging = false;
-    let startX = 0, startY = 0;
-    let initialLeft = 0, initialTop = 0;
-    let hasMoved = false;
+    let activo = null; // { id, x, y, left, top, movido }
+    let anularClic = false;
 
-    handle.onpointerdown = (e) => {
-      if (e.button !== 0 && e.pointerType === 'mouse') return;
-      try { handle.setPointerCapture(e.pointerId); } catch(err) {}
-      isDragging = true;
-      hasMoved = false;
-      startX = e.clientX;
-      startY = e.clientY;
-
+    fab.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
       const rect = fab.getBoundingClientRect();
-      initialLeft = rect.left;
-      initialTop = rect.top;
-    };
+      activo = { id: e.pointerId, x: e.clientX, y: e.clientY, left: rect.left, top: rect.top, movido: false };
+    });
 
-    handle.onpointermove = (e) => {
-      if (!isDragging) return;
-      const dx = e.clientX - startX;
-      const dy = e.clientY - startY;
+    fab.addEventListener('pointermove', (e) => {
+      if (!activo || e.pointerId !== activo.id) return;
+      const dx = e.clientX - activo.x;
+      const dy = e.clientY - activo.y;
+      if (!activo.movido) {
+        if (Math.hypot(dx, dy) < 6) return;
+        activo.movido = true;
+        // Capturar solo al empezar a arrastrar: así un toque sigue llegando al botón
+        try { fab.setPointerCapture(e.pointerId); } catch (err) {}
+        fab.style.transition = 'none';
+        fab.classList.add('fab-arrastrando');
+      }
+      e.preventDefault();
+      colocar(activo.left + dx, activo.top + dy);
+    });
 
-      if (Math.hypot(dx, dy) > 4) {
-        hasMoved = true;
-        let newLeft = initialLeft + dx;
-        let newTop = initialTop + dy;
-
-        const maxLeft = Math.max(16, window.innerWidth - fab.offsetWidth - 16);
-        const maxTop = Math.max(16, window.innerHeight - fab.offsetHeight - 16);
-
-        newLeft = Math.max(16, Math.min(newLeft, maxLeft));
-        newTop = Math.max(16, Math.min(newTop, maxTop));
-
-        fab.style.left = `${newLeft}px`;
-        fab.style.top = `${newTop}px`;
-        fab.style.right = 'auto';
-        fab.style.bottom = 'auto';
+    const terminar = (e) => {
+      if (!activo || e.pointerId !== activo.id) return;
+      const movido = activo.movido;
+      activo = null;
+      try { fab.releasePointerCapture(e.pointerId); } catch (err) {}
+      fab.style.transition = '';
+      fab.classList.remove('fab-arrastrando');
+      if (movido) {
+        anularClic = true;
+        setTimeout(() => { anularClic = false; }, 350);
+        const rect = fab.getBoundingClientRect();
+        try { localStorage.setItem('nexus_fab_pos', JSON.stringify({ left: rect.left, top: rect.top })); } catch (err) {}
       }
     };
+    fab.addEventListener('pointerup', terminar);
+    fab.addEventListener('pointercancel', terminar);
 
-    const endFabDrag = (e) => {
-      if (isDragging) {
-        isDragging = false;
-        try { handle.releasePointerCapture(e.pointerId); } catch(err) {}
-        if (hasMoved) {
-          const rect = fab.getBoundingClientRect();
-          localStorage.setItem('nexus_fab_pos', JSON.stringify({ left: rect.left, top: rect.top }));
-        }
-      }
-    };
-
-    handle.onpointerup = endFabDrag;
-    handle.onpointercancel = endFabDrag;
+    // Tras arrastrar, el clic que dispara el navegador no debe abrir el Orbe ni Nexus
+    fab.addEventListener('click', (e) => {
+      if (!anularClic) return;
+      anularClic = false;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
 
     // Auto-clamp en caso de rotación o redimensionamiento de pantalla
     window.addEventListener('resize', () => {
+      if (fab.style.position !== 'fixed') return;
       const rect = fab.getBoundingClientRect();
-      const maxLeft = Math.max(16, window.innerWidth - fab.offsetWidth - 16);
-      const maxTop = Math.max(16, window.innerHeight - fab.offsetHeight - 16);
-      if (rect.left > maxLeft || rect.top > maxTop) {
-        fab.style.left = `${Math.min(rect.left, maxLeft)}px`;
-        fab.style.top = `${Math.min(rect.top, maxTop)}px`;
-      }
+      colocar(rect.left, rect.top);
     });
   }
 
@@ -2239,6 +2240,21 @@ class NexusHiveBrainApp {
     if (!this.state.pensadero) this.state.pensadero = [];
     if (!this.state.inbox) this.state.inbox = [];
 
+    // Lo borrado en otro dispositivo (marcas del servidor) se quita aquí también; si no, se re-subiría
+    const deleted = data.deleted || {};
+    if (Array.isArray(deleted.projects) && deleted.projects.length) {
+      const ids = new Set(deleted.projects);
+      this.state.projects = this.state.projects.filter(p => !p || !ids.has(p.id));
+    }
+    if (Array.isArray(deleted.tasks) && deleted.tasks.length) {
+      const ids = new Set(deleted.tasks);
+      for (const p of this.state.projects) if (p && Array.isArray(p.tasks)) p.tasks = p.tasks.filter(t => !t || !ids.has(t.id));
+    }
+    if (Array.isArray(deleted.pensadero) && deleted.pensadero.length) {
+      const ids = new Set(deleted.pensadero);
+      this.state.pensadero = this.state.pensadero.filter(item => !item || !ids.has(item.id));
+    }
+
     for (const remote of data.projects || []) {
       if (!remote || !remote.id) continue;
       if (demoIds.has(remote.id) || this.isPendingDelete('project', remote.id)) continue;
@@ -2338,7 +2354,7 @@ class NexusHiveBrainApp {
       this.state.lastSyncAt = syncStart;
       if (full) this.state.lastFullSyncAt = syncStart;
       this.saveState();
-      this.render();
+      this.renderCuandoNoEscriba();
       if (pillText) pillText.textContent = 'En todos';
       if (showNotification) this.showToast('Listo. Este equipo quedó al día con los demás.');
     } catch (err) {
@@ -2540,7 +2556,13 @@ class NexusHiveBrainApp {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
 
+  // Repintar sin quitar el foco a quien escribe (js/app/ui/foco.js)
   render() {
+    if (typeof HBFoco === 'undefined') return this._renderVista();
+    return HBFoco.preservar(() => this._renderVista());
+  }
+
+  _renderVista() {
     const container = document.getElementById('app-view');
     if (!container) return;
 
