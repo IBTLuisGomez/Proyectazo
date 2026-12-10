@@ -2446,7 +2446,7 @@ class NexusHiveBrainApp {
         <button data-on-click="${accion('resolveRedSmoke', topRed.id)}" class="px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition flex items-center gap-1" title="Ya está" aria-label="Ya está">
           <span>✓</span> Hecho
         </button>
-        <button data-on-click="${accion('syncRedSmokeToGoogle', topRed.id, encodeURIComponent(topRed.content))}" class="px-2.5 py-1 rounded-xl theme-card-subtle border theme-border text-xs font-semibold transition" title="Ponerlo en Google Calendar" aria-label="Ponerlo en Google Calendar">
+        <button data-on-click="${accion('syncRedSmokeToGoogle', topRed.id, encodeURIComponent(topRed.content))}" class="px-2.5 py-1 rounded-xl theme-card-subtle border theme-border text-xs font-semibold transition" title="Agendar" aria-label="Agendar">
           📅
         </button>
         <button data-on-click="${accion('verHumoRojoEnPensadero')}" class="px-2.5 py-1 rounded-xl theme-card-subtle border theme-border text-xs font-semibold transition">

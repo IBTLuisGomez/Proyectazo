@@ -2021,7 +2021,7 @@
     </div>
   </div>
 
-  <!-- 8. MODAL: SINCRONIZACIÓN INTELIGENTE CON EL CALENDARIO (GAP FILLING & BUFFERS) -->
+  <!-- 8. MODAL: AGENDAR UN BLOQUE (en la Agenda o en Google Calendar) -->
   <div id="modal-gap-filling" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
     <div class="theme-card border rounded-3xl max-w-lg w-full p-6 shadow-2xl relative fade-enter text-left">
       <div class="flex items-start justify-between mb-4 pb-3 border-b theme-border">
@@ -2030,14 +2030,11 @@
             📅
           </div>
           <div>
-            <h3 class="text-base font-display font-extrabold flex items-center gap-2">
-              <span>Gap Filling & Buffers de 15 min</span>
-              <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/30">Google Calendar</span>
-            </h3>
-            <p class="text-[11px] theme-text-muted">Colchón de transición para prevenir parálisis por cambio de contexto</p>
+            <h3 class="text-base font-display font-extrabold">Agendar un bloque</h3>
+            <p class="text-[11px] theme-text-muted">Con margen para empezar y para cerrar</p>
           </div>
         </div>
-        <button data-on-click='["closeModal", "modal-gap-filling"]' class="w-8 h-8 rounded-full theme-card-subtle theme-text-muted hover:text-white flex items-center justify-center text-sm">✕</button>
+        <button data-on-click='["closeModal", "modal-gap-filling"]' aria-label="Cerrar" class="w-8 h-8 rounded-full theme-card-subtle theme-text-muted hover:text-white flex items-center justify-center text-sm">✕</button>
       </div>
 
       <div id="gap-filling-body" class="space-y-4 text-xs">

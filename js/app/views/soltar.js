@@ -1341,7 +1341,7 @@ defineAppMethods({
 
     // Extras del color que no son la acción principal
     const extras = [];
-    if (item.category === 'humo_rojo') extras.push(`<button data-on-click="${accion('syncRedSmokeToGoogle', id, this.uriArg(item.content))}" class="${menuBtn}">📅 Sincronizar con Google</button>`);
+    if (item.category === 'humo_rojo') extras.push(`<button data-on-click="${accion('syncRedSmokeToGoogle', id, this.uriArg(item.content))}" class="${menuBtn}">📅 Agendar</button>`);
     if (item.category === 'humo_tarea') extras.push(`<button data-on-click="${accion('openScheduleEmailModal', id, item.content)}" class="${menuBtn}">⏰ Programar recordatorio</button>`);
     const notasVisibles = NotasCore.visibles(this.state.notas || []);
 

@@ -260,7 +260,7 @@ defineAppMethods({
       if (this.moduloActivo('habitos')) lines.push(`Hábitos: ${nombres('habits')}`);
       if (this.moduloActivo('personas')) lines.push(`Personas: ${nombres('people')}`);
       if (this.moduloActivo('finanzas')) lines.push('Finanzas rápidas: encendido');
-      if (this.moduloActivo('agenda')) {
+      if ((this.moduloActivo('agenda') && this.state?.settings?.agenda?.nexus !== false)) {
         const hoy = AgendaCore.proximos(this.modVivos('events'), Date.now(), 1).slice(0, 5);
         lines.push(`Agenda de hoy: ${hoy.map(e => `${e.title}${e.allDay ? '' : ` ${AgendaCore.hora(e.start)}`}`).join('; ') || 'nada'}`);
       }
@@ -490,6 +490,7 @@ defineAppMethods({
         }
         case 'ver_agenda': {
           if (!this.moduloActivo('agenda')) return fail('El módulo Agenda está apagado. Se enciende en Repasar → Ajustes → Módulos.');
+          if (!(this.moduloActivo('agenda') && this.state?.settings?.agenda?.nexus !== false)) return fail('La persona pidió que Nexus no vea su agenda (se cambia en la ficha Agenda).');
           const dias = Math.min(30, Math.max(1, Math.round(Number(input.dias)) || 7));
           const lista = AgendaCore.proximos(this.modVivos('events'), Date.now(), dias).slice(0, 30);
           return ok(lista.map(e => `${e.title}: ${e.allDay ? `${e.start.slice(0, 10)} (todo el día)` : `${e.start} a ${e.end}`}`).join('\n') || `Nada en ${dias} ${dias === 1 ? 'día' : 'días'}.`);
@@ -605,6 +606,7 @@ defineAppMethods({
         }
         case 'quitar_evento': {
           if (!this.moduloActivo('agenda')) return fail('El módulo Agenda está apagado. Se enciende en Repasar → Ajustes → Módulos.');
+          if (!(this.moduloActivo('agenda') && this.state?.settings?.agenda?.nexus !== false)) return fail('La persona pidió que Nexus no vea su agenda (se cambia en la ficha Agenda).');
           const n = str(input.titulo, 120).toLowerCase();
           const futuros = AgendaCore.proximos(this.modVivos('events'), Date.now(), 90);
           const evento = n && (futuros.find(e => e.title.toLowerCase() === n) || futuros.find(e => e.title.toLowerCase().includes(n)));
@@ -664,6 +666,7 @@ defineAppMethods({
         }
         case 'tiempo_libre': {
           if (!this.moduloActivo('agenda')) return fail('El módulo Agenda está apagado. Se enciende en Repasar → Ajustes → Módulos.');
+          if (!(this.moduloActivo('agenda') && this.state?.settings?.agenda?.nexus !== false)) return fail('La persona pidió que Nexus no vea su agenda (se cambia en la ficha Agenda).');
           const h = AgendaCore.hueco(this.modVivos('events'), Date.now());
           if (!h) return ok('No hay más eventos con hora hoy: el resto del día está libre.');
           if (h.ahora) return ok(`Ahora mismo estás en: ${h.ahora.title}.`);
@@ -873,7 +876,7 @@ defineAppMethods({
         }
         case 'buscar': {
           // Los gastos y las notas sobre personas no salen del dispositivo
-          const items = BuscarCore.indice(this.state, id => id === 'agenda' && this.moduloActivo(id));
+          const items = BuscarCore.indice(this.state, id => id === 'agenda' && (this.moduloActivo('agenda') && this.state?.settings?.agenda?.nexus !== false));
           const r = BuscarCore.buscar(items, str(input.texto, 100), 8);
           return ok(r.map(x => `${x.icono} ${x.texto.slice(0, 200)} (${x.extra.slice(0, 120)})`).join('\n') || 'Nada con eso.');
         }
