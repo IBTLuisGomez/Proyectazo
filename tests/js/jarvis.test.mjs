@@ -276,7 +276,7 @@ test('Nexus y la agenda: apunta, consulta y busca sin sacar el Baúl, gastos ni 
 
 test('Fases 53-57: completar tareas y consultar Soltar, hábitos, personas y gastos', () => {
   const app = appConModulos(['habitos', 'personas', 'finanzas']);
-  app.moveTaskToColumn = (pid, tid, col) => { app.state.projects.find(p => p.id === pid).tasks.find(t => t.id === tid).column = col; };
+  app.moveTaskToColumn = (pid, tid, col) => { app.state.projects.find(p => p.id === pid).tasks.find(t => t.id === tid).column = col; return true; };
   assert.match(run(app, 'completar_tarea', { proyecto: null, tarea: 'paper' }).content, /Hecha: Leer paper \(CytoHelix\)/);
   assert.equal(app.state.projects[0].tasks[0].column, 'victorias');
   assert.equal(run(app, 'completar_tarea', { proyecto: null, tarea: 'paper' }).is_error, true, 'ya estaba hecha');
@@ -333,10 +333,15 @@ test('Fase 60: la copia JSON guarda los datos y nada más', () => {
 
 test('Fases 63-68: mover tareas, resolver pensamientos, energía, crear hábitos y personas, quitar gasto', () => {
   const app = appConModulos(['habitos', 'personas', 'finanzas']);
-  app.moveTaskToColumn = (pid, tid, col) => { app.state.projects.find(p => p.id === pid).tasks.find(t => t.id === tid).column = col; };
+  app.moveTaskToColumn = (pid, tid, col) => { app.state.projects.find(p => p.id === pid).tasks.find(t => t.id === tid).column = col; return true; };
   assert.match(run(app, 'mover_tarea', { proyecto: null, tarea: 'paper', columna: 'enfoco' }).content, /En foco/);
   assert.equal(app.state.projects[0].tasks[0].column, 'enfoco');
   assert.equal(run(app, 'mover_tarea', { proyecto: null, tarea: 'paper', columna: 'victorias' }).is_error, true);
+  // moveTaskToColumn devuelve false con el foco lleno (límite de 3 en toda la cuenta): Jarvis no lo da por hecho
+  const mover = app.moveTaskToColumn;
+  app.moveTaskToColumn = () => false;
+  assert.equal(run(app, 'mover_tarea', { proyecto: null, tarea: 'paper', columna: 'proximo' }).is_error, true);
+  app.moveTaskToColumn = mover;
 
   app.saveState = () => app.calls.push(['save']);
   app.state.pensadero = [{ content: 'Pagar la luz' }];
@@ -466,7 +471,7 @@ test('Fases 83-91: el día, proyectos, Ahora, tiempo libre, listas y quitar de m
 
 test('Fases 93-101: deshacer, listas enteras, personas, hábitos, gastos, foco, semana y etiquetas', () => {
   const app = appConModulos(['personas', 'habitos', 'finanzas']);
-  app.moveTaskToColumn = (pid, tid, col) => { app.state.projects.find(p => p.id === pid).tasks.find(t => t.id === tid).column = col; };
+  app.moveTaskToColumn = (pid, tid, col) => { app.state.projects.find(p => p.id === pid).tasks.find(t => t.id === tid).column = col; return true; };
   assert.equal(run(app, 'deshacer_tarea', { tarea: 'paper' }).is_error, true);
   app.state.projects[0].tasks[0].column = 'victorias';
   assert.match(run(app, 'deshacer_tarea', { tarea: 'paper' }).content, /vuelve a Próximo paso/);
