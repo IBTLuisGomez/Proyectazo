@@ -63,6 +63,7 @@ defineAppMethods({
     if (!this._baulSellos) this._baulSellos = new Map();
     if (!this._baulFirmas) this._baulFirmas = new Map();
     let cambios = false;
+    let fallidos = 0;
     for (const [, item] of this._elementosBaul()) {
       if (!item.inBaul || !item.baulSellado) continue;
       const conocido = this._baulSellos.get(item.id);
@@ -77,10 +78,12 @@ defineAppMethods({
         this._baulFirmas.set(item.id, JSON.stringify(BaulCore.contenido(item)));
         cambios = true;
       } catch (e) {
+        fallidos++;
         console.warn('No se pudo abrir un elemento del Baúl:', item.id);
       }
     }
-    if (cambios && this.currentView === 'baul') this.render();
+    this.baulNoAbiertos = fallidos;
+    if ((cambios || fallidos) && this.currentView === 'baul') this.render();
   },
 
   // Vuelve a cifrar lo que cambió mientras el Baúl estaba abierto. Lo que salió del Baúl queda en claro.
@@ -182,9 +185,112 @@ defineAppMethods({
       validar: v => BaulCore.validarFrase(v)
     });
     if (frase === null) return false;
-    if (await this.desbloquearBaul(frase)) return true;
+    const espera = this.baulEsperaRestante();
+    if (espera) { this.avisar(`Demasiados intentos. Espera ${espera} s.`); return false; }
+    if (await this.intentarFraseBaul(frase)) return true;
     this.avisar('Frase incorrecta.');
     return false;
+  },
+
+  // Segundos que faltan para poder volver a probar la frase (0 = ya se puede)
+  baulEsperaRestante(ahora = Date.now()) {
+    return Math.max(0, Math.ceil(((this._baulEsperaHasta || 0) - ahora) / 1000));
+  },
+
+  // Prueba la frase y lleva la cuenta de fallos: tras 5 seguidos, 5 s de espera; tras 8, 30 s. Nunca bloquea del todo.
+  async intentarFraseBaul(frase) {
+    const ok = await this.desbloquearBaul(frase);
+    if (ok) {
+      this._baulFallos = 0;
+      this._baulEsperaHasta = 0;
+      return true;
+    }
+    this._baulFallos = (this._baulFallos || 0) + 1;
+    if (this._baulFallos >= 5) this._baulEsperaHasta = Date.now() + (this._baulFallos >= 8 ? 30000 : 5000);
+    return false;
+  },
+
+  // --- Acciones sobre lo guardado (todas se pueden deshacer: principio 3) ---
+
+  _refrescarBaul() {
+    if (this.currentView === 'baul' && typeof this.viewTarget === 'function') {
+      const container = this.viewTarget();
+      if (container) this.renderViewBaul(container);
+    }
+  },
+
+  // Borra un pensamiento del Baúl también en el servidor (si no, la siguiente sincronización lo traería de vuelta).
+  // «Deshacer» lo vuelve a crear con un id nuevo (el viejo queda borrado en el servidor) y cifrado.
+  deleteBaulThought(id) {
+    const lista = this.state.pensadero || [];
+    const item = lista.find(x => x && x.id === id);
+    if (!item) return;
+    const copia = BaulCore.contenido(item);
+    this.state.pensadero = lista.filter(x => x.id !== id);
+    if (this._baulSellos) this._baulSellos.delete(id);
+    if (this._baulFirmas) this._baulFirmas.delete(id);
+    this.saveState();
+    this.deleteOnServer('pensadero', id);
+    this._refrescarBaul();
+    this.showToast('🗑️ Borrado del Baúl.', () => {
+      if (!this.baulAbierto()) return this.avisar('Abre el Baúl para recuperarlo.');
+      this.state.pensadero = this.state.pensadero || [];
+      this.state.pensadero.unshift({ ...copia, id: this.uid(), inBaul: true });
+      this.saveState();
+      this._refrescarBaul();
+    }, 'Deshacer');
+  },
+
+  // Sacar del Baúl lo deja sin cifrar: se avisa y se puede deshacer mientras el Baúl siga abierto
+  sacarDelBaul(coleccion, id) {
+    const item = (this.state?.[coleccion] || []).find(x => x && x.id === id);
+    if (!item) return;
+    item.inBaul = false;
+    this.saveState();
+    this._refrescarBaul();
+    const destino = coleccion === 'projects' ? 'Proyectos' : 'Soltar';
+    this.showToast(`📤 Fuera del Baúl, ya sin cifrar (en ${destino}).`, async () => {
+      if (!this.baulAbierto()) return this.avisar('Abre el Baúl y vuelve a guardarlo.');
+      item.inBaul = true;
+      this.saveState();
+      await this.resellarBaul();
+      this._refrescarBaul();
+    }, 'Deshacer');
+  },
+
+  unbaulThought(id) { this.sacarDelBaul('pensadero', id); },
+  unbaulProject(id) { this.sacarDelBaul('projects', id); },
+
+  // Cierre automático: tras N minutos sin tocar nada (ajuste baulCierreMin: 1, 5 o 15; 5 por defecto)
+  // y 1 minuto después de ocultar la app o cambiar de pestaña.
+  baulMinutosCierre() {
+    const m = Number(this.state?.settings?.baulCierreMin);
+    return [1, 5, 15].includes(m) ? m : 5;
+  },
+
+  instalarCierreBaul() {
+    if (this._cierreBaulInstalado || typeof document === 'undefined') return;
+    this._cierreBaulInstalado = true;
+    const actividad = () => { this._baulUltimaActividad = Date.now(); };
+    ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev => document.addEventListener(ev, actividad, { passive: true, capture: true }));
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this._baulOcultoDesde = Date.now();
+      else { this.revisarCierreBaul(); this._baulOcultoDesde = 0; }
+    });
+    actividad();
+    setInterval(() => this.revisarCierreBaul(), 15000);
+  },
+
+  baulDebeCerrarse(ahora = Date.now()) {
+    if (!this.baulAbierto()) return false;
+    const inactivo = ahora - (this._baulUltimaActividad || ahora);
+    if (inactivo >= this.baulMinutosCierre() * 60000) return true;
+    return !!this._baulOcultoDesde && ahora - this._baulOcultoDesde >= 60000;
+  },
+
+  async revisarCierreBaul() {
+    if (!this.baulDebeCerrarse()) return;
+    await this.lockBaul({ automatico: true });
   },
 
   // Las escrituras directas al servidor de algo del Baúl se cancelan: viaja solo cifrado, con la sincronización

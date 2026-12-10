@@ -43,7 +43,7 @@ defineAppMethods({
 
   refrescarNotas() {
     if (this.currentView === 'notas') this.renderNotasGrid();
-    if (this.currentView === 'baul' && this.baulUnlocked && this.baulTab === 'listas' && !this.notaAbiertaId) this.render();
+    if (this.currentView === 'baul' && this.baulUnlocked && this.baulTab === 'notas' && !this.notaAbiertaId) this.render();
     // Repintar el editor (p. ej. tras sincronizar) sin quitar el foco al campo en el que se escribe
     if (this.notaAbiertaId) {
       if (typeof HBFoco !== 'undefined') HBFoco.preservar(() => this.renderNotaEditor());

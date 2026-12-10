@@ -9,7 +9,7 @@ Una persona con TDAH que lleva varios proyectos a la vez. La app debe **quitar d
 1. **Una pantalla, una decisión.** Nunca listas largas como primera vista.
 2. **Sin culpa.** Nada de contadores rojos acumulados; posponer e hibernar son acciones normales.
 3. **Todo se puede deshacer.**
-4. **Local primero.** Funciona sin red; la IA en la nube es opcional y está apagada por defecto. El Baúl nunca sale del dispositivo.
+4. **Local primero.** Funciona sin red; la IA en la nube es opcional y está apagada por defecto. El Baúl se cifra en el dispositivo con una frase y solo viaja cifrado: ni el servidor puede leerlo.
 5. **Capturar en 1 segundo** desde cualquier sitio: orbe (mantener para hablar), Ctrl+Shift+Espacio, compartir en Android.
 
 ## Las 3 secciones
@@ -94,7 +94,7 @@ Principio: los resúmenes cuentan lo hecho, nunca lo que falta; los avisos se of
 Detalle técnico: `HistorialCore` en `js/app/views/bitacora-radar.js`; `BuscarCore` en `js/app/features/buscar.js`.
 
 ## Funciones TDAH que se mantienen
-Límite de tareas en curso, modo Zen con temporizador y ruido marrón, Checkout/cierre de sesión, reactivar o hibernar proyectos sin culpa, deconstruir metas en micro-pasos, avisos push, Baúl con PIN.
+Límite de tareas en curso, modo Zen con temporizador y ruido marrón, Checkout/cierre de sesión, reactivar o hibernar proyectos sin culpa, deconstruir metas en micro-pasos, avisos push, Baúl cifrado con frase.
 
 ## Nexus (asistente)
 Se abre con el botón 🤖/🎙️ flotante, desde Ajustes o desde el aviso del resumen diario. Se habla o se escribe en lenguaje normal.

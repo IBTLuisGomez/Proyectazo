@@ -1095,7 +1095,7 @@
 
   <!-- ================= MODALS ================= -->
 
-  <!-- MODAL: DESBLOQUEO DEL BAÚL CONFIDENCIAL (CÓDIGO DE ACCESO) -->
+  <!-- MODAL: ABRIR EL BAÚL (FRASE) -->
   <div id="modal-baul-unlock" class="hidden nexus-modal-wrapper">
     <div class="nexus-modal-container max-w-xs theme-card border border-amber-500/40 shadow-2xl fade-enter text-center p-6 space-y-4">
       <div class="w-16 h-16 mx-auto rounded-3xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-3xl shadow-lg shadow-amber-500/20">
@@ -1103,8 +1103,8 @@
       </div>
 
       <div>
-        <h3 class="text-lg font-display font-bold text-white">Baúl Confidencial</h3>
-        <p id="baul-unlock-hint" class="text-xs text-slate-400 mt-1">Ingresa el código numérico de seguridad para acceder a tus pensamientos y proyectos privados.</p>
+        <h3 class="text-lg font-display font-bold">Baúl</h3>
+        <p id="baul-unlock-hint" class="text-xs theme-text-muted mt-1">Escribe la frase de tu Baúl.</p>
       </div>
 
       <div class="space-y-3">
@@ -1118,11 +1118,11 @@
         <p id="baul-unlock-error" class="hidden text-xs text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-xl px-2.5 py-1.5" role="alert"></p>
 
         <button type="button" id="baul-unlock-boton" data-on-click='["submitBaulUnlock"]' class="w-full min-h-[44px] rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 text-sm font-bold active:scale-95 transition">Abrir</button>
-        <p class="text-[11px] theme-text-muted">🔐 Cifrado en tu dispositivo (AES-256). Nadie más, ni el servidor, puede leerlo.</p>
+        <p class="text-[11px] theme-text-muted">🔐 Se cifra en tu dispositivo y se sincroniza cifrado. Solo tu frase lo abre: ni el servidor puede leerlo.</p>
       </div>
 
       <div class="flex items-center justify-between pt-2 text-xs">
-        <button type="button" data-on-click='["closeModal", "modal-baul-unlock"]' class="w-full py-2 rounded-xl bg-slate-900 text-slate-400 hover:text-white transition">
+        <button type="button" data-on-click='["closeModal", "modal-baul-unlock"]' class="w-full min-h-[44px] rounded-xl theme-card-subtle border theme-border theme-text-muted transition">
           Cancelar
         </button>
       </div>
@@ -1570,6 +1570,15 @@
             <div class="space-y-2 pt-3 border-t theme-border">
               <span class="block text-[11px] font-semibold theme-text-muted">2. Frase del Baúl</span>
               <p class="text-[11px] theme-text-muted">El Baúl se cifra con tu frase. Cambiarla vuelve a cifrar todo.</p>
+              <label class="flex items-center justify-between gap-2 text-[11px] theme-text-muted">
+                <span>Cerrar el Baúl tras</span>
+                <select id="settings-baul-cierre" data-on-change='["setBaulCierre", "$value"]' aria-label="Cerrar el Baúl tras unos minutos sin usarlo"
+                  class="min-h-[40px] px-2 rounded-lg theme-card-subtle border theme-border text-xs">
+                  <option value="1">1 min sin usarlo</option>
+                  <option value="5">5 min sin usarlo</option>
+                  <option value="15">15 min sin usarlo</option>
+                </select>
+              </label>
               <button type="button" id="settings-save-baul-btn" data-on-click='["saveBaulCodeFromSettings"]' class="w-full min-h-[44px] rounded-xl border theme-border font-semibold text-sm transition hover:bg-amber-500/10">
                 🔐 Cambiar la frase del Baúl
               </button>
