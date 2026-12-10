@@ -17,6 +17,9 @@ const JARVIS = {
   EFFORTS: ['XS', 'S', 'M', 'L']
 };
 
+// Finanzas rápidas: importes y conceptos solo salen hacia la IA si la persona lo permite (Ajustes de Finanzas)
+const SIN_PERMISO_GASTOS = 'La persona no ha dado permiso para que veas sus gastos. Si quiere, lo activa en la ficha Finanzas rápidas → Ajustes → «Nexus puede ver mis gastos».';
+
 function jarvisRead(key, fallback) {
   try { const v = JSON.parse(localStorage.getItem(key)); return v ?? fallback; } catch (e) { return fallback; }
 }
@@ -259,7 +262,7 @@ defineAppMethods({
       const nombres = col => this.modVivos(col).map(d => d.name).filter(Boolean).slice(0, 20).join(', ') || 'ninguno';
       if (this.moduloActivo('habitos')) lines.push(`Hábitos: ${nombres('habits')}`);
       if (this.moduloActivo('personas')) lines.push(`Personas: ${nombres('people')}`);
-      if (this.moduloActivo('finanzas')) lines.push('Finanzas rápidas: encendido');
+      if (this.moduloActivo('finanzas')) lines.push(`Finanzas rápidas: encendido${this.gastosVisiblesParaNexus && this.gastosVisiblesParaNexus() ? '' : ' (puedes apuntar gastos, pero no ver importes)'}`);
       if (this.moduloActivo('agenda')) {
         const hoy = AgendaCore.proximos(this.modVivos('events'), Date.now(), 1).slice(0, 5);
         lines.push(`Agenda de hoy: ${hoy.map(e => `${e.title}${e.allDay ? '' : ` ${AgendaCore.hora(e.start)}`}`).join('; ') || 'nada'}`);
@@ -271,6 +274,11 @@ defineAppMethods({
   },
 
   // Lista por nombre: exacto primero, después por coincidencia parcial ("compra" encuentra "Compras")
+  _nexusVeGastos() {
+    if (typeof this.finanzasPreparar === 'function') this.finanzasPreparar();
+    return typeof this.gastosVisiblesParaNexus === 'function' && this.gastosVisiblesParaNexus();
+  },
+
   jarvisFindList(nombre) {
     const n = String(nombre || '').trim().toLowerCase();
     if (!n) return null;
@@ -464,6 +472,8 @@ defineAppMethods({
           if (!this.moduloActivo('finanzas')) return fail('El módulo Finanzas rápidas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
           const gasto = this.apuntarGasto({ amount: input.cantidad, note: str(input.concepto, 80) }, { silent: true });
           if (!gasto) return fail('Importe no válido.');
+          // Sin permiso en Ajustes de Finanzas, ningún total sale del dispositivo
+          if (!this._nexusVeGastos()) return ok('Gasto apuntado.');
           const t = FinanzasCore.totales(this.modVivos('expenses'), Date.now());
           return ok(`Gasto apuntado: ${FinanzasCore.dinero(gasto.amount)} en ${gasto.note}. Esta semana: ${FinanzasCore.dinero(t.semana)}.`);
         }
@@ -550,6 +560,7 @@ defineAppMethods({
           const [ultimo] = FinanzasCore.recientes(this.modVivos('expenses'), 1);
           if (!ultimo) return fail('No hay gastos.');
           this.borrarGasto(ultimo.id, true);
+          if (!this._nexusVeGastos()) return ok('Quitado el último gasto apuntado.');
           return ok(`Quitado: ${FinanzasCore.dinero(ultimo.amount)} en ${ultimo.note}.`);
         }
         // Fases 73 a 79: corregir tareas, listas y agenda; mirar lo logrado y la energía
@@ -744,12 +755,13 @@ defineAppMethods({
         }
         case 'gastos_de': {
           if (!this.moduloActivo('finanzas')) return fail('El módulo Finanzas rápidas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
+          if (!this._nexusVeGastos()) return fail(SIN_PERMISO_GASTOS);
           const n = str(input.texto, 80).toLowerCase();
           if (!n) return fail('Falta qué buscar.');
           const desde = FinanzasCore.inicioMes(Date.now());
           const lista = this.modVivos('expenses').filter(g => new Date(g.createdAt).getTime() >= desde && (g.category === n || String(g.note).toLowerCase().includes(n)));
           if (!lista.length) return ok(`Nada de "${str(input.texto)}" este mes.`);
-          const total = lista.reduce((s, g) => s + g.amount, 0);
+          const total = lista.reduce((s, g) => s + FinanzasCore.importe(g), 0);
           return ok(`${lista.length} ${lista.length === 1 ? 'gasto' : 'gastos'} este mes, ${FinanzasCore.dinero(total)} en total.`);
         }
         case 'pausar_foco': {
@@ -866,6 +878,7 @@ defineAppMethods({
         }
         case 'ver_gastos': {
           if (!this.moduloActivo('finanzas')) return fail('El módulo Finanzas rápidas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
+          if (!this._nexusVeGastos()) return fail(SIN_PERMISO_GASTOS);
           const t = FinanzasCore.totales(this.modVivos('expenses'), Date.now());
           const mayores = FinanzasCore.mayores(this.modVivos('expenses'), Date.now(), 3).map(g => `${g.note} ${FinanzasCore.dinero(g.amount)}`).join(', ');
           const cats = t.porCategoria.slice(0, 5).map(c => `${c.categoria} ${FinanzasCore.dinero(c.total)} (${c.pct}%)`).join(', ');

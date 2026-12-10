@@ -167,6 +167,50 @@ test('finanzas: totales de la semana y del mes, por categoría', () => {
   assert.deepEqual(FinanzasCore.recientes(gastos, 2).map(x => x.note), ['café', 'super']);
 });
 
+test('finanzas: categorías por palabra completa y «Gasto» sin concepto va a otros', () => {
+  for (const [nota, cat] of [['pantalones', 'otros'], ['aguacate', 'otros'], ['barbería', 'otros'], ['tacos', 'comida'], ['cafés', 'comida'], ['bar', 'ocio'], ['gasolina', 'transporte'], ['luz', 'casa'], ['farmacia', 'salud']]) {
+    assert.equal(FinanzasCore.categoria(nota), cat, nota);
+  }
+  assert.equal(FinanzasCore.crear(FinanzasCore.interpretar('gasté 200')).category, 'otros');
+  assert.equal(FinanzasCore.crear({ amount: 5, note: 'x', category: 'salud' }).category, 'salud');
+  assert.equal(FinanzasCore.crear({ amount: 5, note: 'café', category: 'inventada' }).category, 'comida');
+});
+
+test('finanzas: «ayer» y «anteayer» ponen el gasto en su día', () => {
+  assert.deepEqual(FinanzasCore.interpretar('ayer café 65'), { amount: 65, note: 'café', diasAtras: 1 });
+  assert.deepEqual(FinanzasCore.interpretar('gasté 200 en super anteayer'), { amount: 200, note: 'super', diasAtras: 2 });
+  assert.deepEqual(FinanzasCore.interpretar('gasté 200 en super ayer', { estricto: true }), { amount: 200, note: 'super', diasAtras: 1 });
+  const ahora = new Date(AHORA).toISOString();
+  const g = FinanzasCore.crear({ amount: 65, note: 'café', diasAtras: 1 }, ahora);
+  assert.equal(new Date(g.createdAt).getTime(), AHORA - DIA);
+  assert.equal(g.updatedAt, ahora);
+});
+
+test('finanzas: editar importe, concepto, categoría y día', () => {
+  const g = FinanzasCore.crear({ amount: 6500, note: 'café' }, new Date(AHORA).toISOString());
+  const e = FinanzasCore.editar(g, { amount: '65', note: ' café con Ana ', category: 'ocio', dia: '2026-11-20' });
+  assert.deepEqual([e.amount, e.note, e.category, e.id], [65, 'café con Ana', 'ocio', g.id]);
+  assert.equal(FinanzasCore.claveDia(e.createdAt), '2026-11-20');
+  assert.equal(new Date(e.createdAt).getHours(), 12, 'conserva la hora');
+  assert.equal(FinanzasCore.editar(g, { amount: 'abc' }), null);
+  assert.equal(FinanzasCore.editar(g, { category: 'rara' }).category, 'comida');
+});
+
+test('finanzas: mes a mes, importes de otro dispositivo como texto y moneda', () => {
+  const g = (amount, note, diasAtras) => FinanzasCore.crear({ amount, note }, new Date(AHORA - diasAtras * DIA).toISOString());
+  const gastos = [g(65, 'café', 0), g(120, 'uber', 30), { ...g(1, 'x', 1), amount: '40' }, { ...g(1, 'y', 1), amount: 'nada' }];
+  const t = FinanzasCore.totales(gastos, AHORA);
+  assert.equal(t.mes, 105, 'el texto «40» suma como número y «nada» no cuenta');
+  const anterior = FinanzasCore.delMes(gastos, AHORA, -1);
+  assert.deepEqual([anterior.total, anterior.gastos.map(x => x.note)], [120, ['uber']]);
+  assert.match(anterior.nombre, /octubre de 2026/);
+  assert.equal(FinanzasCore.delMes(gastos, AHORA, 0).gastos.length, 2);
+  assert.equal(FinanzasCore.dinero(1200.5), '$1,200.5');
+  assert.equal(FinanzasCore.setMoneda('EUR'), 'EUR');
+  assert.match(FinanzasCore.dinero(65), /65\s€/);
+  assert.equal(FinanzasCore.setMoneda('XXX'), 'MXN', 'moneda desconocida: la de siempre');
+});
+
 // ---------------- Interfaz sobre un DOM mínimo ----------------
 class El {
   constructor(value = '') { this.value = value; this._html = ''; }
@@ -287,6 +331,44 @@ test('personas en la app: sugerencia en Ahora y «hablamos hoy»', () => {
   assert.equal(app.modVivos('people').length, 0);
 });
 
+test('finanzas en la app: editar con un toque, ajustes y mes anterior', () => {
+  const app = fakeApp(['finanzas']);
+  app.currentView = 'mod-finanzas';
+  const gasto = app.apuntarGasto({ amount: 6500, note: 'cafe' });
+  app.editarGasto(gasto.id);
+  const panel = new El();
+  app.renderViewFinanzas(panel);
+  assert.match(panel.innerHTML, /gasto-ed-importe/);
+  comprobarAcciones(app, panel.innerHTML);
+  Object.assign(els, { 'gasto-ed-nota': new El('café'), 'gasto-ed-importe': new El('$65'), 'gasto-ed-cat': new El('comida'), 'gasto-ed-dia': new El(FinanzasCore.claveDia(gasto.createdAt)) });
+  app.guardarEdicionGasto(gasto.id, { preventDefault() {} });
+  assert.deepEqual(app.modVivos('expenses').map(g => [g.amount, g.note]), [[65, 'café']]);
+  assert.equal(app._gastoEditando, null);
+  app.toasts.at(-1).cb();
+  assert.equal(app.modVivos('expenses')[0].amount, 6500, 'la edición se puede deshacer');
+  els['gasto-ed-importe'] = new El('nada');
+  app.guardarEdicionGasto(gasto.id, {});
+  assert.match(app.toasts.at(-1).m, /importe no vale/);
+
+  app.setAjusteFinanzas('gastoAlto', '1000');
+  app.setAjusteFinanzas('moneda', 'EUR');
+  assert.deepEqual([app.state.settings.gastoAlto, app.state.settings.moneda], [1000, 'EUR']);
+  assert.equal(app.apuntarGasto({ amount: 900, note: 'zapatos' }).askImpulse, undefined, 'por debajo del umbral elegido no pregunta');
+  app.renderViewFinanzas(panel);
+  assert.match(panel.innerHTML, /€/);
+  app.setAjusteFinanzas('moneda', 'MXN');
+  assert.equal(app.gastosVisiblesParaNexus(), false, 'apagado por defecto');
+  app.setAjusteFinanzas('gastosNexus', true);
+  assert.equal(app.gastosVisiblesParaNexus(), true);
+
+  app.cambiarMesFinanzas(-1);
+  app.renderViewFinanzas(panel);
+  assert.match(panel.innerHTML, /Nada apuntado en/);
+  app.cambiarMesFinanzas(1);
+  app.cambiarMesFinanzas(1);
+  assert.equal(app._finMes, 0, 'no se pasa del mes actual');
+});
+
 test('finanzas en la app: apuntar, pregunta suave en gastos altos y captura desde Soltar', () => {
   const app = fakeApp(['finanzas']);
   app.currentView = 'mod-finanzas';
@@ -299,10 +381,21 @@ test('finanzas en la app: apuntar, pregunta suave en gastos altos y captura desd
   assert.match(app.toasts.at(-1).m, /No veo el importe/);
   assert.equal(app.modVivos('expenses').length, 1);
 
+  // Gasto alto: el toast deja deshacer (un «café 6500» se corrige) y la pregunta queda en la fila
+  app.apuntarGasto({ amount: 6500, note: 'café' });
+  assert.equal(app.toasts.at(-1).label, 'Deshacer');
+  app.toasts.at(-1).cb();
+  assert.equal(app.modVivos('expenses').length, 1, 'deshecho');
   app.apuntarGasto({ amount: 900, note: 'audífonos' });
   assert.match(app.toasts.at(-1).m, /¿Dopamina rápida o necesidad\?/);
-  app.toasts.at(-1).cb();
-  assert.equal(app.modVivos('expenses').find(g => g.note === 'audífonos').impulse, true);
+  assert.equal(app.toasts.at(-1).label, 'Deshacer');
+  const pendiente = new El();
+  app.renderViewFinanzas(pendiente);
+  assert.match(pendiente.innerHTML, /responderImpulso/);
+  const alto = app.modVivos('expenses').find(g => g.note === 'audífonos');
+  assert.equal(alto.askImpulse, true);
+  app.responderImpulso(alto.id, true);
+  assert.deepEqual([app.modVivos('expenses').find(g => g.note === 'audífonos').impulse, app.modVivos('expenses').find(g => g.note === 'audífonos').askImpulse], [true, false]);
 
   const panel = new El();
   app.renderViewFinanzas(panel);

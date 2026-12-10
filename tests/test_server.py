@@ -435,7 +435,7 @@ def test_modulos_mezcla_las_marcas_dia_a_dia(api):
 def test_modulos_ignora_lo_no_valido_y_separa_cuentas(api):
     api.login()
     basura = {"secretos": [{"id": "x", "updatedAt": T1}], "people": ["texto", {"sin": "id"}, {"id": "p1", "name": "Ana", "ownerId": 99, "_interno": 1}],
-              "expenses": [{"id": "g1", "amount": 65, "note": "x" * 50000}]}
+              "expenses": [{"id": "g1", "amount": 65, "note": "x", "extra": "x" * 50000}]}
     data = api.call("POST", "/api/sync", {"modulos": basura})[1]["modulos"]
     assert set(data) == {"habits", "people", "expenses", "energy", "events"}
     assert data["expenses"] == [], "un documento enorme no se guarda"
@@ -737,3 +737,21 @@ def test_migracion_de_v2_a_v3(tmp_path):
     assert fila["email"] == "ana@ejemplo.com" and fila["email_verified_at"] is None
     assert db.one("SELECT COUNT(*) AS n FROM email_verifications")["n"] == 0
     Database(str(viejo))  # repetir la migración no rompe nada
+
+
+def test_gastos_se_validan_en_el_servidor(api):
+    api.login()
+    T = "2026-01-01T12:00:00.000Z"
+    gastos = [
+        {"id": "g1", "amount": "65", "note": "café", "category": "comida", "createdAt": T, "updatedAt": T},
+        {"id": "g2", "amount": "mucho", "note": "x", "updatedAt": T},
+        {"id": "g3", "amount": True, "note": "x", "updatedAt": T},
+        {"id": "g4", "amount": 10.257, "note": "  ", "category": "<script>", "impulse": "si", "updatedAt": T},
+        {"id": "g5", "amount": -3, "updatedAt": T},
+        {"id": "g6", "deleted": True, "updatedAt": T},
+    ]
+    data = api.call("POST", "/api/sync", {"modulos": {"expenses": gastos}})[1]
+    por_id = {g["id"]: g for g in data["modulos"]["expenses"]}
+    assert sorted(por_id) == ["g1", "g4", "g6"]
+    assert por_id["g1"]["amount"] == 65
+    assert (por_id["g4"]["amount"], por_id["g4"]["note"], por_id["g4"]["category"], por_id["g4"]["impulse"]) == (10.26, "Gasto", "otros", False)

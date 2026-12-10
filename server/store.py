@@ -163,7 +163,32 @@ MODULO_DOC_MAX = 40_000       # caracteres del documento serializado
 MODULO_DOCS_MAX = 5000        # documentos por colección y cuenta
 
 
-def clean_modulo_doc(incoming):
+GASTO_CATEGORIAS = ("comida", "transporte", "casa", "salud", "ocio", "otros")
+GASTO_MAX = 10_000_000
+
+
+def clean_gasto(doc):
+    """Finanzas rápidas (js/app/modulos/finanzas.js): importe numérico, concepto corto, categoría conocida."""
+    amount = doc.get("amount")
+    if isinstance(amount, bool):
+        return None
+    try:
+        amount = float(str(amount).replace(",", ".")) if isinstance(amount, str) else float(amount)
+    except (TypeError, ValueError):
+        return None
+    if not (0 < amount < GASTO_MAX) or amount != amount:
+        return None
+    doc["amount"] = round(amount, 2)
+    doc["note"] = (str(doc.get("note") or "").strip()[:80]) or "Gasto"
+    if doc.get("category") not in GASTO_CATEGORIAS:
+        doc["category"] = "otros"
+    doc["impulse"] = doc.get("impulse") is True
+    if "askImpulse" in doc:
+        doc["askImpulse"] = doc.get("askImpulse") is True
+    return doc
+
+
+def clean_modulo_doc(incoming, kind=None):
     """Valida un documento de módulo. Devuelve None si no se puede guardar."""
     if not isinstance(incoming, dict) or _no_id(incoming.get("id")):
         return None
@@ -177,6 +202,10 @@ def clean_modulo_doc(incoming):
         doc = {"id": doc["id"], "deleted": True, "createdAt": doc.get("createdAt"), "updatedAt": doc["updatedAt"]}
     if "marks" in doc and not isinstance(doc["marks"], dict):
         doc.pop("marks")
+    if kind == "expenses" and not doc.get("deleted"):
+        doc = clean_gasto(doc)
+        if doc is None:
+            return None
     return doc if len(dumps(doc)) <= MODULO_DOC_MAX else None
 
 
@@ -605,7 +634,7 @@ class Store:
                     continue
                 count = conn.execute("SELECT COUNT(*) AS n FROM modulos WHERE owner_id = ? AND kind = ?", (owner, kind)).fetchone()["n"]
                 for raw in docs[:MODULO_DOCS_MAX]:
-                    doc = clean_modulo_doc(raw)
+                    doc = clean_modulo_doc(raw, kind)
                     if doc is None:
                         continue
                     row = conn.execute("SELECT doc FROM modulos WHERE owner_id = ? AND kind = ? AND id = ?",

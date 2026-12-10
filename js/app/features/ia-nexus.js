@@ -819,43 +819,57 @@ defineAppMethods({
     }
   },
 
+  // «💳 Gasto» de un pensamiento naranja: lo apunta en Finanzas rápidas (sin presupuestos ni moneda fija)
+  // o lo congela 72 h para decidir con calma. Un solo sitio para el dinero: js/app/modulos/finanzas.js.
   async registerFinancialFriction(target) {
     const item = this.getPensaderoItem(target);
     if (!item) return;
-    const currentAmount = item.amount || 50;
-    const res = await this.pedirTexto({ titulo: '¿Cuánto cuesta?', mensaje: '💳 Importe de esta compra o gasto, en USD.', valor: String(currentAmount), aceptar: 'Calcular' });
+    if (typeof this.apuntarGasto !== 'function' || typeof FinanzasCore === 'undefined') return;
+    if (!this.moduloActivo('finanzas')) {
+      const encender = await this.confirmar({
+        titulo: 'Los gastos viven en Finanzas rápidas',
+        mensaje: 'Enciende el módulo para apuntar este gasto y ver por dónde se va el dinero. Sin presupuestos ni números rojos.',
+        aceptar: 'Encender', cancelar: 'Ahora no'
+      });
+      if (!encender) return;
+      this.setModuloActivo('finanzas', true);
+    }
+    this.finanzasPreparar();
+    const leido = FinanzasCore.interpretar(item.content) || {};
+    const res = await this.pedirTexto({
+      titulo: '¿Cuánto cuesta?',
+      mensaje: `💳 ${String(item.content || '').slice(0, 80)} · importe en ${FinanzasCore.getMoneda()}.`,
+      valor: leido.amount ? String(leido.amount) : '',
+      placeholder: '65',
+      aceptar: 'Seguir'
+    });
     if (res === null) return;
-    const amount = parseFloat(res);
-    if (isNaN(amount) || amount <= 0) return;
-
-    item.amount = amount;
-    const remaining = Math.max(0, this.freeMoneyMonthly - amount);
-    const percent = Math.round((amount / this.freeMoneyMonthly) * 100);
+    const amount = Number(String(res).replace(/[^\d.,]/g, '').replace(/,(?=\d{3}(?:\D|$))/g, '').replace(',', '.'));
+    if (!Number.isFinite(amount) || amount <= 0) { this.avisar('No veo el importe. Escribe solo el número, p. ej. 65.'); return; }
 
     if (this.shaderEngine) {
       this.shaderEngine.setSmokeState('humo_naranja');
       this.shaderEngine.pulseShockwave();
     }
 
-    const choice = await this.confirmar({
-      titulo: '¿Lo compras o lo congelas?',
-      mensaje: `$${amount} USD es el ${percent}% de tu dinero libre del mes ($${this.freeMoneyMonthly} USD). Te quedarían $${remaining} USD. Si lo congelas, lo vuelves a pensar en 72 h.`,
-      aceptar: 'Registrar gasto',
+    const compra = await this.confirmar({
+      titulo: '¿Ya lo compraste o lo congelas?',
+      mensaje: `${FinanzasCore.dinero(amount)}. Si ya lo compraste, queda apuntado en Finanzas rápidas. Si lo congelas, vuelve en 72 h para que decidas con calma.`,
+      aceptar: 'Apuntar gasto',
       cancelar: 'Congelar 72 h'
     });
 
-    if (!choice) {
+    if (!compra) {
       item.category = 'humo_ceniza';
-      item.hibernatedUntil = Date.now() + 3 * 86400000; // 72 hours cooldown
+      item.hibernatedUntil = Date.now() + 3 * 86400000; // 72 h para enfriar la compra
       this.saveState();
       this.render();
       this.avisar('❄️ Gasto congelado 72 h. Luego decides si de verdad lo necesitas.');
-    } else {
-      this.freeMoneyMonthly = remaining;
-      this.saveState();
-      this.render();
-      this.avisar(`✓ Gasto registrado. Te quedan $${remaining} USD libres.`);
+      return;
     }
+    const gasto = this.apuntarGasto({ amount, note: leido.note || String(item.content || '').slice(0, 80) });
+    if (!gasto) { this.avisar('No pude apuntar ese importe.'); return; }
+    this.deletePensaderoItem(item.id);
   },
 
   hibernateThought(target, days = 14) {
