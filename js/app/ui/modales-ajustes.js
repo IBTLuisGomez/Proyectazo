@@ -128,10 +128,6 @@ defineAppMethods({
     reader.readAsText(file);
   },
 
-  printBitacoraReport() {
-    window.print();
-  },
-
   async resetDemoData() {
     if (await this.confirmar({ titulo: '¿Restaurar los datos de demostración?', mensaje: 'Se reemplazarán tus proyectos actuales. No se puede deshacer.', aceptar: 'Restaurar', peligro: true })) {
       this.state = this.getSeedData();

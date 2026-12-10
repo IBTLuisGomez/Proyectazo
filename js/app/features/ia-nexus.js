@@ -617,7 +617,7 @@ defineAppMethods({
     }
 
     const rec = new SpeechRec();
-    rec.lang = 'es-ES';
+    rec.lang = typeof this.idiomaDictado === 'function' ? this.idiomaDictado() : 'es-ES';
     rec.continuous = false;
     rec.interimResults = false;
 
@@ -768,43 +768,57 @@ defineAppMethods({
     }
   },
 
+  // «💳 Gasto» de un pensamiento naranja: lo apunta en Finanzas rápidas (sin presupuestos ni moneda fija)
+  // o lo congela 72 h para decidir con calma. Un solo sitio para el dinero: js/app/modulos/finanzas.js.
   async registerFinancialFriction(target) {
     const item = this.getPensaderoItem(target);
     if (!item) return;
-    const currentAmount = item.amount || 50;
-    const res = await this.pedirTexto({ titulo: '¿Cuánto cuesta?', mensaje: '💳 Importe de esta compra o gasto, en USD.', valor: String(currentAmount), aceptar: 'Calcular' });
+    if (typeof this.apuntarGasto !== 'function' || typeof FinanzasCore === 'undefined') return;
+    if (!this.moduloActivo('finanzas')) {
+      const encender = await this.confirmar({
+        titulo: 'Los gastos viven en Finanzas rápidas',
+        mensaje: 'Enciende el módulo para apuntar este gasto y ver por dónde se va el dinero. Sin presupuestos ni números rojos.',
+        aceptar: 'Encender', cancelar: 'Ahora no'
+      });
+      if (!encender) return;
+      this.setModuloActivo('finanzas', true);
+    }
+    this.finanzasPreparar();
+    const leido = FinanzasCore.interpretar(item.content) || {};
+    const res = await this.pedirTexto({
+      titulo: '¿Cuánto cuesta?',
+      mensaje: `💳 ${String(item.content || '').slice(0, 80)} · importe en ${FinanzasCore.getMoneda()}.`,
+      valor: leido.amount ? String(leido.amount) : '',
+      placeholder: '65',
+      aceptar: 'Seguir'
+    });
     if (res === null) return;
-    const amount = parseFloat(res);
-    if (isNaN(amount) || amount <= 0) return;
-
-    item.amount = amount;
-    const remaining = Math.max(0, this.freeMoneyMonthly - amount);
-    const percent = Math.round((amount / this.freeMoneyMonthly) * 100);
+    const amount = Number(String(res).replace(/[^\d.,]/g, '').replace(/,(?=\d{3}(?:\D|$))/g, '').replace(',', '.'));
+    if (!Number.isFinite(amount) || amount <= 0) { this.avisar('No veo el importe. Escribe solo el número, p. ej. 65.'); return; }
 
     if (this.shaderEngine) {
       this.shaderEngine.setSmokeState('humo_naranja');
       this.shaderEngine.pulseShockwave();
     }
 
-    const choice = await this.confirmar({
-      titulo: '¿Lo compras o lo congelas?',
-      mensaje: `$${amount} USD es el ${percent}% de tu dinero libre del mes ($${this.freeMoneyMonthly} USD). Te quedarían $${remaining} USD. Si lo congelas, lo vuelves a pensar en 72 h.`,
-      aceptar: 'Registrar gasto',
+    const compra = await this.confirmar({
+      titulo: '¿Ya lo compraste o lo congelas?',
+      mensaje: `${FinanzasCore.dinero(amount)}. Si ya lo compraste, queda apuntado en Finanzas rápidas. Si lo congelas, vuelve en 72 h para que decidas con calma.`,
+      aceptar: 'Apuntar gasto',
       cancelar: 'Congelar 72 h'
     });
 
-    if (!choice) {
+    if (!compra) {
       item.category = 'humo_ceniza';
-      item.hibernatedUntil = Date.now() + 3 * 86400000; // 72 hours cooldown
+      item.hibernatedUntil = Date.now() + 3 * 86400000; // 72 h para enfriar la compra
       this.saveState();
       this.render();
       this.avisar('❄️ Gasto congelado 72 h. Luego decides si de verdad lo necesitas.');
-    } else {
-      this.freeMoneyMonthly = remaining;
-      this.saveState();
-      this.render();
-      this.avisar(`✓ Gasto registrado. Te quedan $${remaining} USD libres.`);
+      return;
     }
+    const gasto = this.apuntarGasto({ amount, note: leido.note || String(item.content || '').slice(0, 80) });
+    if (!gasto) { this.avisar('No pude apuntar ese importe.'); return; }
+    this.deletePensaderoItem(item.id);
   },
 
   hibernateThought(target, days = 14) {
@@ -858,58 +872,50 @@ defineAppMethods({
     this.openDespegue(projectId);
   },
 
+  // Arrastrar y soltar del tablero. Llegan por delegación (data-on-drag*), así que la columna
+  // se busca desde el elemento, no con currentTarget.
   handleDragStart(e, taskId) {
     e.dataTransfer.setData('text/plain', taskId);
-    e.target.classList.add('card-dragging');
+    e.target.classList?.add('card-dragging');
   },
 
   handleDragEnd(e) {
-    e.target.classList.remove('card-dragging');
+    e.target.classList?.remove('card-dragging');
     document.querySelectorAll('.kanban-col').forEach(col => col.classList.remove('drag-over'));
   },
 
   handleDragOver(e) {
     e.preventDefault();
-    e.currentTarget.classList.add('drag-over');
+    e.target.closest?.('.kanban-col')?.classList.add('drag-over');
   },
 
   handleDragLeave(e) {
-    e.currentTarget.classList.remove('drag-over');
+    e.target.closest?.('.kanban-col')?.classList.remove('drag-over');
   },
 
   handleDrop(e, targetColumn) {
     e.preventDefault();
-    e.currentTarget.classList.remove('drag-over');
+    e.target.closest?.('.kanban-col')?.classList.remove('drag-over');
     const taskId = e.dataTransfer.getData('text/plain');
     this.moveTaskToColumn(this.selectedKanbanProjectId, taskId, targetColumn);
   },
 
+  // Devuelve true si la tarea quedó en la columna pedida. El límite de foco cuenta toda la cuenta
+  // (tareasEnFoco en js/app/views/hacer.js), igual que el servidor.
   moveTaskToColumn(projectId, taskId, targetColumn) {
     const project = this.state.projects.find(p => p.id === projectId);
-    if (!project) return;
+    if (!project) return false;
     const task = (project.tasks || []).find(t => t.id === taskId);
-    if (!task || task.column === targetColumn) return;
+    if (!task) return false;
+    if (task.column === targetColumn) return true;
 
-    if (targetColumn === 'enfoco') {
-      const currentEnfoco = (project.tasks || []).filter(t => t.column === 'enfoco');
-      if (currentEnfoco.length >= 3) {
-        this.openModal('modal-wip-warning');
-        return;
-      }
+    if (targetColumn === 'enfoco' && this.focoLleno(taskId)) {
+      this.openModal('modal-wip-warning');
+      return false;
     }
 
     task.column = targetColumn;
-
-    if (targetColumn === 'victorias') {
-      if (task.isBureaucratic) {
-        this.completeBureaucraticTask(projectId, taskId);
-        return;
-      }
-      this.triggerDopamineReward();
-    }
-
-    this.saveState();
-    this.render();
+    task.updatedAt = new Date().toISOString();
 
     if (this.backendAvailable) {
       fetch(`${this.API_BASE}/tasks/${taskId}/move`, {
@@ -918,6 +924,18 @@ defineAppMethods({
         body: JSON.stringify({ column: targetColumn })
       }).catch(() => {});
     }
+
+    if (targetColumn === 'victorias') {
+      if (task.isBureaucratic) {
+        this.completeBureaucraticTask(projectId, taskId); // guarda y repinta
+        return true;
+      }
+      this.triggerDopamineReward();
+    }
+
+    this.saveState();
+    this.render();
+    return true;
   },
 
   moveTaskPrev(projectId, taskId) {
@@ -948,13 +966,16 @@ defineAppMethods({
     this.openCreateTaskModal(projectId, columnKey);
   },
 
-  deleteTask(projectId, taskId) {
+  // opciones.diferido: el servidor se entera pasados unos segundos, para que «Deshacer» funcione
+  // también allí (un borrado en servidor deja una marca que impide recrear la tarea).
+  deleteTask(projectId, taskId, opciones = {}) {
     const project = this.state.projects.find(p => p.id === projectId);
     if (!project) return;
     project.tasks = (project.tasks || []).filter(t => t.id !== taskId);
     this.saveState();
     this.render();
 
-    this.deleteOnServer('task', taskId); // encola si no hay red
+    if (opciones.diferido) this.borrarEnServidorDiferido('task', taskId);
+    else this.deleteOnServer('task', taskId); // encola si no hay red
   },
 });

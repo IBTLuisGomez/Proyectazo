@@ -4,22 +4,29 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
 import android.content.res.Configuration
-import android.os.Build
+import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.webkit.PermissionRequest
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 
 class MainActivity : AppCompatActivity() {
@@ -27,11 +34,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var progressBar: ProgressBar
 
-    private val RECORD_AUDIO_REQUEST_CODE = 101
-    private var pendingPermissionRequest: PermissionRequest? = null
-
-    // Default URL to connect to current host IP
-    private val DEFAULT_URL = "http://192.168.100.13:8000"
     private val PREFS_NAME = "NexusOrbPrefs"
     private val KEY_SERVER_URL = "server_url"
 
@@ -39,26 +41,58 @@ class MainActivity : AppCompatActivity() {
     private var pendingNotaId: String? = null
     private var pageReady = false
 
+    // Micrófono: se pide la primera vez que la página lo necesita (orbe para hablar), no al abrir la app
+    private var pendingPermissionRequest: PermissionRequest? = null
+    private val pedirMicrofono = registerForActivityResult(ActivityResultContracts.RequestPermission()) { concedido ->
+        val request = pendingPermissionRequest
+        pendingPermissionRequest = null
+        if (concedido) request?.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) else request?.deny()
+    }
+
+    // Elegir archivos desde la página (importar .ics en Agenda, imágenes al lienzo…)
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
+    private val elegirArchivos = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        fileCallback?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data))
+        fileCallback = null
+    }
+
+    // Un solo diálogo de conexión a la vez
+    private var serverDialog: AlertDialog? = null
+
     companion object {
         const val EXTRA_OPEN_NOTAS = "open_notas"
         const val EXTRA_OPEN_NOTA_ID = "open_nota_id"
         const val EXTRA_OPEN_VIEW = "open_view"
+
+        /**
+         * Normaliza lo que escribe el usuario: «192.168.1.20:8000» → «http://192.168.1.20:8000».
+         * Devuelve null si no hay un servidor reconocible.
+         */
+        fun normalizarServidor(texto: String): String? {
+            var url = texto.trim().trimEnd('/')
+            if (url.isEmpty()) return null
+            if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) {
+                url = "http://$url"
+            }
+            val uri = Uri.parse(url)
+            if (uri.host.isNullOrBlank()) return null
+            return url
+        }
     }
 
-    private fun getServerUrl(): String {
-        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-        return prefs.getString(KEY_SERVER_URL, DEFAULT_URL) ?: DEFAULT_URL
-    }
+    /** Servidor guardado, o vacío si aún no se ha configurado (ya no hay una IP de fábrica). */
+    private fun getServerUrl(): String =
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getString(KEY_SERVER_URL, "") ?: ""
 
     private fun setServerUrl(newUrl: String) {
-        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-        prefs.edit().putString(KEY_SERVER_URL, newUrl).apply()
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putString(KEY_SERVER_URL, newUrl).apply()
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        Margenes.aplicar(this, findViewById(R.id.main_root))
 
         webView = findViewById(R.id.webView)
         progressBar = findViewById(R.id.progressBar)
@@ -66,9 +100,16 @@ class MainActivity : AppCompatActivity() {
         setupWebView()
         setupBackNavigation()
 
-        checkAudioPermissions()
-
         val url = getServerUrl()
+        if (url.isBlank()) {
+            // Primer arranque: preguntar dónde está el servidor en vez de probar una IP que no es la suya
+            showServerConfigDialog(null)
+            return
+        }
+        cargarConIntent(url)
+    }
+
+    private fun cargarConIntent(url: String) {
         if (intent?.getBooleanExtra(EXTRA_OPEN_NOTAS, false) == true) {
             pendingNotaId = safeId(intent.getStringExtra(EXTRA_OPEN_NOTA_ID))
             webView.loadUrl(if (url.contains("#")) url else "$url#notas")
@@ -118,7 +159,6 @@ class MainActivity : AppCompatActivity() {
         settings.domStorageEnabled = true
         // La web reconoce la app instalada (oculta "Instalar app") por este sufijo
         settings.userAgentString = settings.userAgentString + " HiveBrainApp"
-        settings.databaseEnabled = true
         settings.mediaPlaybackRequiresUserGesture = false
         // Seguridad: sin acceso a archivos del teléfono desde la página
         settings.allowFileAccess = false
@@ -140,6 +180,26 @@ class MainActivity : AppCompatActivity() {
 
         // Native JavaScript bridge
         webView.addJavascriptInterface(NexusNativeBridge(this), "NexusNative")
+
+        // Descargas: las exportaciones de la web son blob: o data:, que el WebView no sabe guardar.
+        // Se leen en la página y se pasan al puente (NexusNative.saveDownload); un enlace http(s) va al navegador.
+        webView.setDownloadListener { url, _, _, mimetype, _ ->
+            val esLocal = url.startsWith("blob:") || url.startsWith("data:")
+            if (esLocal) {
+                val js = "(function(u,m){fetch(u).then(function(r){return r.blob();}).then(function(b){" +
+                    "var f=new FileReader();f.onloadend=function(){var s=String(f.result||'');" +
+                    "NexusNative.saveDownload('',b.type||m,s.substring(s.indexOf(',')+1));};f.readAsDataURL(b);" +
+                    "}).catch(function(){NexusNative.saveDownload('','','');});})(" +
+                    jsString(url) + "," + jsString(mimetype ?: "") + ");"
+                webView.evaluateJavascript(js, null)
+            } else {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                } catch (e: Exception) {
+                    // sin app para abrirlo
+                }
+            }
+        }
 
         webView.webViewClient = object : WebViewClient() {
             // Solo el servidor configurado se abre dentro de la app (y ve el puente NexusNative);
@@ -167,13 +227,10 @@ class MainActivity : AppCompatActivity() {
                 openNotasInPage()
             }
 
-            override fun onReceivedError(
-                view: WebView?,
-                errorCode: Int,
-                description: String?,
-                failingUrl: String?
-            ) {
-                showServerConfigDialog("Error al conectar: $description")
+            // Solo cuando falla la página principal: un icono o una imagen rota no debe abrir el diálogo
+            override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+                if (request?.isForMainFrame != true) return
+                showServerConfigDialog(getServerUrl())
             }
         }
 
@@ -188,25 +245,52 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun onPermissionRequest(request: PermissionRequest?) {
-                request?.let {
-                    val requestedResources = it.resources
-                    if (requestedResources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) {
-                        pendingPermissionRequest = it
-                        if (hasAudioPermission()) {
-                            it.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
-                        } else {
-                            ActivityCompat.requestPermissions(
-                                this@MainActivity,
-                                arrayOf(Manifest.permission.RECORD_AUDIO),
-                                RECORD_AUDIO_REQUEST_CODE
-                            )
-                        }
-                    } else {
-                        it.deny()
-                    }
+                val req = request ?: return
+                if (!req.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) {
+                    req.deny()
+                    return
+                }
+                if (hasAudioPermission()) {
+                    req.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+                } else {
+                    pendingPermissionRequest?.deny()
+                    pendingPermissionRequest = req
+                    pedirMicrofono.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            }
+
+            override fun onShowFileChooser(
+                webView: WebView?,
+                filePathCallback: ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?
+            ): Boolean {
+                fileCallback?.onReceiveValue(null)
+                fileCallback = filePathCallback
+                return try {
+                    val intent = fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).setType("*/*")
+                    elegirArchivos.launch(intent)
+                    true
+                } catch (e: Exception) {
+                    fileCallback = null
+                    false
                 }
             }
         }
+    }
+
+    // Texto seguro dentro de un fragmento de JavaScript
+    private fun jsString(texto: String): String {
+        val sb = StringBuilder("'")
+        for (c in texto) {
+            when {
+                c == '\\' -> sb.append("\\\\")
+                c == '\'' -> sb.append("\\'")
+                c.code < 0x20 || c == ' ' || c == ' ' || c == '<' || c == '>' ->
+                    sb.append(String.format("\\u%04x", c.code))
+                else -> sb.append(c)
+            }
+        }
+        return sb.append("'").toString()
     }
 
     private fun esMiServidor(uri: Uri): Boolean {
@@ -240,68 +324,65 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
-    private fun hasAudioPermission(): Boolean {
-        return ContextCompat.checkSelfPermission(
-            this,
-            Manifest.permission.RECORD_AUDIO
-        ) == PackageManager.PERMISSION_GRANTED
-    }
+    private fun hasAudioPermission(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
-    private fun checkAudioPermissions() {
-        if (!hasAudioPermission()) {
-            ActivityCompat.requestPermissions(
-                this,
-                arrayOf(Manifest.permission.RECORD_AUDIO),
-                RECORD_AUDIO_REQUEST_CODE
-            )
+    /**
+     * Pide o corrige la dirección del servidor.
+     * [fallida] null = primer arranque (bienvenida); si no, la dirección que no respondió.
+     */
+    private fun showServerConfigDialog(fallida: String?) {
+        if (isFinishing || serverDialog?.isShowing == true) return
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val input = EditText(this).apply {
+            setText(getServerUrl())
+            hint = "192.168.1.20:8000"
+            setSingleLine(true)
         }
-    }
-
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == RECORD_AUDIO_REQUEST_CODE) {
-            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                pendingPermissionRequest?.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
-            } else {
-                pendingPermissionRequest?.deny()
-            }
-            pendingPermissionRequest = null
+        val aviso = TextView(this).apply {
+            setText(R.string.servidor_http_aviso)
+            textSize = 12f
+            setPadding(0, pad / 2, 0, 0)
         }
-    }
+        val contenido = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+            addView(input)
+            addView(aviso)
+        }
+        val mensaje = if (fallida == null) getString(R.string.servidor_bienvenida)
+            else getString(R.string.servidor_error, fallida)
 
-    private fun showServerConfigDialog(message: String) {
-        val input = android.widget.EditText(this)
-        input.setText(getServerUrl())
-        input.setSingleLine(true)
-
-        android.app.AlertDialog.Builder(this)
-            .setTitle("Configurar Conexión Hive Brain")
-            .setMessage("$message\n\nVerifica que tu celular esté en el mismo Wi-Fi y especifica la IP de tu PC:")
-            .setView(input)
-            .setPositiveButton("Conectar") { _, _ ->
-                val newUrl = input.text.toString().trim()
-                if (newUrl.isNotEmpty()) {
-                    setServerUrl(newUrl)
-                    webView.loadUrl(newUrl)
+        val builder = AlertDialog.Builder(this)
+            .setTitle(R.string.servidor_titulo)
+            .setMessage(mensaje)
+            .setView(contenido)
+            .setPositiveButton(R.string.servidor_conectar, null)
+            .setCancelable(fallida != null)
+        if (fallida != null) {
+            builder.setNegativeButton(R.string.servidor_reintentar) { _, _ -> webView.reload() }
+        }
+        val dialog = builder.create()
+        dialog.setOnShowListener {
+            // El botón no cierra el diálogo si la dirección no vale
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val url = normalizarServidor(input.text.toString())
+                if (url == null) {
+                    Toast.makeText(this, R.string.servidor_invalido, Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
                 }
+                setServerUrl(url)
+                dialog.dismiss()
+                cargarConIntent(url)
             }
-            .setNeutralButton("IP Actual (192.168.100.13)") { _, _ ->
-                val defUrl = "http://192.168.100.13:8000"
-                setServerUrl(defUrl)
-                webView.loadUrl(defUrl)
-            }
-            .setNegativeButton("Reintentar") { _, _ ->
-                webView.reload()
-            }
-            .setCancelable(true)
-            .show()
+        }
+        dialog.setOnDismissListener { serverDialog = null }
+        serverDialog = dialog
+        dialog.show()
     }
 
     override fun onDestroy() {
+        serverDialog?.dismiss()
         webView.destroy()
         super.onDestroy()
     }
