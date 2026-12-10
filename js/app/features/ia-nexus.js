@@ -233,114 +233,68 @@ defineAppMethods({
   // ==========================================
   // SINCRONIZACIÓN INTELIGENTE CON EL CALENDARIO (GAP FILLING & BUFFERS)
   // ==========================================
+  // Agendar una tarea: duración realista (+30 %) con 15 min antes y después para cambiar de tarea.
+  // Con la Agenda encendida propone el primer hueco libre y la guarda allí; Google Calendar queda como alternativa.
   openGapFillingModal(taskId, taskTitle, estimatedMinutes = 30, projectId = null) {
     const p = projectId ? this.state.projects.find(x => x.id === projectId) : (this.state.projects.find(x => x.id === this.selectedKanbanProjectId) || this.state.projects[0]);
     const task = (p?.tasks || []).find(t => t.id === taskId) || { id: taskId, title: taskTitle || 'Micro-tarea' };
+    const rawMinutes = parseInt(estimatedMinutes, 10) || 30;
+    const sessionMinutes = Math.round(rawMinutes * 1.3 / 5) * 5;
+    const total = sessionMinutes + 30;
+    const conAgenda = typeof this.moduloActivo === 'function' && this.moduloActivo('agenda');
 
-    const rawMinutes = parseInt(estimatedMinutes) || 30;
-    const antiOptimismMinutes = Math.round(rawMinutes * 1.3); // +30% anti-optimism
-
-    // Hueco mañana a las 10:00 AM
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    tomorrow.setHours(10, 0, 0, 0);
-    const startIso = tomorrow.toISOString().slice(0, 16);
+    let inicio = null;
+    if (conAgenda) inicio = AgendaCore.primerHueco(this.modVivos('events'), Date.now(), total);
+    if (inicio === null) {
+      const manana = new Date();
+      manana.setDate(manana.getDate() + 1);
+      inicio = manana.setHours(10, 0, 0, 0);
+    }
+    const valor = typeof AgendaCore !== 'undefined' ? AgendaCore.paraInput(inicio) : '';
 
     const body = document.getElementById('gap-filling-body');
     if (!body) return;
-
-    body.innerHTML = `
+    body.innerHTML = html`
       <div class="space-y-4">
         <div class="p-4 rounded-2xl theme-card-subtle border theme-border">
-          <div class="flex items-center gap-2 mb-1">
-            <span class="text-xs font-mono font-bold uppercase text-blue-400">Tarea Seleccionada</span>
-            <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300">${p.emoji || '🎯'} ${this.escapeHtml(p.name)}</span>
-          </div>
-          <h4 class="font-display font-bold text-base text-white">${task.title}</h4>
+          ${p ? html`<p class="text-[11px] theme-text-muted">${p.emoji || '🎯'} ${p.name}</p>` : ''}
+          <h4 class="font-display font-bold text-base">${task.title}</h4>
+          <p class="text-xs theme-text-muted mt-1">${total} min: ${sessionMinutes} de trabajo (tu estimación de ${rawMinutes} + 30 %) y 15 min antes y después para cambiar de tarea.</p>
         </div>
-
-        <!-- Cálculo Anti-Ceguera Temporal -->
-        <div class="grid grid-cols-3 gap-2.5 text-center">
-          <div class="p-3 rounded-xl bg-slate-900/60 border border-slate-800">
-            <span class="text-[10px] font-mono theme-text-muted uppercase block">Tu Estimación</span>
-            <span class="text-sm font-bold text-slate-300">${rawMinutes} min</span>
-          </div>
-          <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30">
-            <span class="text-[10px] font-mono text-amber-300 uppercase block">+30% IA Realista</span>
-            <span class="text-sm font-bold text-amber-400">${antiOptimismMinutes} min</span>
-          </div>
-          <div class="p-3 rounded-xl bg-blue-500/10 border border-blue-500/30">
-            <span class="text-[10px] font-mono text-blue-300 uppercase block">Buffers (15m + 15m)</span>
-            <span class="text-sm font-bold text-blue-400">+30 min</span>
-          </div>
+        <label class="block text-xs font-semibold">${conAgenda ? 'Primer hueco libre en tu agenda' : 'Cuándo'}
+          <input type="datetime-local" id="gap-filling-datetime" value="${valor}" class="mt-1 w-full min-h-[44px] px-3 rounded-xl theme-card border theme-border text-sm"></label>
+        <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
+          <button type="button" data-on-click="${accion('closeModal', 'modal-gap-filling')}" class="min-h-[44px] px-4 rounded-xl theme-card-subtle border theme-border text-sm">Cancelar</button>
+          ${conAgenda ? html`<button type="button" data-on-click="${accion('confirmGapFilling', p?.id || null, task.id, sessionMinutes, 'google')}" class="min-h-[44px] px-4 rounded-xl theme-card-subtle border theme-border text-sm">Google Calendar</button>` : ''}
+          <button type="button" data-on-click="${accion('confirmGapFilling', p?.id || null, task.id, sessionMinutes, conAgenda ? 'agenda' : 'google')}" class="min-h-[44px] px-5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm">📅 ${conAgenda ? 'Guardar en mi agenda' : 'Abrir en Google Calendar'}</button>
         </div>
-
-        <!-- Explicación de los Buffers TDAH -->
-        <div class="p-3.5 rounded-2xl bg-blue-500/5 border border-blue-500/20 text-[11px] text-blue-200/90 space-y-1.5">
-          <div class="flex items-center gap-2 font-bold text-blue-300">
-            <span>🛡️</span> Colchón de Transición (Task Switching Protection)
-          </div>
-          <p>
-            • <strong>15 min antes:</strong> Entrada suave, abrir archivos, poner café, sin prisa.<br>
-            • <strong>${antiOptimismMinutes} min:</strong> Foco en la tarea con tolerancia anti-optimismo.<br>
-            • <strong>15 min después:</strong> Descompresión y bitácora para no saltar quemado a la siguiente actividad.
-          </p>
-        </div>
-
-        <!-- Configuración del Slot de Calendario (El Veto del Usuario) -->
-        <div class="p-3.5 rounded-2xl theme-card-subtle border theme-border space-y-3">
-          <div class="flex items-center justify-between">
-            <label class="font-bold text-xs">Hueco sugerido en Google Calendar:</label>
-            <span class="text-[10px] font-mono text-emerald-400">Algoritmo Gap Filling</span>
-          </div>
-          <input type="datetime-local" id="gap-filling-datetime" value="${startIso}" class="w-full px-3 py-2 rounded-xl theme-card border theme-border font-mono text-xs focus:ring-2 focus:ring-blue-500 outline-none" />
-          <p class="text-[10px] theme-text-muted">
-            El Veto del Usuario: Puedes modificar la fecha/hora libremente antes de sincronizar.
-          </p>
-        </div>
-
-        <!-- Botones de Acción -->
-        <div class="flex items-center justify-end gap-2.5 pt-2">
-          <button data-on-click="${accion('closeModal', 'modal-gap-filling')}" class="px-4 py-2.5 rounded-xl theme-card-subtle border theme-border text-xs font-semibold hover:brightness-110">
-            Cancelar
-          </button>
-          <button data-on-click="${accion('confirmGapFilling', p.id, task.id, antiOptimismMinutes)}" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-lg shadow-blue-500/25 active:scale-95 transition flex items-center gap-2">
-            <span>📅</span> Añadir a Google Calendar
-          </button>
-        </div>
-      </div>
-    `;
+      </div>`;
 
     this.openModal('modal-gap-filling');
   },
 
-  confirmGapFilling(projectId, taskId, sessionMinutes) {
+  confirmGapFilling(projectId, taskId, sessionMinutes, destino = 'google') {
     const p = this.state.projects.find(x => x.id === projectId);
     const task = (p?.tasks || []).find(t => t.id === taskId);
     const inputDt = document.getElementById('gap-filling-datetime')?.value;
-
-    const baseTime = inputDt ? new Date(inputDt) : new Date();
-    const bufferPrepMs = 15 * 60 * 1000;
-    const sessionMs = sessionMinutes * 60 * 1000;
-    const bufferDecompMs = 15 * 60 * 1000;
-
-    const startTime = new Date(baseTime.getTime() + bufferPrepMs);
-    const endTime = new Date(startTime.getTime() + sessionMs);
-
-    const title = `⚡ [${p ? p.name : 'Hive Brain'}] ${task ? task.title : 'Micro-paso'}`;
-    const details = `Bloque de Hiperfoco TDAH.\n• Buffer de entrada: 15 min antes (${baseTime.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})})\n• Sesión activa (+30% anti-optimismo): ${sessionMinutes} min\n• Buffer de descompresión: 15 min después (${endTime.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})})\n\nObjetivo: ${p ? p.objective : ''}`;
-
-    const formatGCal = (d) => d.toISOString().replace(/-|:|\.\d\d\d/g, "");
-    const gcalUrl = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${formatGCal(baseTime)}/${formatGCal(new Date(endTime.getTime() + bufferDecompMs))}&details=${encodeURIComponent(details)}`;
+    const base = inputDt ? new Date(inputDt) : new Date();
+    const baseMs = Number.isFinite(base.getTime()) ? base.getTime() : Date.now();
+    const total = Number(sessionMinutes) + 30;
+    const title = `⚡ ${task ? task.title : 'Micro-paso'}${p ? ` [${p.name}]` : ''}`;
+    const details = `15 min para entrar, ${sessionMinutes} min de trabajo y 15 min para cerrar.${p?.objective ? `\n\nObjetivo: ${p.objective}` : ''}`;
 
     if (this.shaderEngine) {
       this.shaderEngine.setSmokeState('humo_azul');
       this.shaderEngine.pulseShockwave();
     }
-
-    window.open(gcalUrl, '_blank');
     this.closeModal('modal-gap-filling');
-    this.showNotification('📅 Bloque con buffers de 15 min enviado a Google Calendar.', 'success');
+
+    if (destino === 'agenda') {
+      const evento = this.agendarBloque({ title, minutos: total, inicioMs: baseMs });
+      if (evento) { this.avisarBloqueAgendado(evento, details); return; }
+    }
+    this.abrirEnGoogle({ title, inicioMs: baseMs, finMs: baseMs + total * 60000, details });
+    this.showNotification('📅 Bloque abierto en Google Calendar.', 'success');
   },
 
   // ==========================================
@@ -611,38 +565,38 @@ defineAppMethods({
       if (!taskTitle) return;
     }
 
-    // Buscar próximo día laborable (mañana o lunes) a las 10:00 AM
+    // Próximo día laborable (mañana o lunes) desde las 10:00
     const targetDate = new Date();
     targetDate.setDate(targetDate.getDate() + 1);
     if (targetDate.getDay() === 6) targetDate.setDate(targetDate.getDate() + 2);
     else if (targetDate.getDay() === 0) targetDate.setDate(targetDate.getDate() + 1);
-
     targetDate.setHours(10, 0, 0, 0);
-    const endDate = new Date(targetDate.getTime() + 90 * 60 * 1000); // 90 min bloque
 
-    const formatGCalDate = (d) => d.toISOString().replace(/-|:|\.\d\d\d/g, "");
-    const startStr = formatGCalDate(targetDate);
-    const endStr = formatGCalDate(endDate);
+    const eventTitle = `⚡ ${taskTitle}${p ? ` [${p.name}]` : ''}`;
+    const eventDetails = `Bloque de foco de 90 min para el siguiente paso.\n\n🎯 ${taskTitle}\n☕ Al terminar, 15 min de descanso.`;
 
-    const eventTitle = `⚡ Hive Brain [${p ? p.name : 'Hive Brain'}]: ${taskTitle}`;
-    const eventDetails = `Bloque de Trabajo Profundo protegido para TDAH.\n\n🎯 Tarea: ${taskTitle}\n🧵 Hilo de Ariadna: Micro-paso inmediato.\n☕ Buffer de 15 min al terminar para descansar la mente.\n\nGenerado por el algoritmo Gap-Filling de Hive Brain.`;
+    // Con la Agenda encendida: primer hueco libre desde ese día, con aviso como cualquier evento
+    const evento = this.agendarBloque({ title: eventTitle, minutos: 90, desdeMs: targetDate.getTime() });
+    if (evento) { this.avisarBloqueAgendado(evento, eventDetails); return; }
 
-    const gcalUrl = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(eventTitle)}&dates=${startStr}/${endStr}&details=${encodeURIComponent(eventDetails)}`;
+    const endDate = new Date(targetDate.getTime() + 90 * 60 * 1000);
+    this.abrirEnGoogle({ title: eventTitle, inicioMs: targetDate.getTime(), finMs: endDate.getTime(), details: eventDetails });
 
-    // Abrir Google Calendar
-    window.open(gcalUrl, '_blank');
-
-    // Descargar .ics
-    const icsContent = `BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Hive Brain//Hive Brain//ES\nBEGIN:VEVENT\nSUMMARY:${eventTitle}\nDESCRIPTION:${eventDetails.replace(/\n/g, '\\n')}\nDTSTART:${startStr}\nDTEND:${endStr}\nEND:VEVENT\nEND:VCALENDAR`;
+    // Descargar .ics (texto escapado y líneas CRLF, como pide RFC 5545)
+    const f = d => d.toISOString().replace(/-|:|\.\d\d\d/g, '');
+    const esc = v => String(v).replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+    const icsContent = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Hive Brain//Hive Brain//ES', 'BEGIN:VEVENT',
+      `UID:${Date.now().toString(36)}@hive-brain`, `DTSTAMP:${f(new Date())}`, `SUMMARY:${esc(eventTitle)}`, `DESCRIPTION:${esc(eventDetails)}`,
+      `DTSTART:${f(targetDate)}`, `DTEND:${f(endDate)}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
     const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
-    link.download = `timeblock_${taskTitle.slice(0, 20).replace(/\s+/g, '_')}.ics`;
+    link.download = `bloque_${taskTitle.slice(0, 20).replace(/[^\p{L}\p{N}]+/gu, '_')}.ics`;
     document.body.appendChild(link);
     link.click();
     link.remove();
 
-    this.avisar(`✓ Bloque agendado: ${targetDate.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}, 10:00 (90 min + 15 de margen). Se abrió Google Calendar y se descargó el .ics.`);
+    this.avisar(`✓ Bloque: ${targetDate.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}, 10:00 (90 min). Se abrió Google Calendar y se descargó el .ics.`);
   },
 
   dictateField(fieldId) {
@@ -663,7 +617,7 @@ defineAppMethods({
     }
 
     const rec = new SpeechRec();
-    rec.lang = 'es-ES';
+    rec.lang = typeof this.idiomaDictado === 'function' ? this.idiomaDictado() : 'es-ES';
     rec.continuous = false;
     rec.interimResults = false;
 
@@ -695,16 +649,13 @@ defineAppMethods({
 
   syncRedSmokeToGoogle(id, encodedText) {
     const text = decodeURIComponent(encodedText);
-    const title = `🔴 URGENTE: ${text}`;
-    const details = `Pendiente crítico de El Pensadero (Hive Brain / TDAH).\n\nCreado: ${new Date().toLocaleString('es-ES')}`;
+    const title = `🔴 ${text}`;
+    const details = `Pendiente urgente de Soltar.\n\nCreado: ${new Date().toLocaleString('es-ES')}`;
+    const desdeMs = Date.now() + 60 * 60 * 1000;
 
-    const now = new Date();
-    const start = new Date(now.getTime() + 60 * 60 * 1000);
-    const end = new Date(start.getTime() + 30 * 60 * 1000);
-    const formatGCal = (d) => d.toISOString().replace(/-|:|\.\d\d\d/g, "");
-    const gcalUrl = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${formatGCal(start)}/${formatGCal(end)}&details=${encodeURIComponent(details)}`;
-
-    window.open(gcalUrl, '_blank');
+    const evento = this.agendarBloque({ title, minutos: 30, desdeMs });
+    if (evento) { this.avisarBloqueAgendado(evento, details); return; }
+    this.abrirEnGoogle({ title, inicioMs: desdeMs, finMs: desdeMs + 30 * 60000, details });
     this.avisar('✓ Se abrió Google Calendar para agendar este pendiente.');
   },
 
@@ -772,28 +723,32 @@ defineAppMethods({
   scheduleDeepWorkBlock(target) {
     const item = this.getPensaderoItem(target);
     if (!item) return;
-    const now = new Date();
-    const slotDate = new Date(now.getTime() + 24 * 3600 * 1000);
-    slotDate.setHours(10, 15, 0, 0); // 15 min buffer after 10:00
-    const endDate = new Date(slotDate.getTime() + 2 * 3600 * 1000); // 2 hours
-
-    const title = `💻 DEEP WORK: ${item.content}`;
-    const details = `Bloque de Hiperfoco TDAH.\nBuffer de preparación: 15 min.\nSesión: 2 horas ininterrumpidas.\nBuffer de descompresión: 15 min.`;
-    const formatGCal = (d) => d.toISOString().replace(/-|:|\.\d\d\d/g, "");
-    const gcalUrl = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${formatGCal(slotDate)}/${formatGCal(endDate)}&details=${encodeURIComponent(details)}`;
+    const manana = new Date();
+    manana.setDate(manana.getDate() + 1);
+    const desdeMs = manana.setHours(10, 0, 0, 0);
+    const title = `💻 Foco: ${item.content}`;
+    const details = '15 min para entrar, 2 horas de foco y 15 min para cerrar.';
 
     if (this.shaderEngine) {
       this.shaderEngine.setSmokeState('humo_azul');
       this.shaderEngine.pulseShockwave();
     }
 
-    window.open(gcalUrl, '_blank');
-    this.avisar('✓ Bloque de 2 h abierto en Google Calendar, con 15 min de descanso antes y después.');
+    const evento = this.agendarBloque({ title, minutos: 150, desdeMs });
+    if (evento) { this.avisarBloqueAgendado(evento, details); return; }
+    this.abrirEnGoogle({ title, inicioMs: desdeMs, finMs: desdeMs + 150 * 60000, details });
+    this.avisar('✓ Bloque de 2 h abierto en Google Calendar, con 15 min de margen antes y después.');
   },
 
+  // Sin el módulo Hábitos: cuenta una vez por día (antes sumaba cada toque y hablaba de «días seguidos»)
   registerHabitStreak(target) {
     const item = this.getPensaderoItem(target);
     if (!item) return;
+    const hoy = new Date().toDateString();
+    if (item.lastCompleted && new Date(item.lastCompleted).toDateString() === hoy) {
+      this.avisar('🌱 Hoy ya está contado. Para rachas de verdad, enciende Hábitos en Repasar → Ajustes → Módulos.');
+      return;
+    }
     item.streakCount = (item.streakCount || 0) + 1;
     item.lastCompleted = new Date().toISOString();
     this.saveState();
@@ -803,7 +758,7 @@ defineAppMethods({
       this.shaderEngine.setSmokeState('humo_verde');
       this.shaderEngine.pulseShockwave();
     }
-    this.avisar(`🎉 ¡Racha alimentada! Llevas ${item.streakCount} días seguidos.`);
+    this.avisar(`🌱 +1 hoy. Llevas ${item.streakCount} ${item.streakCount === 1 ? 'vez' : 'veces'}.`);
   },
 
   openPersonalCRM(target) {
@@ -819,43 +774,57 @@ defineAppMethods({
     }
   },
 
+  // «💳 Gasto» de un pensamiento naranja: lo apunta en Finanzas rápidas (sin presupuestos ni moneda fija)
+  // o lo congela 72 h para decidir con calma. Un solo sitio para el dinero: js/app/modulos/finanzas.js.
   async registerFinancialFriction(target) {
     const item = this.getPensaderoItem(target);
     if (!item) return;
-    const currentAmount = item.amount || 50;
-    const res = await this.pedirTexto({ titulo: '¿Cuánto cuesta?', mensaje: '💳 Importe de esta compra o gasto, en USD.', valor: String(currentAmount), aceptar: 'Calcular' });
+    if (typeof this.apuntarGasto !== 'function' || typeof FinanzasCore === 'undefined') return;
+    if (!this.moduloActivo('finanzas')) {
+      const encender = await this.confirmar({
+        titulo: 'Los gastos viven en Finanzas rápidas',
+        mensaje: 'Enciende el módulo para apuntar este gasto y ver por dónde se va el dinero. Sin presupuestos ni números rojos.',
+        aceptar: 'Encender', cancelar: 'Ahora no'
+      });
+      if (!encender) return;
+      this.setModuloActivo('finanzas', true);
+    }
+    this.finanzasPreparar();
+    const leido = FinanzasCore.interpretar(item.content) || {};
+    const res = await this.pedirTexto({
+      titulo: '¿Cuánto cuesta?',
+      mensaje: `💳 ${String(item.content || '').slice(0, 80)} · importe en ${FinanzasCore.getMoneda()}.`,
+      valor: leido.amount ? String(leido.amount) : '',
+      placeholder: '65',
+      aceptar: 'Seguir'
+    });
     if (res === null) return;
-    const amount = parseFloat(res);
-    if (isNaN(amount) || amount <= 0) return;
-
-    item.amount = amount;
-    const remaining = Math.max(0, this.freeMoneyMonthly - amount);
-    const percent = Math.round((amount / this.freeMoneyMonthly) * 100);
+    const amount = Number(String(res).replace(/[^\d.,]/g, '').replace(/,(?=\d{3}(?:\D|$))/g, '').replace(',', '.'));
+    if (!Number.isFinite(amount) || amount <= 0) { this.avisar('No veo el importe. Escribe solo el número, p. ej. 65.'); return; }
 
     if (this.shaderEngine) {
       this.shaderEngine.setSmokeState('humo_naranja');
       this.shaderEngine.pulseShockwave();
     }
 
-    const choice = await this.confirmar({
-      titulo: '¿Lo compras o lo congelas?',
-      mensaje: `$${amount} USD es el ${percent}% de tu dinero libre del mes ($${this.freeMoneyMonthly} USD). Te quedarían $${remaining} USD. Si lo congelas, lo vuelves a pensar en 72 h.`,
-      aceptar: 'Registrar gasto',
+    const compra = await this.confirmar({
+      titulo: '¿Ya lo compraste o lo congelas?',
+      mensaje: `${FinanzasCore.dinero(amount)}. Si ya lo compraste, queda apuntado en Finanzas rápidas. Si lo congelas, vuelve en 72 h para que decidas con calma.`,
+      aceptar: 'Apuntar gasto',
       cancelar: 'Congelar 72 h'
     });
 
-    if (!choice) {
+    if (!compra) {
       item.category = 'humo_ceniza';
-      item.hibernatedUntil = Date.now() + 3 * 86400000; // 72 hours cooldown
+      item.hibernatedUntil = Date.now() + 3 * 86400000; // 72 h para enfriar la compra
       this.saveState();
       this.render();
       this.avisar('❄️ Gasto congelado 72 h. Luego decides si de verdad lo necesitas.');
-    } else {
-      this.freeMoneyMonthly = remaining;
-      this.saveState();
-      this.render();
-      this.avisar(`✓ Gasto registrado. Te quedan $${remaining} USD libres.`);
+      return;
     }
+    const gasto = this.apuntarGasto({ amount, note: leido.note || String(item.content || '').slice(0, 80) });
+    if (!gasto) { this.avisar('No pude apuntar ese importe.'); return; }
+    this.deletePensaderoItem(item.id);
   },
 
   hibernateThought(target, days = 14) {
@@ -909,58 +878,50 @@ defineAppMethods({
     this.openDespegue(projectId);
   },
 
+  // Arrastrar y soltar del tablero. Llegan por delegación (data-on-drag*), así que la columna
+  // se busca desde el elemento, no con currentTarget.
   handleDragStart(e, taskId) {
     e.dataTransfer.setData('text/plain', taskId);
-    e.target.classList.add('card-dragging');
+    e.target.classList?.add('card-dragging');
   },
 
   handleDragEnd(e) {
-    e.target.classList.remove('card-dragging');
+    e.target.classList?.remove('card-dragging');
     document.querySelectorAll('.kanban-col').forEach(col => col.classList.remove('drag-over'));
   },
 
   handleDragOver(e) {
     e.preventDefault();
-    e.currentTarget.classList.add('drag-over');
+    e.target.closest?.('.kanban-col')?.classList.add('drag-over');
   },
 
   handleDragLeave(e) {
-    e.currentTarget.classList.remove('drag-over');
+    e.target.closest?.('.kanban-col')?.classList.remove('drag-over');
   },
 
   handleDrop(e, targetColumn) {
     e.preventDefault();
-    e.currentTarget.classList.remove('drag-over');
+    e.target.closest?.('.kanban-col')?.classList.remove('drag-over');
     const taskId = e.dataTransfer.getData('text/plain');
     this.moveTaskToColumn(this.selectedKanbanProjectId, taskId, targetColumn);
   },
 
+  // Devuelve true si la tarea quedó en la columna pedida. El límite de foco cuenta toda la cuenta
+  // (tareasEnFoco en js/app/views/hacer.js), igual que el servidor.
   moveTaskToColumn(projectId, taskId, targetColumn) {
     const project = this.state.projects.find(p => p.id === projectId);
-    if (!project) return;
+    if (!project) return false;
     const task = (project.tasks || []).find(t => t.id === taskId);
-    if (!task || task.column === targetColumn) return;
+    if (!task) return false;
+    if (task.column === targetColumn) return true;
 
-    if (targetColumn === 'enfoco') {
-      const currentEnfoco = (project.tasks || []).filter(t => t.column === 'enfoco');
-      if (currentEnfoco.length >= 3) {
-        this.openModal('modal-wip-warning');
-        return;
-      }
+    if (targetColumn === 'enfoco' && this.focoLleno(taskId)) {
+      this.openModal('modal-wip-warning');
+      return false;
     }
 
     task.column = targetColumn;
-
-    if (targetColumn === 'victorias') {
-      if (task.isBureaucratic) {
-        this.completeBureaucraticTask(projectId, taskId);
-        return;
-      }
-      this.triggerDopamineReward();
-    }
-
-    this.saveState();
-    this.render();
+    task.updatedAt = new Date().toISOString();
 
     if (this.backendAvailable) {
       fetch(`${this.API_BASE}/tasks/${taskId}/move`, {
@@ -969,6 +930,18 @@ defineAppMethods({
         body: JSON.stringify({ column: targetColumn })
       }).catch(() => {});
     }
+
+    if (targetColumn === 'victorias') {
+      if (task.isBureaucratic) {
+        this.completeBureaucraticTask(projectId, taskId); // guarda y repinta
+        return true;
+      }
+      this.triggerDopamineReward();
+    }
+
+    this.saveState();
+    this.render();
+    return true;
   },
 
   moveTaskPrev(projectId, taskId) {
@@ -999,13 +972,16 @@ defineAppMethods({
     this.openCreateTaskModal(projectId, columnKey);
   },
 
-  deleteTask(projectId, taskId) {
+  // opciones.diferido: el servidor se entera pasados unos segundos, para que «Deshacer» funcione
+  // también allí (un borrado en servidor deja una marca que impide recrear la tarea).
+  deleteTask(projectId, taskId, opciones = {}) {
     const project = this.state.projects.find(p => p.id === projectId);
     if (!project) return;
     project.tasks = (project.tasks || []).filter(t => t.id !== taskId);
     this.saveState();
     this.render();
 
-    this.deleteOnServer('task', taskId); // encola si no hay red
+    if (opciones.diferido) this.borrarEnServidorDiferido('task', taskId);
+    else this.deleteOnServer('task', taskId); // encola si no hay red
   },
 });

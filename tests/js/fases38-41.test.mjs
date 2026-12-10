@@ -9,6 +9,7 @@ const { html, raw, accion } = require('../../js/app/ui/html.js');
 const NotasCore = require('../../js/notas-core.js');
 const CapturaParser = require('../../js/captura-parser.js');
 const EnergiaCore = require('../../js/energia-core.js');
+const PasosCore = require('../../js/pasos-core.js');
 
 let els = {};
 const store = new Map();
@@ -20,8 +21,8 @@ let ContextoCore;
 for (const r of ['features/contexto', 'features/volcado', 'views/notas', 'views/ahora-hoy', 'views/soltar']) {
   const src = readFileSync(new URL(`../../js/app/${r}.js`, import.meta.url), 'utf8');
   const mod = { exports: {} };
-  new Function('defineAppMethods', 'html', 'raw', 'accion', 'NotasCore', 'CapturaParser', 'EnergiaCore', 'document', 'localStorage', 'setTimeout', 'SMOKE_PALETTE', 'SMOKE_VISIBLE_KEYS', 'categoriaVisible', 'module', src)(
-    m => Object.assign(methods, m), html, raw, accion, NotasCore, CapturaParser, EnergiaCore, document, localStorage, () => 0, paleta, Object.keys(paleta), x => x, mod);
+  new Function('defineAppMethods', 'html', 'raw', 'accion', 'NotasCore', 'CapturaParser', 'EnergiaCore', 'PasosCore', 'document', 'localStorage', 'setTimeout', 'SMOKE_PALETTE', 'SMOKE_VISIBLE_KEYS', 'categoriaVisible', 'module', src)(
+    m => Object.assign(methods, m), html, raw, accion, NotasCore, CapturaParser, EnergiaCore, PasosCore, document, localStorage, () => 0, paleta, Object.keys(paleta), x => x, mod);
   if (r === 'features/contexto') ContextoCore = mod.exports;
 }
 function app(state = {}) {
@@ -33,7 +34,7 @@ function app(state = {}) {
     saveState() {}, render() {}, showToast(m) { this.toasts.push(m); }, guardarNotas() {},
     abrirHoja(id, c) { this.hojas.push(String(c)); }, cerrarHoja() {},
     escapeHtml: s => String(s), uriArg: s => s, getEnergyToday: () => 'media', ordenarPorEnergia: x => x,
-    renderEstimacion: () => '', renderCabida: () => '', renderMedidorEnergia: () => '', renderCandidatoModulos: () => '', renderRutinasBar: () => '', renderQuickReviewPrompt: () => ''
+    renderEstimacion: () => '', renderCabida: () => '', renderMedidorEnergia: () => '', renderCandidatoModulos: () => '', renderRutinasBar: () => '', renderQuickReviewPrompt: () => '', hechoDeHoy: () => ({ minutos: 0, hechas: [] })
   });
 }
 // Lo que se ve sin desplegar nada
@@ -119,14 +120,17 @@ test('40. volcado: nada se guarda hasta confirmar y se elige un solo paso', () =
   assert.equal(a.enviado, 'id-dos bis');
 });
 
-test('41. Ahora: tres botones principales a la vista y todo lo demás sigue, plegado', () => {
+test('41. Ahora: antes de empezar solo Empezar y Listo como botones; lo demás son enlaces o está plegado', () => {
   const a = app({ projects: [proyecto('1')] });
   const c = { innerHTML: '' };
   a.renderViewAhora(c);
   const s = c.innerHTML;
   for (const t of ['div', 'section', 'details', 'button', 'summary']) equilibrado(s, t);
-  for (const m of ['startTinyStep', 'startPauseTimer', 'completeSprintAndRegisterVictory', 'setTimerDuration', 'addTimerMinutes', 'resetTimer', 'toggleBrownNoise', 'zen-volume-slider', 'breakdownTaskWithAI', 'thought-drain-panel', 'abrirNoSeEnergia']) assert.ok(s.includes(m), m);
-  assert.equal(botones(sinPlegados(s)).length, 3);
+  for (const m of ['startTinyStep', 'startPauseTimer', 'pulsarListoAhora', 'abrirElegirTareaAhora', 'setTimerDuration', 'addTimerMinutes', 'resetTimer', 'toggleBrownNoise', 'zen-volume-slider', 'breakTaskIntoSteps', 'thought-drain-panel', 'abrirNoSeEnergia']) assert.ok(s.includes(m), m);
+  // El panel para soltar una distracción está oculto hasta que se pide
+  const visible = sinPlegados(s).replace(/<div id="thought-drain-panel" class="hidden[\s\S]*?<\/section>/, '');
+  assert.equal(botones(visible).length, 2, 'Empezar y Listo');
+  assert.ok(!s.includes('breakdownTaskWithAI') && !s.includes('setNoisePreset'), 'sin el desglose repetido ni los sonidos que no existían');
   a.recordarPanel('ahora-mas');
   a.renderViewAhora(c);
   assert.match(c.innerHTML, /<details open/);
@@ -140,6 +144,6 @@ test('41. Soltar: color y filtro plegados, con el volcado a la vista', () => {
   const visible = sinPlegados(c.innerHTML);
   assert.ok(!visible.includes('smoke-reactor-btn') && !visible.includes('filterPensaderoSmoke'));
   assert.ok(c.innerHTML.includes('smoke-reactor-btn') && c.innerHTML.includes('filterPensaderoSmoke'));
-  assert.equal(botones(visible).length, 3, 'Nexus IA, dictar y Soltar');
+  assert.equal(botones(visible).length, 2, 'dictar y Soltar (Nexus ya tiene su botón flotante)');
   assert.ok(visible.includes('abrirVolcado'));
 });

@@ -3,9 +3,11 @@
 Mismos contratos JSON que el backend Spring para que el frontend no cambie. Autenticación por
 «Authorization: Bearer <token>»; sin cookies, por eso no aplica CSRF.
 """
+import ipaddress
 import json
 import os
 import re
+import secrets
 from http.server import ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -49,9 +51,9 @@ class Context:
         self.allowed_origins = {o.strip() for o in allowed_origins.split(",") if o.strip()}
 
     def owner_id(self):
-        """El primer usuario creado: el dueño del servidor."""
-        row = self.db.one("SELECT MIN(id) AS id FROM users")
-        return row["id"] if row else None
+        """El dueño del servidor (el usuario inicial). Hay columna `role` desde el esquema 4; antes era el id más bajo."""
+        ids = self.auth.owner_ids()
+        return ids[0] if ids else None
 
 
 ROUTES = []
@@ -85,6 +87,7 @@ def login(h, body, **_):
         h.ctx.limiter.record_failure(cuenta)  # también por cuenta: frena ataques repartidos entre IPs
         return 401, {"error": "Usuario o contraseña incorrectos."}
     h.ctx.limiter.reset(ip)
+    h.ctx.limiter.reset(cuenta)
     return 200, issued
 
 
@@ -95,9 +98,16 @@ def me(h, user, **_):
 
 # ---------------- Cuentas (M1) ----------------
 def registro_modo():
-    """NEXUS_REGISTRO: cerrado (por defecto: solo el dueño crea cuentas), abierto, o invitacion (pide NEXUS_INVITACION)."""
+    """NEXUS_REGISTRO: cerrado (por defecto), abierto, o invitacion. En modo invitación vale un código de un solo uso
+    creado por el dueño en Ajustes → Servidor, o NEXUS_INVITACION si está definido (nunca un código vacío)."""
     modo = (os.getenv("NEXUS_REGISTRO") or "cerrado").strip().lower()
     return modo if modo in ("abierto", "invitacion") else "cerrado"
+
+
+def invitacion_fija_valida(codigo):
+    fija = (os.getenv("NEXUS_INVITACION") or "").strip()
+    codigo = (codigo or "").strip()
+    return bool(fija and codigo) and secrets.compare_digest(codigo.encode("utf-8"), fija.encode("utf-8"))
 
 
 def url_publica(h):
@@ -120,13 +130,18 @@ def auth_register(h, body, **_):
     modo = registro_modo()
     if modo == "cerrado":
         return 403, {"error": "El registro está cerrado en este servidor."}
-    if modo == "invitacion" and (body.get("invitacion") or "").strip() != (os.getenv("NEXUS_INVITACION") or "").strip():
-        return 403, {"error": "El código de invitación no es válido."}
     if not h.ctx.signup_limiter.allow("ip:" + h.client_ip()):
         return 429, {"error": "Demasiados intentos. Prueba más tarde."}, {"Retry-After": "60"}
+    codigo = (body.get("invitacion") or "").strip()
+    de_un_uso = None
+    if modo == "invitacion":
+        if h.ctx.auth.invitation_valid(codigo):
+            de_un_uso = codigo
+        elif not invitacion_fija_valida(codigo):
+            return 403, {"error": "El código de invitación no es válido."}
     try:
         issued = h.ctx.auth.register(body.get("username"), body.get("email"), body.get("password"),
-                                     body.get("acceptTerms"), h.headers.get("User-Agent"))
+                                     body.get("acceptTerms"), h.headers.get("User-Agent"), de_un_uso)
     except AuthError as e:
         return 400, {"error": str(e)}
     enviar_verificacion(h, None, issued)
@@ -235,9 +250,14 @@ def auth_cerrar_sesion(h, user, id, **_):
     return (204, None) if ok else (404, {"error": "No existe esa sesión."})
 
 
+@route("POST", "/api/auth/sesiones/cerrar-otras")
+def auth_cerrar_otras(h, user, **_):
+    return 200, {"cerradas": h.ctx.auth.revoke_other_sessions(user, h.bearer())}
+
+
 @route("POST", "/api/auth/cuenta/borrar")  # POST: lleva la contraseña en el cuerpo
 def auth_borrar_cuenta(h, user, body, **_):
-    if user["id"] == h.ctx.owner_id() and h.ctx.db.one("SELECT COUNT(*) AS n FROM users")["n"] > 1:
+    if h.ctx.auth.is_owner(user) and len(h.ctx.auth.owner_ids()) == 1 and h.ctx.db.one("SELECT COUNT(*) AS n FROM users")["n"] > 1:
         return 403, {"error": "La cuenta del dueño del servidor no se puede borrar mientras haya otras cuentas."}
     try:
         h.ctx.auth.delete_account(user, body.get("password"))
@@ -256,9 +276,67 @@ def logout(h, **_):
 def credentials(h, user, body, **_):
     try:
         return 200, h.ctx.auth.change_credentials(user, body.get("currentPassword"), body.get("newUsername"),
-                                                  body.get("newPassword"))
+                                                  body.get("newPassword"), h.headers.get("User-Agent"))
     except AuthError as e:
         return 400, {"error": str(e)}
+
+
+# ---------------- Administración: solo el dueño del servidor ----------------
+# Cuentas e invitaciones; nunca el contenido de otra cuenta.
+def solo_dueno(h, user):
+    if not h.ctx.auth.is_owner(user):
+        raise HttpError(403, "Solo el dueño del servidor puede hacer esto.")
+
+
+def _id_entero(valor):
+    try:
+        return int(valor)
+    except (TypeError, ValueError):
+        raise HttpError(404, "No existe.")
+
+
+@route("GET", "/api/admin/cuentas")
+def admin_cuentas(h, user, **_):
+    solo_dueno(h, user)
+    return 200, {"cuentas": h.ctx.auth.accounts(), "registro": registro_modo(),
+                 "invitacionFija": bool((os.getenv("NEXUS_INVITACION") or "").strip())}
+
+
+@route("POST", "/api/admin/cuentas/{id}/restablecer")
+def admin_restablecer(h, user, id, **_):
+    solo_dueno(h, user)
+    try:
+        return 200, h.ctx.auth.admin_reset_code(user, _id_entero(id))
+    except AuthError as e:
+        return 400, {"error": str(e)}
+
+
+@route("POST", "/api/admin/cuentas/{id}/desactivar")
+def admin_desactivar(h, user, id, body, **_):
+    solo_dueno(h, user)
+    try:
+        h.ctx.auth.set_disabled(user, _id_entero(id), body.get("disabled") is not False)
+    except AuthError as e:
+        return 400, {"error": str(e)}
+    return 200, {"ok": True}
+
+
+@route("GET", "/api/admin/invitaciones")
+def admin_invitaciones(h, user, **_):
+    solo_dueno(h, user)
+    return 200, h.ctx.auth.invitations()
+
+
+@route("POST", "/api/admin/invitaciones")
+def admin_invitar(h, user, **_):
+    solo_dueno(h, user)
+    return 201, h.ctx.auth.create_invitation(user)
+
+
+@route("DELETE", "/api/admin/invitaciones/{id}")
+def admin_anular_invitacion(h, user, id, **_):
+    solo_dueno(h, user)
+    return (204, None) if h.ctx.auth.revoke_invitation(_id_entero(id)) else (404, {"error": "No existe o ya se usó."})
 
 
 @route("GET", "/api/sync")
@@ -491,8 +569,15 @@ class AppHandler(nexus_service.NexusRequestHandler):
         return header[7:].strip() if header.startswith("Bearer ") else None
 
     def client_ip(self):
-        # nginx pone X-Real-IP; sin proxy, la dirección del socket
-        return self.headers.get("X-Real-IP") or self.client_address[0]
+        # nginx pone X-Real-IP. Solo se cree si la conexión llega desde la propia máquina o una red privada
+        # (el proxy); quien conecta directo desde internet no puede elegir su IP y saltarse los límites.
+        socket_ip = self.client_address[0]
+        try:
+            de_confianza = ipaddress.ip_address(socket_ip).is_loopback or ipaddress.ip_address(socket_ip).is_private
+        except ValueError:
+            de_confianza = False
+        real = (self.headers.get("X-Real-IP") or "").strip()
+        return real if real and de_confianza else socket_ip
 
     def _send_json(self, status, body, extra_headers=None):
         self.send_response(status)
@@ -521,7 +606,7 @@ class AppHandler(nexus_service.NexusRequestHandler):
             if path not in PUBLIC_NEXUS and method != "OPTIONS" and not user:
                 return self._send_json(401, None)
             # El correo usa la cuenta de Gmail del servidor: solo la gestiona el dueño (el primer usuario)
-            if user and "/mail" in path and user["id"] != self.ctx.owner_id():
+            if user and "/mail" in path and not self.ctx.auth.is_owner(user):
                 return self._send_json(403, {"error": "Solo el dueño del servidor gestiona el correo."})
             # La IA cuesta dinero: límite por usuario
             if user and method == "POST" and "/mail" not in path and not self.ctx.ai_limiter.allow(user["id"]):

@@ -48,7 +48,7 @@ test('43. .ics: repeticiones, excepciones, cambios y reglas que no se entienden'
   assert.equal(leer(['UID:a', 'SUMMARY:x', 'DTSTART:20101201T080000', 'RRULE:FREQ=YEARLY']).eventos.length, 1);
   const cambio = leer(['UID:a', 'SUMMARY:x', 'DTSTART:20261201T180000', 'RRULE:FREQ=DAILY;COUNT=2'], ['UID:a', 'SUMMARY:movida', 'DTSTART:20261202T200000', 'RECURRENCE-ID:20261202T180000']);
   assert.deepEqual(locales(cambio), ['12/1 18', '12/2 20']);
-  const rara = leer(['UID:a', 'SUMMARY:x', 'DTSTART:20261201T180000', 'RRULE:FREQ=MONTHLY;BYDAY=1TU']);
+  const rara = leer(['UID:a', 'SUMMARY:x', 'DTSTART:20261201T180000', 'RRULE:FREQ=MONTHLY;BYDAY=1TU;BYWEEKNO=2']);
   assert.deepEqual([rara.eventos.length, rara.parciales], [1, 1]);
   assert.equal(new Set(leer(['UID:a', 'SUMMARY:x', 'DTSTART:20200101T180000', 'RRULE:FREQ=DAILY']).eventos.map(e => e.id)).size, 90);
 });
@@ -165,4 +165,91 @@ test('43. ficha y línea de «Ahora»', async () => {
   assert.equal(a.modVivos().length, 2);
   await a.importarICS({ target: { files: [{ name: 'c.txt', size: 1, text: async () => 'hola' }] } });
   assert.match(a.aviso, /No parece/);
+});
+
+test('Agenda: repeticiones mensuales por día de la semana', () => {
+  assert.deepEqual(locales(leer(['UID:a', 'SUMMARY:x', 'DTSTART:20261201T180000', 'RRULE:FREQ=MONTHLY;BYDAY=1TU'])), ['12/1 18', '1/5 18', '2/2 18']);
+  assert.deepEqual(locales(leer(['UID:a', 'SUMMARY:x', 'DTSTART:20261208T090000', 'RRULE:FREQ=MONTHLY;BYDAY=2TU;COUNT=2'])), ['12/8 9', '1/12 9']);
+  assert.deepEqual(locales(leer(['UID:a', 'SUMMARY:x', 'DTSTART:20261225T090000', 'RRULE:FREQ=MONTHLY;BYDAY=-1FR'])), ['12/25 9', '1/29 9', '2/26 9']);
+  assert.deepEqual(locales(leer(['UID:a', 'SUMMARY:x', 'DTSTART:20261208T090000', 'RRULE:FREQ=MONTHLY;BYDAY=TU;BYSETPOS=2;UNTIL=20270131T000000Z'])), ['12/8 9', '1/12 9'], 'Outlook');
+  const r = leer(['UID:a', 'SUMMARY:x', 'DTSTART:20261201T180000', 'RRULE:FREQ=MONTHLY;BYDAY=TU,TH;BYSETPOS=1']);
+  assert.equal(r.parciales, 1, 'BYSETPOS con varios días no se adivina');
+});
+
+test('Agenda: primer hueco libre, margen de aviso y lugar', () => {
+  const ini = new Date(2026, 11, 1, 9, 0).getTime();
+  const ev = (h, m, dura, extra = {}) => AgendaCore.crear({ title: 'e', start: new Date(ini + ((h - 9) * 60 + m) * 60000).toISOString(), end: new Date(ini + ((h - 9) * 60 + m + dura) * 60000).toISOString(), ...extra });
+  const docs = [ev(10, 0, 60), ev(11, 0, 30), ev(12, 0, 600, { free: true })];
+  const h = new Date(AgendaCore.primerHueco(docs, ini + 50 * 60000, 30));
+  assert.deepEqual([h.getHours(), h.getMinutes()], [11, 30], 'salta los dos eventos seguidos y no cuenta lo libre');
+  const tarde = new Date(AgendaCore.primerHueco([], new Date(2026, 11, 1, 18, 50).getTime(), 60));
+  assert.deepEqual([tarde.getDate(), tarde.getHours()], [2, 9], 'no cabe hoy: mañana a las 9');
+  assert.equal(AgendaCore.primerHueco([ev(9, 0, 600)], ini, 60, { dias: 0 }), null);
+  const pronto = [AgendaCore.crear({ title: 'Dentista', place: 'Calle Mayor 3', start: new Date(AHORA + 2 * 3600e3).toISOString() })];
+  assert.deepEqual(AgendaCore.avisos(pronto, AHORA, 30).map(a => a.title), ['🗓️ Dentista en 30 min', '🗓️ Dentista en 5 min']);
+  assert.match(AgendaCore.avisos(pronto, AHORA, 30)[1].body, /Calle Mayor 3/);
+  assert.deepEqual(AgendaCore.avisos(pronto, AHORA, 5).map(a => a.title), ['🗓️ Dentista en 5 min']);
+  assert.equal(AgendaCore.avisos(pronto, AHORA, 7).length, 2, 'valor no válido: 15 y 5');
+  assert.equal(AgendaCore.paraInput(new Date(2026, 0, 2, 3, 4).getTime()), '2027-01-02T03:04'.replace('2027', '2026'));
+});
+
+test('Agenda: reimportar respeta lo ocultado y lo editado', () => {
+  const f = n => new Date(AHORA + n * 864e5).toISOString().replace(/[-:]|\.\d+/g, '');
+  const leido = leer(['UID:a', 'SUMMARY:A', `DTSTART:${f(1)}`], ['UID:b', 'SUMMARY:B', `DTSTART:${f(2)}`]);
+  const docs = AgendaCore.planImportar([], leido, 'Casa', AHORA).guardar;
+  docs[0] = { ...docs[0], oculto: true };
+  docs[1] = { ...docs[1], title: 'B cambiado', editado: true };
+  assert.deepEqual(AgendaCore.planImportar(docs, leido, 'Casa', AHORA).guardar, []);
+  assert.deepEqual(AgendaCore.proximos(docs, AHORA, 7).map(e => e.title), ['B cambiado'], 'lo oculto no se ve');
+  const sinB = leer(['UID:a', 'SUMMARY:A', `DTSTART:${f(1)}`]);
+  assert.deepEqual(AgendaCore.planImportar(docs, sinB, 'Casa', AHORA).quitar, [], 'lo editado no se quita');
+});
+
+test('Agenda: editar, ocultar, ajustes, Nexus y bloques', () => {
+  const docs = [];
+  els['evento-titulo'] = { value: 'Médico' };
+  els['evento-inicio'] = { value: '2030-05-02T10:00' };
+  els['evento-dura'] = { value: '30' };
+  els['evento-lugar'] = { value: 'Centro' };
+  let activo = true;
+  const a = Object.assign(Object.create(methods), {
+    state: { modulos: { events: docs }, settings: {} }, timer: {}, moduloActivo: () => activo,
+    modVivos: () => a.state.modulos.events.filter(d => !d.deleted), modDocs: () => a.state.modulos.events,
+    modGuardar(c, d) { const i = docs.findIndex(x => x.id === d.id); if (i >= 0) docs[i] = d; else docs.push(d); return d; },
+    modBorrar(c, id) { const i = docs.findIndex(x => x.id === id); docs[i] = { id, deleted: true }; },
+    showToast(m, fn) { a.aviso = m; a.deshacer = fn; }, saveState() {}, render() {}
+  });
+  a.crearEvento({ preventDefault() {} });
+  assert.equal(docs.length, 1);
+  assert.deepEqual([docs[0].place, (new Date(docs[0].end) - new Date(docs[0].start)) / 60000], ['Centro', 30]);
+  a._agendaForm = { id: docs[0].id };
+  const c = {};
+  a.renderViewAgenda(c);
+  els['evento-titulo'].value = 'Médico <i>';
+  els['evento-dura'].value = 'dia';
+  a.crearEvento({ preventDefault() {} });
+  assert.equal(docs.length, 1);
+  assert.ok(docs[0].allDay && docs[0].title === 'Médico <i>' && !docs[0].editado, 'a mano no se marca editado');
+  assert.equal(a._agendaForm, null);
+  a.deshacer();
+  assert.equal(docs[0].title, 'Médico');
+
+  docs.push({ ...AgendaCore.crear({ title: 'Importado', start: '2030-05-03T10:00', origin: 'Casa' }), id: 'icsx' });
+  a.borrarEvento('icsx');
+  assert.ok(docs[1].oculto && !docs[1].deleted, 'lo importado se oculta');
+  a.deshacer();
+  assert.ok(!docs[1].oculto);
+  a.borrarEvento(docs[0].id);
+  assert.ok(docs[0].deleted, 'lo apuntado a mano se borra');
+
+  assert.deepEqual(a.ajustesAgenda(), { aviso: 15, nexus: true });
+  a.setAjusteAgenda('aviso', '30');
+  a.setAjusteAgenda('nexus', false);
+  assert.deepEqual(a.ajustesAgenda(), { aviso: 30, nexus: false });
+  assert.equal(a.agendaParaNexus(), false);
+
+  const b = a.agendarBloque({ title: 'Foco', minutos: 60, desdeMs: new Date(2030, 4, 3, 9, 30).getTime() });
+  assert.equal(new Date(b.start).getHours(), 11, 'después del importado de las 10');
+  activo = false;
+  assert.equal(a.agendarBloque({ title: 'Foco', minutos: 60 }), null);
 });

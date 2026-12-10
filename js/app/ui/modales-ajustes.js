@@ -104,32 +104,47 @@ defineAppMethods({
     return nodo;
   },
 
+  // Importar reemplaza lo de este equipo: se confirma mostrando qué trae y se puede deshacer
   importDataJSON(e) {
-    const file = e.target.files[0];
+    const input = e.target;
+    const file = input.files[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = (event) => {
+    reader.onload = async (event) => {
+      input.value = ''; // poder elegir el mismo archivo otra vez
+      let imported;
       try {
-        const imported = JSON.parse(event.target.result);
-        if (imported && Array.isArray(imported.projects)) {
-          this.limpiarIdsImportados(imported);
-          this.state = imported;
-          this.saveState();
-          this.closeModal('modal-settings');
-          this.render();
-          this.avisar('✓ Copia de seguridad importada.');
-        } else {
-          this.avisar('El archivo JSON no tiene el formato esperado.');
-        }
+        imported = JSON.parse(String(event.target.result));
       } catch (err) {
-        this.avisar('No se pudo leer el archivo JSON.');
+        return this.avisar('No se pudo leer el archivo JSON.');
       }
+      // La copia completa (exportarCopia) envuelve el estado; el formato antiguo es el estado tal cual
+      const datos = imported && Array.isArray(imported.projects) ? imported
+        : imported && imported.datos && Array.isArray(imported.datos.projects) ? imported.datos : null;
+      if (!datos) return this.avisar('El archivo JSON no tiene el formato esperado.');
+      const n = v => (Array.isArray(v) ? v.length : 0);
+      const seguro = await this.confirmar({
+        titulo: '¿Importar esta copia?',
+        mensaje: `Trae ${n(datos.projects)} proyectos, ${n(datos.pensadero)} pensamientos y ${n(datos.notas)} listas o notas.\nReemplaza lo que hay en este equipo. Podrás deshacerlo justo después.`,
+        aceptar: 'Importar'
+      });
+      if (!seguro) return;
+      const anterior = JSON.stringify(this.estadoSellado());
+      this.limpiarIdsImportados(datos);
+      this.state = { ...this.getSeedData(), ...datos };
+      this.normalizeState();
+      this.saveState();
+      this.closeModal('modal-settings');
+      this.render();
+      this.showToast('✓ Copia importada.', () => {
+        this.state = JSON.parse(anterior);
+        this.normalizeState();
+        this.saveState();
+        this.render();
+        this.avisar('Importación deshecha.');
+      }, 'Deshacer');
     };
     reader.readAsText(file);
-  },
-
-  printBitacoraReport() {
-    window.print();
   },
 
   async resetDemoData() {

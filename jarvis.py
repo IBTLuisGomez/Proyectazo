@@ -125,8 +125,8 @@ TOOLS = [
     },
     {
         "name": "marcar_habito",
-        "description": "Marca un hábito como hecho hoy (o lo desmarca con hecho=false). Solo si el contexto lista hábitos.",
-        "input_schema": _obj({"habito": {"type": "string"}, "hecho": {"type": "boolean"}}, ["habito", "hecho"]),
+        "description": "Marca un hábito como hecho hoy (o lo desmarca con hecho=false). Con dia=\"ayer\" o \"anteayer\" marca un día anterior (si se le olvidó apuntarlo). Solo si el contexto lista hábitos.",
+        "input_schema": _obj({"habito": {"type": "string"}, "hecho": {"type": "boolean"}, "dia": {"type": ["string", "null"], "description": "null (hoy), ayer o anteayer."}}, ["habito", "hecho", "dia"]),
     },
     {
         "name": "apuntar_gasto",
@@ -200,7 +200,7 @@ TOOLS = [
         "description": "Añade a alguien a Personas. Solo si el módulo está encendido.",
         "input_schema": _obj({
             "nombre": {"type": "string"},
-            "cada_dias": {"type": ["number", "null"], "description": "Cada cuántos días quiere hablar con esa persona: 7, 14, 30 o 90; null = sin recordatorio."},
+            "cada_dias": {"type": ["number", "null"], "description": "Cada cuántos días quiere hablar con esa persona: 7, 14, 30, 90, 180 o 365; null = sin recordatorio."},
         }, ["nombre", "cada_dias"]),
     },
     {
@@ -371,7 +371,7 @@ TOOLS = [
     },
     {
         "name": "cada_cuanto_persona",
-        "description": "Cada cuántos días quiere hablar con alguien: 7, 14, 30, 90, o 0 para quitar el recordatorio.",
+        "description": "Cada cuántos días quiere hablar con alguien: 7, 14, 30, 90, 180, 365, o 0 para quitar el recordatorio.",
         "input_schema": _obj({"persona": {"type": "string"}, "dias": {"type": "number"}}, ["persona", "dias"]),
     },
     {

@@ -10,6 +10,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.ListView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.nexus.orb.R
 
@@ -113,5 +114,29 @@ class NotasWidgetConfigActivity : AppCompatActivity() {
         }
         list.adapter = ArrayAdapter(this, R.layout.item_widget_config, notas.map { it.titulo })
         list.setOnItemClickListener { _, _, position, _ -> done(notas[position].id) }
+    }
+}
+
+/**
+ * «Compartir» desde otra app (navegador, WhatsApp, correo…) → Soltar en Nexus.
+ * El texto va al Pensadero como el widget «Soltar»: se guarda en el teléfono y se envía en cuanto
+ * haya red (o al abrir la app). No enseña pantalla: solo un aviso.
+ */
+class CompartirActivity : AppCompatActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val texto = if (intent?.action == Intent.ACTION_SEND) {
+            val asunto = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim().orEmpty()
+            val cuerpo = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+            listOf(asunto, cuerpo).filter { it.isNotEmpty() }.distinct().joinToString("\n")
+        } else ""
+        if (NotasStore.addPensamiento(this, texto)) {
+            NotasSync.enqueue(this)
+            Toast.makeText(this, R.string.compartir_hecho, Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(this, R.string.compartir_vacio, Toast.LENGTH_SHORT).show()
+        }
+        finish()
     }
 }

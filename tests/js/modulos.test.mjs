@@ -128,10 +128,62 @@ test('personas: contacto pendiente y cumpleaños cercanos', () => {
   const s = PersonasCore.sugerencias([ana, luis, eva, sin], AHORA);
   assert.deepEqual(s.map(x => [x.id === eva.id ? 'eva' : 'ana', x.tipo]), [['eva', 'cumple'], ['ana', 'contacto']]);
   assert.match(s[0].texto, /Cumpleaños de Eva en 3 días/);
-  assert.match(s[1].texto, /Hace 45 días que no hablas con Ana/);
+  assert.match(s[1].texto, /¿Le escribes a Ana\? La última vez fue hace mes y medio/);
   const despues = PersonasCore.registrarContacto(ana, new Date(AHORA).toISOString());
   assert.equal(PersonasCore.tocaContactar(despues, AHORA), false);
   assert.equal(PersonasCore.buscar([ana, luis], 'lu').name, 'Luis');
+});
+
+test('personas: Nexus no se equivoca de persona y las fechas raras no se cuelan', () => {
+  const ana = PersonasCore.crear({ name: 'Ana' });
+  const mariana = PersonasCore.crear({ name: 'Mariana' });
+  const anaG = PersonasCore.crear({ name: 'Ana García' });
+  const juan = PersonasCore.crear({ name: 'Juan' });
+  assert.equal(PersonasCore.buscar([mariana], 'ana'), null, '«ana» no es Mariana');
+  assert.equal(PersonasCore.buscar([juan], 'Juanito'), null, '«Juanito» no es Juan');
+  assert.equal(PersonasCore.buscar([ana, anaG, mariana], 'ana').name, 'Ana', 'el nombre exacto gana');
+  assert.equal(PersonasCore.buscar([anaG, mariana], 'Ana').name, 'Ana García');
+  assert.equal(PersonasCore.buscar([anaG, PersonasCore.crear({ name: 'Ana López' })], 'ana'), null, 'dos que encajan: pregunta');
+  assert.match(PersonasCore.noEncontrada([anaG, PersonasCore.crear({ name: 'Ana López' })], 'ana'), /Ana García, Ana López\. ¿Cuál\?/);
+  assert.equal(PersonasCore.buscar([PersonasCore.crear({ name: 'José' })], 'jose').name, 'José', 'sin acentos también');
+  assert.ok(PersonasCore.repetida([ana], ' ANA '));
+  assert.equal(PersonasCore.repetida([ana], 'Ana', ana.id), null, 'editarse a sí misma no es repetir');
+
+  assert.equal(PersonasCore.limpiarCumple('02-31'), '');
+  assert.equal(PersonasCore.limpiarCumple('04-31'), '');
+  assert.equal(PersonasCore.limpiarCumple('02-29'), '02-29');
+  // 2027 no es bisiesto: el 29 de febrero se celebra el 28
+  assert.equal(PersonasCore.diasParaCumple({ birthday: '02-29' }, new Date(2027, 1, 28, 12).getTime()), 0);
+  assert.equal(PersonasCore.crear({ name: 'X', everyDays: 365 }).everyDays, 365);
+  assert.equal(PersonasCore.limpiarTelefono('+52 (55) 1234-5678'), '+525512345678');
+  assert.equal(PersonasCore.limpiarTelefono('llámame'), '');
+  assert.deepEqual(PersonasCore.enlaces({ phone: '+525512345678' }), { llamar: 'tel:+525512345678', whatsapp: 'https://wa.me/525512345678' });
+  assert.equal(PersonasCore.enlaces({ phone: '' }), null);
+});
+
+test('personas: «Más tarde», última vez al añadir y avisos de cumpleaños', () => {
+  const hace = n => new Date(AHORA - n * DIA).toISOString();
+  const ana = PersonasCore.crear({ name: 'Ana', everyDays: 30, lastContactAt: PersonasCore.contactoHace(200, AHORA) }, hace(1));
+  assert.equal(PersonasCore.tocaContactar(ana, AHORA), true, 'dijo «hace mucho» al añadirla: avisa ya');
+  assert.equal(PersonasCore.contactoHace('', AHORA), null);
+  const pospuesta = PersonasCore.posponer(ana, 3, AHORA);
+  assert.equal(PersonasCore.sugerencias([pospuesta], AHORA).length, 0);
+  assert.equal(PersonasCore.sugerencias([pospuesta], AHORA + 4 * DIA).length, 1, 'vuelve pasados los días');
+  assert.equal(PersonasCore.registrarContacto(pospuesta).snoozedUntil, null);
+  // El cumpleaños de hoy sale aunque se haya pospuesto
+  const hoy = PersonasCore.posponer(PersonasCore.crear({ name: 'Eva', birthday: '11-27' }), 3, AHORA);
+  assert.equal(PersonasCore.sugerencias([hoy], AHORA)[0].tipo, 'cumple');
+  assert.equal(PersonasCore.hace(10), '10 días');
+  assert.equal(PersonasCore.hace(400), 'más de un año');
+
+  const eva = PersonasCore.crear({ name: 'Eva', birthday: '11-30' });
+  const lejos = PersonasCore.crear({ name: 'Leo', birthday: '06-01' });
+  const avisos = PersonasCore.avisos([eva, lejos, { ...hoy, deleted: true }], AHORA);
+  assert.equal(avisos.length, 1);
+  assert.equal(avisos[0].taskId, `persona:${eva.id}:11-30`);
+  assert.equal(new Date(avisos[0].sendAt).getHours(), 9);
+  assert.equal(new Date(avisos[0].sendAt).getDate(), 30);
+  assert.equal(PersonasCore.avisos([PersonasCore.crear({ name: 'Hoy', birthday: '11-27' })], AHORA).length, 0, 'las 9:00 de hoy ya pasaron');
 });
 
 // ---------------- Finanzas ----------------
@@ -165,6 +217,50 @@ test('finanzas: totales de la semana y del mes, por categoría', () => {
   assert.equal(FinanzasCore.esAlto(499), false);
   assert.equal(FinanzasCore.esAlto(100, 80), true);
   assert.deepEqual(FinanzasCore.recientes(gastos, 2).map(x => x.note), ['café', 'super']);
+});
+
+test('finanzas: categorías por palabra completa y «Gasto» sin concepto va a otros', () => {
+  for (const [nota, cat] of [['pantalones', 'otros'], ['aguacate', 'otros'], ['barbería', 'otros'], ['tacos', 'comida'], ['cafés', 'comida'], ['bar', 'ocio'], ['gasolina', 'transporte'], ['luz', 'casa'], ['farmacia', 'salud']]) {
+    assert.equal(FinanzasCore.categoria(nota), cat, nota);
+  }
+  assert.equal(FinanzasCore.crear(FinanzasCore.interpretar('gasté 200')).category, 'otros');
+  assert.equal(FinanzasCore.crear({ amount: 5, note: 'x', category: 'salud' }).category, 'salud');
+  assert.equal(FinanzasCore.crear({ amount: 5, note: 'café', category: 'inventada' }).category, 'comida');
+});
+
+test('finanzas: «ayer» y «anteayer» ponen el gasto en su día', () => {
+  assert.deepEqual(FinanzasCore.interpretar('ayer café 65'), { amount: 65, note: 'café', diasAtras: 1 });
+  assert.deepEqual(FinanzasCore.interpretar('gasté 200 en super anteayer'), { amount: 200, note: 'super', diasAtras: 2 });
+  assert.deepEqual(FinanzasCore.interpretar('gasté 200 en super ayer', { estricto: true }), { amount: 200, note: 'super', diasAtras: 1 });
+  const ahora = new Date(AHORA).toISOString();
+  const g = FinanzasCore.crear({ amount: 65, note: 'café', diasAtras: 1 }, ahora);
+  assert.equal(new Date(g.createdAt).getTime(), AHORA - DIA);
+  assert.equal(g.updatedAt, ahora);
+});
+
+test('finanzas: editar importe, concepto, categoría y día', () => {
+  const g = FinanzasCore.crear({ amount: 6500, note: 'café' }, new Date(AHORA).toISOString());
+  const e = FinanzasCore.editar(g, { amount: '65', note: ' café con Ana ', category: 'ocio', dia: '2026-11-20' });
+  assert.deepEqual([e.amount, e.note, e.category, e.id], [65, 'café con Ana', 'ocio', g.id]);
+  assert.equal(FinanzasCore.claveDia(e.createdAt), '2026-11-20');
+  assert.equal(new Date(e.createdAt).getHours(), 12, 'conserva la hora');
+  assert.equal(FinanzasCore.editar(g, { amount: 'abc' }), null);
+  assert.equal(FinanzasCore.editar(g, { category: 'rara' }).category, 'comida');
+});
+
+test('finanzas: mes a mes, importes de otro dispositivo como texto y moneda', () => {
+  const g = (amount, note, diasAtras) => FinanzasCore.crear({ amount, note }, new Date(AHORA - diasAtras * DIA).toISOString());
+  const gastos = [g(65, 'café', 0), g(120, 'uber', 30), { ...g(1, 'x', 1), amount: '40' }, { ...g(1, 'y', 1), amount: 'nada' }];
+  const t = FinanzasCore.totales(gastos, AHORA);
+  assert.equal(t.mes, 105, 'el texto «40» suma como número y «nada» no cuenta');
+  const anterior = FinanzasCore.delMes(gastos, AHORA, -1);
+  assert.deepEqual([anterior.total, anterior.gastos.map(x => x.note)], [120, ['uber']]);
+  assert.match(anterior.nombre, /octubre de 2026/);
+  assert.equal(FinanzasCore.delMes(gastos, AHORA, 0).gastos.length, 2);
+  assert.equal(FinanzasCore.dinero(1200.5), '$1,200.5');
+  assert.equal(FinanzasCore.setMoneda('EUR'), 'EUR');
+  assert.match(FinanzasCore.dinero(65), /65\s€/);
+  assert.equal(FinanzasCore.setMoneda('XXX'), 'MXN', 'moneda desconocida: la de siempre');
 });
 
 // ---------------- Interfaz sobre un DOM mínimo ----------------
@@ -269,22 +365,68 @@ test('personas en la app: sugerencia en Ahora y «hablamos hoy»', () => {
   const app = fakeApp(['personas']);
   els['persona-nombre'] = new El('Ana');
   els['persona-cada'] = new El('7');
-  els['persona-cumple'] = new El('');
   els['persona-nota'] = new El('Le gusta el <té>');
   app.crearPersona({ preventDefault() {} });
   const [ana] = app.modVivos('people');
   // Se añadió hace 20 días y aún no hay contacto apuntado
   app.state.modulos.people[0] = { ...ana, createdAt: new Date(Date.now() - 20 * DIA).toISOString() };
-  assert.match(app.renderCandidatoModulos(), /Hace 20 días que no hablas con Ana/);
+  assert.match(app.renderCandidatoModulos(), /¿Le escribes a Ana\? Aún no hay ninguna charla apuntada/);
+  assert.match(app.renderCandidatoModulos(), /Más tarde/);
   const panel = new El();
   app.currentView = 'mod-personas';
   assert.equal(app.renderVistaModulo(panel), true);
   assert.match(panel.innerHTML, /Le gusta el &lt;té&gt;/);
   assert.ok(comprobarAcciones(app, panel.innerHTML) >= 3);
+  app.posponerPersona(ana.id);
+  assert.equal(app.renderCandidatoModulos(), '', '«Más tarde» la aparta unos días');
+  app.toasts.at(-1).cb();
+  assert.match(app.renderCandidatoModulos(), /Ana/, 'Deshacer la devuelve');
+  els['persona-nombre'] = new El('ana');
+  app.crearPersona({ preventDefault() {} });
+  assert.equal(app.modVivos('people').length, 1, 'no se duplica');
+  assert.match(app.toasts.at(-1).m, /Ya tienes a Ana/);
   app.registrarContactoPersona(ana.id);
   assert.equal(app.renderCandidatoModulos(), '');
   app.borrarPersona(ana.id);
   assert.equal(app.modVivos('people').length, 0);
+});
+
+test('finanzas en la app: editar con un toque, ajustes y mes anterior', () => {
+  const app = fakeApp(['finanzas']);
+  app.currentView = 'mod-finanzas';
+  const gasto = app.apuntarGasto({ amount: 6500, note: 'cafe' });
+  app.editarGasto(gasto.id);
+  const panel = new El();
+  app.renderViewFinanzas(panel);
+  assert.match(panel.innerHTML, /gasto-ed-importe/);
+  comprobarAcciones(app, panel.innerHTML);
+  Object.assign(els, { 'gasto-ed-nota': new El('café'), 'gasto-ed-importe': new El('$65'), 'gasto-ed-cat': new El('comida'), 'gasto-ed-dia': new El(FinanzasCore.claveDia(gasto.createdAt)) });
+  app.guardarEdicionGasto(gasto.id, { preventDefault() {} });
+  assert.deepEqual(app.modVivos('expenses').map(g => [g.amount, g.note]), [[65, 'café']]);
+  assert.equal(app._gastoEditando, null);
+  app.toasts.at(-1).cb();
+  assert.equal(app.modVivos('expenses')[0].amount, 6500, 'la edición se puede deshacer');
+  els['gasto-ed-importe'] = new El('nada');
+  app.guardarEdicionGasto(gasto.id, {});
+  assert.match(app.toasts.at(-1).m, /importe no vale/);
+
+  app.setAjusteFinanzas('gastoAlto', '1000');
+  app.setAjusteFinanzas('moneda', 'EUR');
+  assert.deepEqual([app.state.settings.gastoAlto, app.state.settings.moneda], [1000, 'EUR']);
+  assert.equal(app.apuntarGasto({ amount: 900, note: 'zapatos' }).askImpulse, undefined, 'por debajo del umbral elegido no pregunta');
+  app.renderViewFinanzas(panel);
+  assert.match(panel.innerHTML, /€/);
+  app.setAjusteFinanzas('moneda', 'MXN');
+  assert.equal(app.gastosVisiblesParaNexus(), false, 'apagado por defecto');
+  app.setAjusteFinanzas('gastosNexus', true);
+  assert.equal(app.gastosVisiblesParaNexus(), true);
+
+  app.cambiarMesFinanzas(-1);
+  app.renderViewFinanzas(panel);
+  assert.match(panel.innerHTML, /Nada apuntado en/);
+  app.cambiarMesFinanzas(1);
+  app.cambiarMesFinanzas(1);
+  assert.equal(app._finMes, 0, 'no se pasa del mes actual');
 });
 
 test('finanzas en la app: apuntar, pregunta suave en gastos altos y captura desde Soltar', () => {
@@ -299,10 +441,21 @@ test('finanzas en la app: apuntar, pregunta suave en gastos altos y captura desd
   assert.match(app.toasts.at(-1).m, /No veo el importe/);
   assert.equal(app.modVivos('expenses').length, 1);
 
+  // Gasto alto: el toast deja deshacer (un «café 6500» se corrige) y la pregunta queda en la fila
+  app.apuntarGasto({ amount: 6500, note: 'café' });
+  assert.equal(app.toasts.at(-1).label, 'Deshacer');
+  app.toasts.at(-1).cb();
+  assert.equal(app.modVivos('expenses').length, 1, 'deshecho');
   app.apuntarGasto({ amount: 900, note: 'audífonos' });
   assert.match(app.toasts.at(-1).m, /¿Dopamina rápida o necesidad\?/);
-  app.toasts.at(-1).cb();
-  assert.equal(app.modVivos('expenses').find(g => g.note === 'audífonos').impulse, true);
+  assert.equal(app.toasts.at(-1).label, 'Deshacer');
+  const pendiente = new El();
+  app.renderViewFinanzas(pendiente);
+  assert.match(pendiente.innerHTML, /responderImpulso/);
+  const alto = app.modVivos('expenses').find(g => g.note === 'audífonos');
+  assert.equal(alto.askImpulse, true);
+  app.responderImpulso(alto.id, true);
+  assert.deepEqual([app.modVivos('expenses').find(g => g.note === 'audífonos').impulse, app.modVivos('expenses').find(g => g.note === 'audífonos').askImpulse], [true, false]);
 
   const panel = new El();
   app.renderViewFinanzas(panel);
@@ -319,4 +472,65 @@ test('finanzas en la app: apuntar, pregunta suave en gastos altos y captura desd
   assert.equal(app.modVivos('expenses').length, 2);
   assert.deepEqual(app.capturas[0], ['gasté 40 en pan', { noModulos: true, skipSplit: true }]);
   assert.equal(fakeApp([]).capturarGasto('gasté 40 en pan'), false, 'módulo apagado: no se queda nada');
+});
+
+test('hábitos: marcar ayer, pausa sin culpa y N veces por semana', () => {
+  const ahoraIso = new Date(AHORA).toISOString();
+  // Marcar hasta anteayer, nunca antes ni en el futuro
+  assert.equal(HabitosCore.marcable(clave(0), AHORA), true);
+  assert.equal(HabitosCore.marcable(clave(2), AHORA), true);
+  assert.equal(HabitosCore.marcable(clave(3), AHORA), false);
+  assert.equal(HabitosCore.marcable(clave(-1), AHORA), false);
+  assert.equal(HabitosCore.diaDesdeTexto('ayer', AHORA), clave(1));
+  assert.equal(HabitosCore.diaDesdeTexto('', AHORA), clave(0));
+  // Pausa: los días pausados no tocan, no se sugieren y no rompen la racha
+  const con = dias => ({ days: [], marks: Object.fromEntries(dias.map(n => [clave(n), { done: true, at: T(0) }])) });
+  const roto = con([0, 4, 5]);
+  assert.equal(HabitosCore.racha(roto, AHORA), 1, 'sin pausa, dos huecos la cortan');
+  const pausado = { ...roto, pause: { from: clave(3), to: clave(1) } };
+  assert.equal(HabitosCore.racha(pausado, AHORA), 3, 'los días en pausa no cuentan en contra');
+  const p = HabitosCore.pausar(HabitosCore.crear({ name: 'Correr' }), '', AHORA, ahoraIso);
+  assert.deepEqual(p.pause, { from: clave(0), to: clave(-6) });
+  assert.deepEqual(HabitosCore.pendientesHoy([p], AHORA), []);
+  assert.equal(HabitosCore.reanudar(p, AHORA, ahoraIso).pause, undefined, 'pausa de hoy: reanudar la quita');
+  // 3 veces por semana (el 27-11-2026 es viernes; la semana empieza el lunes 23)
+  const gym = HabitosCore.crear({ name: 'Gimnasio', perWeek: 3, days: [1] });
+  assert.deepEqual([gym.perWeek, gym.days, HabitosCore.textoDias(gym)], [3, [], '3 veces por semana']);
+  const semanas = { ...gym, marks: Object.fromEntries([1, 3, 4, 8, 9, 10, 15, 16, 17].map(n => [clave(n), { done: true, at: T(0) }])) };
+  assert.equal(HabitosCore.hechosSemana(semanas, AHORA), 3);
+  assert.equal(HabitosCore.racha(semanas, AHORA), 3, 'semana actual cumplida + dos anteriores');
+  assert.equal(HabitosCore.unidadRacha(semanas, 3), 'semanas');
+  assert.deepEqual(HabitosCore.pendientesHoy([semanas], AHORA), [], 'esta semana ya llegó a 3');
+  assert.equal(HabitosCore.pendientesHoy([gym], AHORA).length, 1);
+  const editado = HabitosCore.editar(semanas, { perWeek: 0, days: [1, 3] });
+  assert.deepEqual([editado.perWeek, editado.days], [undefined, [1, 3]]);
+});
+
+test('hábitos: avisos discretos, programa con renovación y medicación sin nombre', () => {
+  const med = HabitosCore.crear({ id: 'm', name: 'Sertralina', time: '09:00', med: true });
+  assert.equal(med.discreet, true, 'la medicación es discreta por defecto');
+  assert.equal(HabitosCore.avisos([med], AHORA, 2)[0].title, '💊 Recordatorio');
+  const agua = HabitosCore.crear({ id: 'a', name: 'Agua', time: '10:00' });
+  assert.equal(agua.discreet, undefined);
+  assert.equal(HabitosCore.avisos([agua], AHORA, 2)[0].title, '🌱 Agua');
+  assert.equal(HabitosCore.crear({ name: 'x', time: '10:00', med: true, discreet: false }).discreet, undefined);
+  const plan = HabitosCore.programa([med, agua], AHORA);
+  assert.equal(plan.dias, 28);
+  assert.equal(plan.reminders.at(-1).taskId.startsWith('habito:renovar:'), true);
+  assert.ok(plan.reminders.length <= 480);
+  assert.equal(plan.hasta, clave(-27));
+  assert.deepEqual(HabitosCore.programa([HabitosCore.crear({ name: 'Sin hora' })], AHORA).reminders, []);
+  // Muchos hábitos con hora: nunca más de lo que acepta el servidor
+  const muchos = Array.from({ length: 40 }, (_, i) => HabitosCore.crear({ id: `h${i}`, name: `H${i}`, time: '23:00', med: true }));
+  const grande = HabitosCore.programa(muchos, AHORA);
+  assert.ok(grande.reminders.length <= 480 && grande.dias === 7);
+  // Buscar «la pastilla» encuentra la única medicación
+  assert.equal(HabitosCore.buscar([agua, med], 'la pastilla').id, 'm');
+  assert.equal(HabitosCore.buscar([agua, med, { ...med, id: 'm2', name: 'Otra' }], 'pastilla'), null);
+  // Orden de la ficha: lo que falta hoy primero (medicación delante), lo que no toca aparte
+  const sabado = HabitosCore.crear({ name: 'Mercado', days: [6] });
+  const hechoHoy = HabitosCore.marcar(HabitosCore.crear({ name: 'Leer' }), clave(0), true);
+  const orden = HabitosCore.ordenFicha([hechoHoy, sabado, agua, med], AHORA);
+  assert.deepEqual(orden.hoy.map(h => h.name), ['Sertralina', 'Agua', 'Leer']);
+  assert.deepEqual(orden.otros.map(h => h.name), ['Mercado']);
 });

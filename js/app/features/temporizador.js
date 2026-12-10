@@ -12,10 +12,44 @@ defineAppMethods({
     bar.classList.toggle('hidden');
   },
 
+  // Cambiar la duración también vale con el temporizador en marcha: se reprograma el final (endAt).
+  // Elegir una duración siempre es un bloque de foco, aunque viniera de un descanso.
   setTimerDuration(minutes) {
-    this.timer.durationMinutes = minutes;
-    this.timer.secondsLeft = minutes * 60;
+    const min = Math.max(1, Math.min(180, Number(minutes) || 25));
+    if (this.timer.modo === 'descanso') {
+      this.timer.modo = 'foco';
+      if (this.timer.isRunning) this.timer.segmentStart = Date.now();
+    }
+    this.timer.durationMinutes = min;
+    this.timer.secondsLeft = min * 60;
+    if (this.timer.isRunning) this.timer.endAt = Date.now() + min * 60000;
+    this.guardarTemporizador();
     this.updateTimerDisplay();
+    if (this.currentView === 'ahora' && !this.timer.isRunning) this.render();
+  },
+
+  // Textos de los botones del temporizador fuera de «Ahora» (cabecera y Zen antiguo)
+  _rotularTemporizador(texto) {
+    ['timer-toggle-btn', 'zen-timer-btn', 'zen-view-toggle-label'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = texto;
+    });
+  },
+
+  _arrancarIntervalo() {
+    clearInterval(this.timer.intervalId);
+    this.timer.intervalId = setInterval(() => {
+      this.timer.secondsLeft = Math.max(0, Math.ceil((this.timer.endAt - Date.now()) / 1000));
+      this.updateTimerDisplay();
+      // Acompañamiento, aviso de hiperfoco y tiempo real por tarea; el descanso no cuenta como foco
+      if (this.timer.modo !== 'descanso') this.focoTick();
+      if (this.timer.secondsLeft <= 0) {
+        clearInterval(this.timer.intervalId);
+        this.timer.isRunning = false;
+        this.accumulateFocusSegment();
+        this.onTimerComplete();
+      }
+    }, 1000);
   },
 
   startPauseTimer() {
@@ -23,32 +57,17 @@ defineAppMethods({
       clearInterval(this.timer.intervalId);
       this.timer.isRunning = false;
       this.accumulateFocusSegment();
-      document.getElementById('timer-toggle-btn').textContent = 'Continuar';
-      const zenBtn = document.getElementById('zen-timer-btn');
-      if (zenBtn) zenBtn.textContent = 'Continuar';
-      const zenViewLabel = document.getElementById('zen-view-toggle-label');
-      if (zenViewLabel) zenViewLabel.textContent = 'Continuar';
+      this._rotularTemporizador('Continuar');
     } else {
       this.timer.isRunning = true;
       this.timer.endAt = Date.now() + this.timer.secondsLeft * 1000;
-      this.timer.segmentStart = Date.now();
-      document.getElementById('timer-toggle-btn').textContent = 'Pausar';
-      const zenBtn = document.getElementById('zen-timer-btn');
-      if (zenBtn) zenBtn.textContent = 'Pausar';
-      const zenViewLabel = document.getElementById('zen-view-toggle-label');
-      if (zenViewLabel) zenViewLabel.textContent = 'Pausar';
-      this.timer.intervalId = setInterval(() => {
-        this.timer.secondsLeft = Math.max(0, Math.ceil((this.timer.endAt - Date.now()) / 1000));
-        this.updateTimerDisplay();
-        this.focoTick(); // acompañamiento, aviso de hiperfoco y tiempo real por tarea
-        if (this.timer.secondsLeft <= 0) {
-          clearInterval(this.timer.intervalId);
-          this.timer.isRunning = false;
-          this.accumulateFocusSegment();
-          this.onTimerComplete();
-        }
-      }, 1000);
+      this.timer.segmentStart = this.timer.modo === 'descanso' ? null : Date.now();
+      this._rotularTemporizador('Pausar');
+      this._arrancarIntervalo();
     }
+    this.guardarTemporizador();
+    // «Ahora» cambia de forma: antes de empezar, durante el foco
+    if (this.currentView === 'ahora') this.render();
   },
 
   resetTimer() {
@@ -57,13 +76,32 @@ defineAppMethods({
     this.timer.isRunning = false;
     const partialMinutes = Math.floor((this.timer.focusedMs || 0) / 60000);
     if (partialMinutes >= 5) this.recordFocusSession(partialMinutes);
+    this._volverAFoco();
+    this._rotularTemporizador('Iniciar');
+    this.guardarTemporizador();
+    this.updateTimerDisplay();
+    if (this.currentView === 'ahora') this.render();
+  },
+
+  // Deja el temporizador listo para un bloque de foco nuevo (sale del descanso si lo había)
+  _volverAFoco() {
+    if (this.timer.modo === 'descanso') this.timer.durationMinutes = this.timer.focoMinutes || 25;
+    this.timer.modo = 'foco';
     this.timer.focusedMs = 0;
-    this.timer.secondsLeft = this.timer.durationMinutes * 60;
-    document.getElementById('timer-toggle-btn').textContent = 'Iniciar';
-    const zenBtn = document.getElementById('zen-timer-btn');
-    if (zenBtn) zenBtn.textContent = 'Iniciar';
-    const zenViewLabel = document.getElementById('zen-view-toggle-label');
-    if (zenViewLabel) zenViewLabel.textContent = 'Iniciar';
+    this.timer.segmentStart = null;
+    this.timer.secondsLeft = (this.timer.durationMinutes || 25) * 60;
+  },
+
+  // «Listo» en Ahora: para el reloj y guarda el foco que llevaba (desde un minuto)
+  cerrarBloqueDeFoco() {
+    clearInterval(this.timer.intervalId);
+    if (this.timer.isRunning) this.accumulateFocusSegment();
+    this.timer.isRunning = false;
+    const minutos = this.timer.modo === 'descanso' ? 0 : Math.floor((this.timer.focusedMs || 0) / 60000);
+    if (minutos >= 1) this.recordFocusSession(minutos);
+    this._volverAFoco();
+    this._rotularTemporizador('Iniciar');
+    this.guardarTemporizador();
     this.updateTimerDisplay();
   },
 
@@ -82,22 +120,123 @@ defineAppMethods({
 
   onTimerComplete() {
     this.stopBrownNoise();
+    if (this.timer.modo === 'descanso') {
+      this._volverAFoco();
+      this.guardarTemporizador();
+      this.updateTimerDisplay();
+      if (this.currentView === 'ahora') this.render();
+      const msg = '☕ Descanso terminado. ¿Otro bloque?';
+      this.sendSystemNotification('☕ Descanso terminado', { body: msg, tag: 'nexus-sprint' }).catch(() => {});
+      this.showToast(msg, () => this.startPauseTimer(), 'Empezar');
+      return;
+    }
     this.triggerDopamineReward();
     const minutes = Math.max(1, Math.round((this.timer.focusedMs || 0) / 60000));
     this.recordFocusSession(minutes);
-    this.timer.focusedMs = 0;
-    this.timer.secondsLeft = this.timer.durationMinutes * 60;
+    this._volverAFoco();
+    this.guardarTemporizador();
     this.updateTimerDisplay();
+    if (this.currentView === 'ahora') this.render();
 
-    const projectId = this.getFocusProjectId();
-    const msg = `🎉 Sprint completado: ${minutes} min de foco. Tómate 2 minutos para cerrar.`;
+    const msg = `🎉 Bloque completado: ${minutes} min de foco.`;
     // Notificación del sistema: avisa aunque la pestaña esté en segundo plano
-    this.sendSystemNotification('⏱️ Sprint de enfoque completado', { body: msg, tag: 'nexus-sprint' }).catch(() => {});
-    if (projectId) {
-      this.showToast(msg, () => this.openCheckout(projectId), 'Cerrar sesión');
-    } else {
-      this.showToast(msg);
+    this.sendSystemNotification('⏱️ Bloque de foco completado', { body: msg, tag: 'nexus-sprint' }).catch(() => {});
+    this.abrirBloqueTerminado(msg);
+  },
+
+  // Al terminar un bloque: descansar, seguir o apuntar dónde te quedaste. Nada obliga.
+  abrirBloqueTerminado(msg) {
+    const projectId = this.getFocusProjectId();
+    const boton = (act, texto, fuerte) => html`<button type="button" data-on-click="${act}"
+      class="w-full min-h-[52px] px-4 rounded-xl text-sm font-semibold text-left ${fuerte ? 'bg-sky-600 hover:bg-sky-500 text-white' : 'theme-card-subtle border theme-border'}">${texto}</button>`;
+    this.abrirHoja('bloque-terminado', html`
+      <div class="px-5 pt-5">
+        <h2 class="font-display font-bold text-lg">${msg}</h2>
+        <p class="text-xs theme-text-muted mt-1">Un descanso corto ayuda a que el siguiente bloque cueste menos.</p>
+      </div>
+      <div class="px-5 py-4 space-y-2">
+        ${boton(accion('empezarDescanso', 5), '☕ Descanso de 5 min', true)}
+        ${boton(accion('seguirOtroBloque'), '▶️ Otro bloque')}
+        ${projectId ? boton(accion('cerrarBloqueConCheckout', projectId), '📝 Apuntar dónde me quedé') : ''}
+      </div>
+      <div class="px-5 pb-5 flex justify-end">
+        <button type="button" data-on-click="${accion('cerrarHoja', 'bloque-terminado')}" class="min-h-[44px] px-4 text-sm theme-text-muted">Ya está por ahora</button>
+      </div>`, 'Bloque terminado');
+  },
+
+  empezarDescanso(minutos = 5) {
+    this.cerrarHoja('bloque-terminado');
+    if (this.timer.isRunning) return;
+    this.timer.focoMinutes = this.timer.durationMinutes || 25;
+    this.timer.modo = 'descanso';
+    this.timer.durationMinutes = Math.max(1, Number(minutos) || 5);
+    this.timer.secondsLeft = this.timer.durationMinutes * 60;
+    this.startPauseTimer();
+  },
+
+  seguirOtroBloque() {
+    this.cerrarHoja('bloque-terminado');
+    if (!this.timer.isRunning) this.startPauseTimer();
+  },
+
+  cerrarBloqueConCheckout(projectId) {
+    this.cerrarHoja('bloque-terminado');
+    this.openCheckout(projectId);
+  },
+
+  // ---------------- El temporizador sobrevive a cerrar la app ----------------
+  // Se guarda en este dispositivo en cada cambio de estado (no en cada tic).
+  guardarTemporizador() {
+    const t = this.timer;
+    try {
+      localStorage.setItem('nexus_temporizador', JSON.stringify({
+        durationMinutes: t.durationMinutes, secondsLeft: t.secondsLeft, isRunning: !!t.isRunning, endAt: t.endAt || 0,
+        segmentStart: t.segmentStart || 0, focusedMs: t.focusedMs || 0, modo: t.modo || 'foco', focoMinutes: t.focoMinutes || 0, at: Date.now()
+      }));
+    } catch (e) {}
+  },
+
+  // Al abrir la app: un bloque en marcha sigue donde iba; si terminó con la app cerrada, se guarda su foco.
+  // Lo de hace más de 12 horas se descarta.
+  restaurarTemporizador(ahora = Date.now()) {
+    if (this._temporizadorRestaurado || this.timer.isRunning) return null;
+    this._temporizadorRestaurado = true;
+    let g = null;
+    try { g = JSON.parse(localStorage.getItem('nexus_temporizador') || 'null'); } catch (e) { return null; }
+    if (!g || typeof g !== 'object' || !(ahora - Number(g.at) < 12 * 3600000)) return null;
+    const t = this.timer;
+    t.durationMinutes = Math.max(1, Math.min(180, Number(g.durationMinutes) || 25));
+    t.modo = g.modo === 'descanso' ? 'descanso' : 'foco';
+    t.focoMinutes = Number(g.focoMinutes) || 0;
+    t.focusedMs = Math.max(0, Number(g.focusedMs) || 0);
+    if (!g.isRunning) {
+      t.secondsLeft = Math.max(0, Math.min(t.durationMinutes * 60, Number(g.secondsLeft) || t.durationMinutes * 60));
+      this.updateTimerDisplay();
+      return 'pausado';
     }
+    const endAt = Number(g.endAt) || 0;
+    if (endAt > ahora) {
+      t.isRunning = true;
+      t.endAt = endAt;
+      t.segmentStart = t.modo === 'descanso' ? null : (Number(g.segmentStart) || ahora);
+      t.secondsLeft = Math.ceil((endAt - ahora) / 1000);
+      this._rotularTemporizador('Pausar');
+      this._arrancarIntervalo();
+      this.updateTimerDisplay();
+      return 'sigue';
+    }
+    // Terminó mientras la app estaba cerrada
+    if (t.modo !== 'descanso') {
+      const minutos = Math.round((t.focusedMs + Math.max(0, endAt - (Number(g.segmentStart) || endAt))) / 60000);
+      if (minutos >= 1) {
+        this.recordFocusSession(minutos);
+        this.showToast(`⏱️ Tu bloque terminó con la app cerrada: ${minutos} min de foco guardados.`);
+      }
+    }
+    this._volverAFoco();
+    this.guardarTemporizador();
+    this.updateTimerDisplay();
+    return 'terminado';
   },
 
   // --- MINUTOS DE FOCO ---
@@ -108,8 +247,9 @@ defineAppMethods({
     }
   },
 
+  // En «Ahora» el bloque es del proyecto de la tarea propuesta, que puede no ser el último abierto
   getFocusProjectId() {
-    return this.zenProjectId || this.selectedKanbanProjectId || null;
+    return this.zenProjectId || (this.currentView === 'ahora' && this._ahoraProjectId) || this.selectedKanbanProjectId || null;
   },
 
   recordFocusSession(minutes) {
@@ -151,7 +291,7 @@ defineAppMethods({
     const rows = stalled.map(p => `
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-xl theme-card-subtle border theme-border">
         <div class="min-w-0">
-          <p class="font-semibold text-sm truncate">${p.emoji || '🎯'} ${this.escapeHtml(p.name)}</p>
+          <p class="font-semibold text-sm truncate">${this.escapeHtml(p.emoji || '🎯')} ${this.escapeHtml(p.name)}</p>
           <p class="text-[11px] theme-text-muted">${this.daysSince(p.lastActivity)} días sin moverse. Pausarlo también es avanzar: libera espacio mental.</p>
         </div>
         <div class="flex gap-1.5 shrink-0">
@@ -196,6 +336,10 @@ defineAppMethods({
       } catch (e) {}
     }
 
+    // Sin confeti con «Sin animaciones» (Ajustes → Lectura) o si el sistema pide menos movimiento
+    const calma = document.documentElement?.classList?.contains('sin-animaciones')
+      || (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (calma) return;
     const canvas = document.getElementById('confetti-canvas');
     if (!canvas) return;
     const ctx = canvas.getContext('2d');

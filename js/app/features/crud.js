@@ -85,7 +85,7 @@ defineAppMethods({
       targetSelect.innerHTML = `
         <option value="pensadero">🧠 El Pensadero (descarga mental)</option>
         ${(this.state.projects || []).map(p => `
-          <option value="${p.id}">🎯 Tarea en: ${p.emoji || '🎯'} ${this.escapeHtml(p.name)}</option>
+          <option value="${this.escapeHtml(p.id)}">🎯 Tarea en: ${this.escapeHtml(p.emoji || '🎯')} ${this.escapeHtml(p.name)}</option>
         `).join('')}
       `;
     }
@@ -170,6 +170,9 @@ defineAppMethods({
       deleteBtn.classList.add('hidden');
     }
 
+    // Crear: solo nombre y primer paso a la vista. Editar: los detalles abiertos.
+    const mas = document.getElementById('project-form-mas');
+    if (mas) mas.open = !!projectId;
     this.updateProjectFormPreview();
     this.openModal('modal-project');
     // Editar: el cursor va al nombre, que es lo que más se cambia
@@ -179,12 +182,13 @@ defineAppMethods({
   submitProjectForm(e) {
     e.preventDefault();
     const id = document.getElementById('project-form-id').value;
-    const emoji = document.getElementById('project-form-emoji').value.trim() || '⚡';
+    // Un emoji (o dos símbolos como mucho): el campo es texto libre
+    const emoji = Array.from(document.getElementById('project-form-emoji').value.trim()).slice(0, 2).join('') || '⚡';
     const name = document.getElementById('project-form-name').value.trim();
-    const color = document.getElementById('project-form-color').value;
+    const color = this.colorSeguro(document.getElementById('project-form-color').value);
     const objective = document.getElementById('project-form-objective').value.trim();
     const description = document.getElementById('project-form-description').value.trim();
-    const nextAction = document.getElementById('project-form-next-action').value.trim() || 'Definir primera micro-acción';
+    const nextAction = document.getElementById('project-form-next-action').value.trim();
     const status = document.getElementById('project-form-status').value;
     const energy = document.getElementById('project-form-energy').value;
     const ambito = ContextoCore.limpiar(document.getElementById('project-form-ambito').value);
@@ -239,9 +243,10 @@ defineAppMethods({
         ambito: ambito,
         lastActivity: new Date().toISOString(),
         logs: [],
-        tasks: [
-          { id: this.uid(), title: nextAction, column: 'proximo', effort: 'S', createdAt: new Date().toISOString() }
-        ]
+        // El primer paso solo se convierte en tarea si se escribió (nada de tareas de relleno)
+        tasks: nextAction
+          ? [{ id: this.uid(), title: nextAction, column: 'proximo', effort: 'S', createdAt: new Date().toISOString() }]
+          : []
       };
       this.state.projects.unshift(newProject);
 
@@ -266,17 +271,36 @@ defineAppMethods({
     if (await this.deleteProject(id)) this.closeModal('modal-project');
   },
 
-  // También lo usa el botón 🗑️ de los proyectos del Baúl
+  // También lo usa el botón 🗑️ de los proyectos del Baúl.
+  // Sin pregunta previa: se borra al momento y el aviso ofrece «Deshacer» unos segundos.
   async deleteProject(id) {
-    const p = (this.state.projects || []).find(x => x.id === id);
-    if (!p) return false;
-    if (!(await this.confirmar({ titulo: '¿Borrar este proyecto?', mensaje: `Se borrará "${p.name}" con todo su historial. No se puede deshacer.`, aceptar: 'Borrar', peligro: true }))) return false;
+    const idx = (this.state.projects || []).findIndex(x => x.id === id);
+    if (idx < 0) return false;
+    const p = this.state.projects[idx];
     this.state.projects = this.state.projects.filter(x => x.id !== id);
+    if (this.selectedKanbanProjectId === id) this.selectedKanbanProjectId = null;
+    if (this.hacerProjectFilter === id) this.hacerProjectFilter = 'all';
     this.saveState();
     this.render();
-
-    this.deleteOnServer('project', id); // encola si no hay red
+    this.borrarEnServidorDiferido('project', id);
+    this.showToast(`🗑️ Proyecto borrado: ${String(p.name || '').slice(0, 30)}`, () => {
+      this.cancelPendingDelete(id);
+      this.state.projects.splice(Math.min(idx, this.state.projects.length), 0, p);
+      this.saveState();
+      this.render();
+    }, 'Deshacer');
     return true;
+  },
+
+  // Encola el borrado y lo manda al servidor cuando ya no se puede deshacer (el aviso dura 6 s).
+  // Si la app se cierra antes, la cola se vacía en la siguiente sincronización.
+  borrarEnServidorDiferido(kind, id, ms = 7000) {
+    if (!Array.isArray(this.state.pendingDeletes)) this.state.pendingDeletes = [];
+    if (!this.isPendingDelete(kind, id)) this.state.pendingDeletes.push({ kind, id, at: new Date().toISOString() });
+    this.saveState();
+    setTimeout(() => {
+      if (this.isPendingDelete(kind, id) && this.backendAvailable) this.flushDeletionQueue();
+    }, ms);
   },
 
   // ==========================================
@@ -378,8 +402,8 @@ defineAppMethods({
     const projSelect = document.getElementById('add-task-project-id');
     if (projSelect) {
       projSelect.innerHTML = projects.map(p => `
-        <option value="${p.id}" ${(projectId === p.id || (!projectId && p.id === this.selectedKanbanProjectId)) ? 'selected' : ''}>
-          ${p.emoji || '📁'} ${this.escapeHtml(p.name)}
+        <option value="${this.escapeHtml(p.id)}" ${(projectId === p.id || (!projectId && p.id === this.selectedKanbanProjectId)) ? 'selected' : ''}>
+          ${this.escapeHtml(p.emoji || '📁')} ${this.escapeHtml(p.name)}
         </option>
       `).join('');
     }
@@ -410,12 +434,9 @@ defineAppMethods({
     const project = (this.state.projects || []).find(p => p.id === projId);
     if (!project) return;
 
-    if (column === 'enfoco') {
-      const count = (project.tasks || []).filter(t => t.column === 'enfoco').length;
-      if (count >= 3) {
-        this.openModal('modal-wip-warning');
-        return;
-      }
+    if (column === 'enfoco' && this.focoLleno()) {
+      this.openModal('modal-wip-warning');
+      return;
     }
 
     const newTask = {
@@ -456,8 +477,8 @@ defineAppMethods({
     const projSelect = document.getElementById('edit-task-project-id');
     if (projSelect) {
       projSelect.innerHTML = projects.map(p => `
-        <option value="${p.id}" ${p.id === projectId ? 'selected' : ''}>
-          ${p.emoji || '📁'} ${this.escapeHtml(p.name)}
+        <option value="${this.escapeHtml(p.id)}" ${p.id === projectId ? 'selected' : ''}>
+          ${this.escapeHtml(p.emoji || '📁')} ${this.escapeHtml(p.name)}
         </option>
       `).join('');
     }
@@ -498,13 +519,10 @@ defineAppMethods({
 
     const targetProject = (this.state.projects || []).find(p => p.id === newProjId) || origProject;
 
-    // Verificar límite WIP si se mueve a 'enfoco'
-    if (column === 'enfoco') {
-      const currentEnfoco = (targetProject.tasks || []).filter(t => t.column === 'enfoco' && t.id !== taskId);
-      if (currentEnfoco.length >= 3) {
-        this.openModal('modal-wip-warning');
-        return;
-      }
+    // Límite de foco: cuenta todas las tareas en foco de la cuenta, menos esta
+    if (column === 'enfoco' && this.focoLleno(taskId)) {
+      this.openModal('modal-wip-warning');
+      return;
     }
 
     const taskIndex = (origProject.tasks || []).findIndex(t => t.id === taskId);

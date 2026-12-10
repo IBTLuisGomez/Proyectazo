@@ -8,12 +8,19 @@ const BuscarCore = (() => {
   // Todo lo que se puede encontrar: { icono, texto, extra, ir: [método, ...args] }
   function indice(state, activo = () => false) {
     const out = [];
-    const poner = (icono, texto, extra, ir) => { if (texto) out.push({ icono, texto: String(texto), extra: String(extra || ''), ir }); };
+    // busca: texto que también se compara pero no se muestra (descripción, micro-pasos, notas)
+    const poner = (icono, texto, extra, ir, busca) => { if (texto) out.push({ icono, texto: String(texto), extra: String(extra || ''), ir, busca: String(busca || '') }); };
     for (const p of state.projects || []) {
       if (!p || p.inBaul) continue;
-      poner(p.emoji || '🎯', p.name, 'Proyecto', ['irAProyecto', p.id]);
-      for (const k of p.tasks || []) poner(k.column === 'victorias' ? '✅' : '⚡', k.title, p.name, ['irAProyecto', p.id]);
+      poner(p.emoji || '🎯', p.name, 'Proyecto', ['irAProyecto', p.id], [p.objective, p.description, p.nextAction].filter(Boolean).join(' '));
+      for (const k of p.tasks || []) {
+        if (!k || k.inBaul) continue;
+        const pasos = (k.steps || []).map(s => s && s.text).filter(Boolean);
+        poner(k.column === 'victorias' ? '✅' : '⚡', k.title, p.name, ['irATarea', p.id, k.id], [k.notes, ...pasos].filter(Boolean).join(' '));
+      }
+      for (const l of p.logs || []) if (l && l.achievement) poner('📜', l.achievement, `Historial · ${p.name}`, ['irAHistorial', l.achievement], l.nextStep);
     }
+    for (const c of state.cierres || []) if (c && c.hecho) poner('🌙', c.hecho, `Cierre del día · ${c.date || ''}`, ['irAHistorial', c.hecho], [c.abierto, c.manana].filter(Boolean).join(' '));
     for (const n of state.pensadero || []) if (n && !n.inBaul) poner('💭', n.content, n.isResolved ? 'Resuelto' : 'Pensamiento', ['navigate', 'soltar']);
     for (const n of state.notas || []) {
       if (!n || n.deleted || n.inBaul) continue;
@@ -22,7 +29,7 @@ const BuscarCore = (() => {
     }
     const mod = (id, col, icono, texto, extra) => {
       if (!activo(id)) return;
-      for (const d of (state.modulos && state.modulos[col]) || []) if (d && !d.deleted) poner(icono, texto(d), extra(d), ['navigate', `mod-${id}`]);
+      for (const d of (state.modulos && state.modulos[col]) || []) if (d && !d.deleted && !d.oculto) poner(icono, texto(d), extra(d), ['navigate', `mod-${id}`]);
     };
     const notasDe = d => Object.values(d.marks || {}).filter(m => m && !m.deleted && m.text).map(m => m.text);
     mod('habitos', 'habits', '🌱', d => d.name, () => 'Hábito');
@@ -38,7 +45,7 @@ const BuscarCore = (() => {
     if (!palabras.length) return [];
     const puntos = it => {
       const titulo = normal(it.texto);
-      const todo = `${titulo} ${normal(it.extra)}`;
+      const todo = `${titulo} ${normal(it.extra)} ${normal(it.busca)}`;
       if (!palabras.every(p => todo.includes(p))) return 0;
       return 1 + (titulo.startsWith(palabras[0]) ? 4 : 0) + (palabras.every(p => titulo.includes(p)) ? 2 : 0);
     };
@@ -106,6 +113,7 @@ defineAppMethods({
         <label for="buscador-texto" class="font-display font-bold text-lg">🔎 Buscar en todo</label>
         <input id="buscador-texto" type="search" autocomplete="off" maxlength="100" data-on-input="${accion('buscarTodo', '$value')}" placeholder="Una palabra basta"
           class="mt-2 w-full min-h-[44px] px-3 rounded-xl theme-card-subtle border theme-border text-sm outline-none focus:border-cyan-500">
+        <p class="text-[11px] theme-text-muted mt-1.5">Busca también en el historial, los micro-pasos y las notas de cada tarea. Atajo: Ctrl+Shift+K.</p>
       </div>
       <div id="buscador-resultados" class="flex-1 overflow-y-auto px-5 py-3 space-y-1.5" aria-live="polite"></div>
       <div class="px-5 pb-5 flex justify-end"><button type="button" data-on-click="${accion('cerrarHoja', 'buscador')}" class="min-h-[44px] px-5 text-sm theme-text-muted">Cerrar</button></div>`, 'Buscar en todo');
@@ -140,6 +148,12 @@ defineAppMethods({
   irAProyecto(id) {
     this.selectedKanbanProjectId = id;
     this.navigate('hacer');
+  },
+
+  // Abre la ficha de la tarea (la misma que al tocarla en el Kanban)
+  irATarea(projectId, taskId) {
+    this.irAProyecto(projectId);
+    this.openDeepWork(projectId, taskId);
   },
 
   irANota(id) {
@@ -182,8 +196,8 @@ defineAppMethods({
     return String(html`
       <section class="p-4 rounded-3xl theme-card border theme-border space-y-3">
         <div><h3 class="font-display font-bold text-base">📤 Llevarte tus datos</h3>
-        <p class="text-[11px] theme-text-muted mt-1">Para leer fuera de la app. El Baúl no se incluye. La copia completa está en Ajustes.</p></div>
-        <div class="flex gap-2 flex-wrap">${boton('exportarMarkdown', 'Proyectos y listas (.md)')}${boton('exportarCopia', 'Copia completa (.json)')}${this.moduloActivo('finanzas') ? boton('exportarGastos', 'Gastos (.csv)') : ''}${this.moduloActivo('habitos') ? boton('exportarHabitos', 'Hábitos (.csv)') : ''}</div>
+        <p class="text-[11px] theme-text-muted mt-1">Para leer fuera de la app. El Baúl no se incluye. La copia completa se puede volver a importar desde Ajustes.</p></div>
+        <div class="flex gap-2 flex-wrap">${boton('exportarMarkdown', 'Proyectos y listas (.md)')}${boton('exportarHistorial', 'Historial (.md)')}${boton('exportarCopia', 'Copia completa (.json)')}${this.moduloActivo('finanzas') ? boton('exportarGastos', 'Gastos (.csv)') : ''}${this.moduloActivo('habitos') ? boton('exportarHabitos', 'Hábitos (.csv)') : ''}</div>
       </section>`);
   }
 });
