@@ -62,8 +62,6 @@ class NexusHiveBrainApp {
       lastY: 0
     };
     this.deferredPrompt = null;
-    this.kanbanViewMode = 'columns'; // 'columns' | 'tinder'
-    this.tinderCardIndex = 0;
     this.showIcebox = false;
     this.currentOneThingTask = null;
     this.currentDeepWork = { projectId: null, taskId: null };
@@ -71,7 +69,6 @@ class NexusHiveBrainApp {
     this.pendingNexusAction = null;
     this.pensaderoSmokeFilter = 'all';
     this.shaderEngine = new PensaderoShaderEngine();
-    this.freeMoneyMonthly = 450; // Buffer mensual de dinero libre para fricción financiera TDAH
 
     this.loadState();
     // Lo marcado en el widget de Android se recoge cuando el estado definitivo ya está cargado
@@ -906,8 +903,9 @@ class NexusHiveBrainApp {
       if (e.state && e.state.view) {
         this.navigate(e.state.view, false);
       } else {
-        // Default to main entrance view: El Orbe
-        this.navigate('soltar', false);
+        // Sin estado: un enlace con #vista (p. ej. al tocar un aviso) o, si no, la entrada (Soltar)
+        const hashView = window.location.hash.replace('#', '');
+        this.navigate(hashView ? this.normalizeView(hashView) : 'soltar', false);
       }
     });
 

@@ -12,7 +12,9 @@
 // Como los inline, se ejecutan del elemento más interno hacia fuera y respetan event.stopPropagation().
 // Los argumentos son datos JSON, nunca código: no hace falta escapar comillas de JavaScript.
 
-const ACCIONES_EVENTOS = ['click', 'submit', 'change', 'input', 'keydown', 'pointerdown', 'pointerup', 'pointerleave'];
+// Los de arrastrar (drag*, drop) los usa el tablero de tareas (js/app/views/hacer.js).
+const ACCIONES_EVENTOS = ['click', 'submit', 'change', 'input', 'keydown', 'pointerdown', 'pointerup', 'pointerleave',
+  'dragstart', 'dragend', 'dragover', 'dragleave', 'drop'];
 
 function accionArgumento(arg, el, ev) {
   if (typeof arg !== 'string' || arg[0] !== '$') return arg;

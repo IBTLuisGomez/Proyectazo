@@ -13,14 +13,11 @@ defineAppMethods({
       <!-- Header del Lienzo Freeform -->
       <div class="mb-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
-          <div class="flex items-center gap-2 mb-1">
-            <span class="text-xs font-mono font-bold uppercase text-purple-400 tracking-wider">Espacio Visual Creativo</span>
-            <span class="text-xs font-mono px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30">Estilo Apple Freeform</span>
-          </div>
           <h1 class="text-2xl sm:text-3xl font-display font-extrabold flex items-center gap-2">
-            <span>🎨</span> Lienzo Libre — Freeform TDAH
+            <span aria-hidden="true">🎨</span> Lienzo
           </h1>
-          <p class="text-xs theme-text-muted mt-0.5">Dibuja a mano alzada, anota, esquematiza o sube bocetos. Soporta lápiz óptico, Apple Pencil y tacto directo.</p>
+          <p class="text-xs theme-text-muted mt-0.5">Dibuja, anota o sube un boceto. Funciona con dedo y lápiz.</p>
+          <p class="text-[11px] text-amber-300 mt-1">El dibujo se guarda solo en este dispositivo. Usa «PNG» para conservarlo en otro sitio.</p>
         </div>
 
         <!-- Acciones de Exportación e Integración -->
@@ -34,9 +31,10 @@ defineAppMethods({
           <button data-on-click="${accion('saveFreeformToPensadero')}" class="px-3.5 py-1.5 rounded-xl bg-purple-600/20 text-purple-300 border border-purple-500/40 hover:bg-purple-600/30 font-bold text-xs flex items-center gap-1.5 transition" title="Guardar como idea visual en El Pensadero" aria-label="Guardar como idea visual en El Pensadero">
             <span>🧠</span> Enviar a Pensadero
           </button>
-          <button data-on-click="${accion('assignFreeformToProjectPrompt')}" class="px-3.5 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs shadow-md shadow-brand-500/20 active:scale-95 transition" title="Vincular este diagrama a un proyecto activo" aria-label="Vincular este diagrama a un proyecto activo">
-            <span>⚡</span> Asignar a Proyecto
-          </button>
+          <select data-on-change="${accion('assignFreeformToProject', '$value')}" aria-label="Vincular el dibujo a un proyecto" class="min-h-[36px] px-3 rounded-xl bg-brand-600 text-white font-bold text-xs">
+            <option value="">⚡ Vincular a proyecto…</option>
+            ${(this.state.projects || []).filter(p => !p.inBaul).map(p => `<option value="${this.escapeHtml(p.id)}">${this.escapeHtml(p.emoji || '🎯')} ${this.escapeHtml(p.name)}</option>`).join('')}
+          </select>
           <button data-on-click="${accion('downloadFreeformPNG')}" class="px-3 py-1.5 rounded-xl theme-card border theme-border text-xs font-semibold hover:brightness-110 transition" title="Descargar como archivo de imagen PNG" aria-label="Descargar como archivo de imagen PNG">
             <span>💾</span> PNG
           </button>
@@ -613,7 +611,7 @@ defineAppMethods({
         <textarea placeholder="Escribe aquí tu pensamiento visual..." 
           data-on-input="${accion('updateFreeformStickyNote', note.id, '$value')}"
           class="w-full bg-transparent border-none text-xs font-semibold focus:outline-none resize-none leading-relaxed placeholder-slate-800/50"
-          rows="3">${note.text || ''}</textarea>
+          rows="3">${this.escapeHtml(note.text || '')}</textarea>
       </div>
     `).join('');
   },
@@ -718,37 +716,35 @@ defineAppMethods({
     this.showToast('🎨 Boceto guardado en El Pensadero con éxito');
   },
 
-  async assignFreeformToProjectPrompt() {
-    if (!this.freeform.canvas) return;
-    const projects = this.state.projects || [];
-    if (projects.length === 0) {
-      this.avisar('No hay proyectos activos.');
-      return;
+  // Crea en el proyecto una tarea que recuerda el dibujo. El dibujo no viaja con la tarea
+  // (vive en este dispositivo), y la nota lo dice para que nadie lo busque en otro.
+  async assignFreeformToProject(projectId) {
+    if (!projectId || !this.freeform.canvas) return;
+    const p = (this.state.projects || []).find(x => x.id === projectId);
+    if (!p) return;
+    const taskTitle = await this.pedirTexto({ titulo: `Tarea en ${p.name}`, mensaje: 'Título de la tarea para este dibujo.', valor: 'Revisar el boceto', aceptar: 'Vincular' });
+    document.querySelectorAll('[aria-label="Vincular el dibujo a un proyecto"]').forEach(sel => { sel.value = ''; });
+    if (!taskTitle || !taskTitle.trim()) return;
+    if (!p.tasks) p.tasks = [];
+    const task = {
+      id: this.uid(),
+      title: `🎨 ${taskTitle.trim()}`,
+      column: 'proximo',
+      effort: 'M',
+      notes: 'El dibujo está en el Lienzo del dispositivo donde se hizo.',
+      createdAt: new Date().toISOString()
+    };
+    p.tasks.push(task);
+    this.saveState();
+    if (this.backendAvailable) {
+      fetch(`${this.API_BASE}/projects/${p.id}/tasks`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(task)
+      }).catch(() => {});
     }
-
-    const options = projects.map((p, i) => `${i + 1}. ${p.emoji || '🎯'} ${p.name}`).join('\n');
-    const res = await this.pedirTexto({ titulo: '¿A qué proyecto lo vinculo?', mensaje: `${options}\n\nEscribe el número.`, valor: '1', aceptar: 'Siguiente' });
-    if (res === null) return;
-    const pIndex = parseInt(res, 10) - 1;
-    if (!isNaN(pIndex) && projects[pIndex]) {
-      const p = projects[pIndex];
-      const taskTitle = await this.pedirTexto({ titulo: 'Título de la tarea', valor: 'Diagrama visual y arquitectura', aceptar: 'Vincular' });
-      if (!taskTitle) return;
-
-      if (!p.tasks) p.tasks = [];
-      p.tasks.push({
-        id: this.uid(),
-        title: `🎨 ${taskTitle}`,
-        column: 'proximo',
-        effort: 'M',
-        isMicroStep: false,
-        createdAt: new Date().toISOString()
-      });
-
-      this.saveState();
-      this.triggerSensoryVictory();
-      this.avisar(`✓ Diagrama vinculado como tarea en «${p.name}».`);
-    }
+    this.triggerSensoryVictory();
+    this.showToast(`✓ Tarea creada en «${p.name}»`);
   },
 
   downloadFreeformPNG() {

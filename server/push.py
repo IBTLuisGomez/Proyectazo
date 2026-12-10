@@ -15,6 +15,7 @@ KEY_PUBLIC = "vapid.public"
 KEY_PRIVATE = "vapid.private"
 EVENT_PREFIX = "evento:"      # avisos de la agenda: evento:<id>:<n>
 HABIT_PREFIX = "habito:"      # avisos de hábitos: habito:<id>:<AAAA-MM-DD>:<n>
+PERSON_PREFIX = "persona:"    # cumpleaños del módulo Personas: persona:<id>:<MM-DD>
 MAX_REPLACE = 500
 
 
@@ -150,7 +151,7 @@ class Push:
 
     def replace(self, user_id, prefix, reminders):
         """Sustituye de una vez los avisos pendientes cuyo task_id empieza por el prefijo. Todo o nada."""
-        if prefix not in (HABIT_PREFIX, EVENT_PREFIX):
+        if prefix not in (HABIT_PREFIX, EVENT_PREFIX, PERSON_PREFIX):
             raise ValueError("Prefijo de avisos no válido.")
         if not isinstance(reminders, list) or len(reminders) > MAX_REPLACE:
             raise ValueError(f"Se esperaba una lista de avisos (máx. {MAX_REPLACE}).")
@@ -223,7 +224,7 @@ class Push:
             if self._habit_reminder_stale(r) or self._task_reminder_stale(r):
                 self.db.execute("UPDATE push_reminders SET sent_at = ? WHERE id = ?", (iso(now()), r["id"]))
                 continue
-            view = "ahora" if (r["task_id"] or "").startswith(HABIT_PREFIX) else "hacer"
+            view = "ahora" if (r["task_id"] or "").startswith((HABIT_PREFIX, PERSON_PREFIX)) else "hacer"
             body = r["body"] if r["body"] and r["body"].strip() else "Es el momento de tu micro-paso."
             self.send_to_user(r["user_id"], "⏰ " + r["title"], body, f"./index.html#{view}", tag=r["task_id"] or None)
             self.db.execute("UPDATE push_reminders SET sent_at = ? WHERE id = ?", (iso(now()), r["id"]))
