@@ -1479,16 +1479,16 @@
       <div class="flex items-center justify-between mb-4">
         <div class="flex items-center gap-2">
           <span class="text-lg">⚙️</span>
-          <h2 class="text-lg font-display font-bold">Ajustes, Sincronización y Datos</h2>
+          <h2 class="text-lg font-display font-bold">Ajustes</h2>
         </div>
-        <button data-on-click='["closeModal", "modal-settings"]' class="theme-text-muted hover:text-white">✕</button>
+        <button type="button" data-on-click='["closeModal", "modal-settings"]' class="min-w-[44px] min-h-[44px] theme-text-muted hover:text-white" aria-label="Cerrar ajustes">✕</button>
       </div>
 
       <div class="space-y-4 text-xs">
         <!-- Selector de Tema visual -->
         <div class="p-3.5 rounded-2xl theme-card-subtle border theme-border">
-          <h4 class="font-bold mb-1">Paleta de Interfaz (Temas)</h4>
-          <p class="theme-text-muted mb-2.5">Elige el contraste que mejor se adapte a tu nivel de energía sensorial:</p>
+          <h4 class="font-bold mb-1">Tema</h4>
+          <p class="theme-text-muted mb-2.5">Elige el que te canse menos la vista.</p>
           <div class="grid grid-cols-3 gap-2">
             <button data-on-click='["setTheme", "theme-light"]' class="p-2 rounded-xl border text-center font-semibold text-xs flex flex-col items-center gap-1 bg-white text-slate-800 border-slate-300 hover:border-cyan-500 shadow-sm transition">
               <span class="text-base">☀️</span> <span>Versión Clara</span>
@@ -1507,15 +1507,15 @@
 
         <!-- Sonido, Ruido y Vibración háptica en móvil -->
         <div class="p-3.5 rounded-2xl theme-card-subtle border theme-border">
-          <h4 class="font-bold mb-1">Micro-recompensas Sensoriales</h4>
+          <h4 class="font-bold mb-1">Sonido, vibración y Nexus</h4>
           <div class="space-y-1.5 mt-2">
             <label class="flex items-center gap-2 cursor-pointer">
               <input type="checkbox" id="setting-sound" checked data-on-change='["updateSettings"]' class="rounded text-brand-600 focus:ring-0">
-              <span class="font-medium">Sonido de victoria sutil (Web Audio API)</span>
+              <span class="font-medium">Sonido suave al terminar algo</span>
             </label>
             <label class="flex items-center gap-2 cursor-pointer">
               <input type="checkbox" id="setting-vibration" checked data-on-change='["updateSettings"]' class="rounded text-brand-600 focus:ring-0">
-              <span class="font-medium">Vibración háptica al avanzar (en móviles)</span>
+              <span class="font-medium">Vibrar al avanzar (en el móvil)</span>
             </label>
             <label class="flex items-center gap-2 cursor-pointer">
               <input type="checkbox" id="setting-auto-classify" checked data-on-change='["setAutoClassify", "$checked"]' class="rounded text-brand-600 focus:ring-0">
@@ -1570,86 +1570,80 @@
         <!-- Opciones avanzadas: plegadas para no saturar -->
         <details id="settings-advanced" class="group rounded-2xl border theme-border">
           <summary class="cursor-pointer select-none list-none p-3.5 font-bold flex items-center justify-between">
-            <span>Avanzado: seguridad, sincronización, correo y copias</span>
+            <span>Mi cuenta, seguridad, sincronización y copias</span>
             <span class="theme-text-muted transition-transform group-open:rotate-180" aria-hidden="true">▾</span>
           </summary>
           <div class="space-y-4 px-2 pb-2">
-          <!-- SEGURIDAD, LOGIN Y BAÚL (Solo modificable desde App Web de Escritorio) -->
+          <!-- MI CUENTA Y SEGURIDAD (js/app/features/cuentas.js): igual en móvil y escritorio -->
           <div class="p-3.5 rounded-2xl theme-card-subtle border theme-border space-y-3" id="settings-security-section">
-            <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-1.5">
-                <span class="text-base">🛡️</span>
-                <h4 class="font-bold text-white">Seguridad, Login y Baúl</h4>
-              </div>
-              <span id="settings-desktop-badge" class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">Escritorio</span>
+            <div class="flex items-center gap-1.5">
+              <span class="text-base">🛡️</span>
+              <h4 class="font-bold">Mi cuenta y seguridad</h4>
             </div>
 
-            <!-- Banner Informativo para Móvil / Tablet si está restringido -->
-            <div id="settings-desktop-only-warning" class="hidden p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] leading-relaxed">
-              🔒 <strong>Modo Protegido:</strong> Por políticas de seguridad, el cambio de usuario, contraseña y código del Baúl <strong>solo está permitido desde la aplicación web de escritorio</strong>.
-            </div>
-
-            <!-- Formulario 1: Modificar Login -->
-            <div class="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
-              <span class="text-[11px] font-mono font-bold text-slate-300 uppercase block">1. Credenciales de Inicio de Sesión</span>
+            <!-- 1. Usuario y contraseña -->
+            <form class="space-y-2" data-on-submit='["saveLoginCredentialsFromSettings", "$event"]' novalidate>
+              <span class="block text-[11px] font-semibold theme-text-muted">1. Usuario y contraseña</span>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div>
-                  <label class="block text-[10px] text-slate-400 mb-0.5">Usuario</label>
-                  <input type="text" id="settings-auth-user" placeholder="Usuario" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white outline-none" />
+                  <label for="settings-auth-user" class="block text-[11px] theme-text-muted mb-1">Usuario</label>
+                  <input type="text" id="settings-auth-user" autocomplete="username" maxlength="40" placeholder="Usuario" class="w-full min-h-[44px] px-3 rounded-xl theme-card-subtle border theme-border text-sm outline-none focus:border-cyan-500" />
                 </div>
                 <div>
-                  <label class="block text-[10px] text-slate-400 mb-0.5">Nueva Contraseña</label>
-                  <input type="password" id="settings-auth-new-pass" placeholder="Nueva contraseña..." class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white outline-none" />
+                  <label for="settings-auth-new-pass" class="block text-[11px] theme-text-muted mb-1">Contraseña nueva (opcional)</label>
+                  <input type="password" id="settings-auth-new-pass" autocomplete="new-password" placeholder="Al menos 10 caracteres" class="w-full min-h-[44px] px-3 rounded-xl theme-card-subtle border theme-border text-sm outline-none focus:border-cyan-500" />
                 </div>
               </div>
-              <div class="pt-1">
-                <input type="password" id="settings-auth-current-pass" placeholder="Contraseña actual para autorizar cambio..." class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white outline-none" />
+              <div>
+                <label for="settings-auth-current-pass" class="block text-[11px] theme-text-muted mb-1">Contraseña actual, para confirmar</label>
+                <input type="password" id="settings-auth-current-pass" autocomplete="current-password" placeholder="Contraseña actual" class="w-full min-h-[44px] px-3 rounded-xl theme-card-subtle border theme-border text-sm outline-none focus:border-cyan-500" />
               </div>
-              <button type="button" id="settings-save-login-btn" data-on-click='["saveLoginCredentialsFromSettings"]' class="w-full py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-xs transition">
-                Guardar Nuevo Login
+              <button type="submit" id="settings-save-login-btn" class="w-full min-h-[44px] rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-semibold transition text-sm">
+                Guardar usuario y contraseña
+              </button>
+            </form>
+
+            <!-- 2. Frase del Baúl -->
+            <div class="space-y-2 pt-3 border-t theme-border">
+              <span class="block text-[11px] font-semibold theme-text-muted">2. Frase del Baúl</span>
+              <p class="text-[11px] theme-text-muted">El Baúl se cifra con tu frase. Cambiarla vuelve a cifrar todo.</p>
+              <button type="button" id="settings-save-baul-btn" data-on-click='["saveBaulCodeFromSettings"]' class="w-full min-h-[44px] rounded-xl border theme-border font-semibold text-sm transition hover:bg-amber-500/10">
+                🔐 Cambiar la frase del Baúl
               </button>
             </div>
 
-            <!-- Formulario 2: Modificar Código del Baúl -->
-            <div class="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
-              <div class="flex items-center justify-between">
-                <span class="text-[11px] font-mono font-bold text-amber-300 uppercase block">2. Frase del Baúl</span>
-              </div>
-              <p class="text-[11px] text-slate-400">El Baúl se cifra con tu frase. Cambiarla vuelve a cifrar todo.</p>
-              <button type="button" id="settings-save-baul-btn" data-on-click='["saveBaulCodeFromSettings"]' class="w-full py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs transition">
-                Cambiar la frase del Baúl
-              </button>
-            </div>
-
-            <!-- Cerrar Sesión -->
-            <!-- Mi cuenta (M1) -->
-            <div class="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
-              <span class="text-[11px] font-mono font-bold text-cyan-300 uppercase block">3. Mi cuenta</span>
+            <!-- 3. Correo y sesiones -->
+            <div class="space-y-2 pt-3 border-t theme-border">
+              <span class="block text-[11px] font-semibold theme-text-muted">3. Correo y equipos con sesión abierta</span>
               <div class="grid grid-cols-2 gap-2">
-                <button type="button" data-on-click='["cambiarCorreoCuenta"]' class="min-h-[40px] rounded-xl theme-card-subtle border theme-border text-xs font-semibold">📧 Correo</button>
-                <button type="button" data-on-click='["verSesiones"]' class="min-h-[40px] rounded-xl theme-card-subtle border theme-border text-xs font-semibold">📱 Sesiones abiertas</button>
+                <button type="button" data-on-click='["cambiarCorreoCuenta"]' class="min-h-[44px] rounded-xl theme-card-subtle border theme-border text-sm font-semibold">📧 Correo</button>
+                <button type="button" data-on-click='["verSesiones"]' class="min-h-[44px] rounded-xl theme-card-subtle border theme-border text-sm font-semibold">📱 Sesiones</button>
               </div>
               <div id="settings-correo-estado"></div>
               <div id="settings-sesiones"></div>
-              <button type="button" data-on-click='["borrarMiCuenta"]' class="w-full min-h-[40px] rounded-xl border border-rose-500/30 text-rose-300 text-xs font-semibold hover:bg-rose-500/10">🗑️ Borrar mi cuenta y mis datos</button>
-              <p class="text-[10px] text-slate-500"><a href="privacidad.html" target="_blank" rel="noopener" class="underline">Aviso de privacidad</a> · <a href="terminos.html" target="_blank" rel="noopener" class="underline">Términos de uso</a></p>
             </div>
 
-            <button type="button" data-on-click='["logout"]' class="w-full py-2 rounded-xl border border-rose-500/30 text-rose-300 font-semibold hover:bg-rose-500/10 transition text-xs flex items-center justify-center gap-1.5">
+            <button type="button" data-on-click='["logout"]' class="w-full min-h-[44px] rounded-xl border theme-border font-semibold transition text-sm flex items-center justify-center gap-1.5">
               <span>🚪</span> <span>Cerrar sesión en este equipo</span>
             </button>
+
+            <!-- Zona peligrosa: al final y separada -->
+            <div class="pt-3 border-t border-rose-500/20 space-y-2">
+              <button type="button" data-on-click='["borrarMiCuenta"]' class="w-full min-h-[44px] rounded-xl text-rose-300 text-sm font-semibold hover:bg-rose-500/10">🗑️ Borrar mi cuenta y mis datos</button>
+              <p class="text-[11px] theme-text-muted text-center"><a href="privacidad.html" target="_blank" rel="noopener" class="underline">Aviso de privacidad</a> · <a href="terminos.html" target="_blank" rel="noopener" class="underline">Términos de uso</a></p>
+            </div>
           </div>
 
-          <!-- Sincronización con Backend Spring Boot -->
+          <!-- Sincronización entre dispositivos -->
           <div class="p-3.5 rounded-2xl theme-card-subtle border theme-border space-y-2">
             <div class="flex items-center justify-between">
-              <h4 class="font-bold">Backend Spring Boot & Nube</h4>
+              <h4 class="font-bold">🔄 Sincronizar entre dispositivos</h4>
               <span id="backend-status-badge" class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-800 text-slate-400">Verificando...</span>
             </div>
-            <p class="theme-text-muted">Sincroniza tus proyectos entre tus dispositivos con la API REST de Spring Boot.</p>
+            <p class="theme-text-muted">Tus proyectos, listas y pensamientos se guardan en tu cuenta y llegan a tus otros equipos.</p>
             <div class="flex gap-2 pt-1">
               <button data-on-click='["syncWithBackend"]' class="flex-1 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-semibold transition">
-                🔄 Sincronizar Ahora
+                🔄 Sincronizar ahora
               </button>
             </div>
           </div>
@@ -1660,8 +1654,8 @@
             <p class="theme-text-muted">Teléfono, tablet y escritorio se unen por fecha. Un aparato atrasado ya no borra lo que hiciste en otro.</p>
           </div>
 
-          <!-- Conexión a Google Mail (Gmail SMTP & Recordatorios de Tareas) -->
-          <div class="p-3.5 rounded-2xl theme-card-subtle border theme-border space-y-2.5">
+          <!-- Conexión a Google Mail (Gmail SMTP & Recordatorios de Tareas). Es la cuenta del servidor: solo la ve el dueño -->
+          <div id="settings-gmail-card" class="hidden p-3.5 rounded-2xl theme-card-subtle border theme-border space-y-2.5">
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-1.5">
                 <span class="text-base">📬</span>
@@ -1722,7 +1716,7 @@
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-1.5">
                 <span class="text-base">💻</span>
-                <h4 class="font-bold">Versión de Escritorio (Standalone)</h4>
+                <h4 class="font-bold">Instalar en el ordenador</h4>
               </div>
               <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">Windows / Desktop</span>
             </div>
@@ -1739,24 +1733,26 @@
             </div>
           </div>
 
-          <!-- Copia de Seguridad JSON -->
+          <!-- Mis datos: una sola copia completa (la misma que «Llevarte tus datos») e importar -->
           <div class="p-3.5 rounded-2xl theme-card-subtle border theme-border space-y-2">
-            <h4 class="font-bold">Copia de Seguridad y Portabilidad</h4>
-            <p class="theme-text-muted">Exporta un archivo JSON de respaldo para transferirlo a cualquier equipo.</p>
+            <h4 class="font-bold">💾 Copia de tus datos</h4>
+            <p class="theme-text-muted">Descarga una copia completa o recupera una. Importar reemplaza lo de este equipo, pero se puede deshacer.</p>
             <div class="flex gap-2 pt-1">
-              <button data-on-click='["exportDataJSON"]' class="flex-1 py-2 rounded-xl theme-card border theme-border font-semibold hover:brightness-110 transition">
-                ⬇ Exportar JSON
+              <button type="button" data-on-click='["exportarCopia"]' class="flex-1 min-h-[44px] rounded-xl theme-card border theme-border font-semibold hover:brightness-110 transition">
+                ⬇ Descargar copia
               </button>
-              <label class="flex-1 py-2 rounded-xl theme-card border theme-border font-semibold text-center cursor-pointer hover:brightness-110 transition">
-                ⬆ Importar JSON
+              <label class="flex-1 min-h-[44px] flex items-center justify-center rounded-xl theme-card border theme-border font-semibold text-center cursor-pointer hover:brightness-110 transition">
+                ⬆ Importar copia
                 <input type="file" accept=".json" data-on-change='["importDataJSON", "$event"]' class="hidden">
               </label>
             </div>
           </div>
 
-            <button data-on-click='["clearAllUserData"]' class="text-rose-400 hover:text-rose-300 font-semibold text-xs py-1.5 px-3 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 transition">
-              🗑️ Vaciar todo y empezar desde cero
+          <div class="pt-3 border-t border-rose-500/20 space-y-1">
+            <button type="button" data-on-click='["clearAllUserData"]' class="w-full min-h-[44px] text-rose-400 hover:text-rose-300 font-semibold text-sm rounded-xl hover:bg-rose-500/10 transition">
+              🗑️ Vaciar mis datos y empezar de cero
             </button>
+            <p class="text-[11px] theme-text-muted text-center">Borra proyectos, pensamientos y listas pero conserva tu cuenta. Para borrar también la cuenta, usa «Borrar mi cuenta» arriba.</p>
           </div>
           </div>
         </details>
