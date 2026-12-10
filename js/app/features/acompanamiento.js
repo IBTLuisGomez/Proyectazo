@@ -141,8 +141,8 @@ defineAppMethods({
     return FocoCore.primeroDeHoy(this.state.cierres, Date.now());
   },
 
-  abrirCierreDia() {
-    const previo = this.cierreDeHoy() || {};
+  // Lo hecho hoy: minutos de foco y títulos de las tareas cerradas (sin el Baúl). Lo usan Ahora y el cierre del día.
+  hechoDeHoy() {
     const inicio = new Date();
     inicio.setHours(0, 0, 0, 0);
     const minutos = (this.state.focusSessions || []).filter(s => new Date(s.at).getTime() >= inicio.getTime()).reduce((n, s) => n + (s.minutes || 0), 0);
@@ -150,6 +150,12 @@ defineAppMethods({
     (this.state.projects || []).filter(p => !p.inBaul).forEach(p => (p.tasks || []).forEach(t => {
       if (t.column === 'victorias' && new Date(t.updatedAt).getTime() >= inicio.getTime()) hechas.push(t.title);
     }));
+    return { minutos, hechas };
+  },
+
+  abrirCierreDia() {
+    const previo = this.cierreDeHoy() || {};
+    const { minutos, hechas } = this.hechoDeHoy();
     const resumen = [minutos ? `${minutos} min de foco` : '', hechas.length ? `${hechas.length} ${hechas.length === 1 ? 'tarea cerrada' : 'tareas cerradas'}` : ''].filter(Boolean).join(' · ');
     const campo = (id, pregunta, valor, ejemplo) => html`
       <label class="block">

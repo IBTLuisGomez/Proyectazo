@@ -1,0 +1,161 @@
+// «Ahora»: temporizador que no pierde cambios ni bloques, «Listo» por pasos o con pregunta,
+// candidatas de todos los proyectos y pantalla distinta durante el foco.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { html, raw, accion } = require('../../js/app/ui/html.js');
+const PasosCore = require('../../js/pasos-core.js');
+
+let els = {};
+const store = new Map();
+const document = { getElementById: id => els[id] || null, querySelectorAll: () => [], documentElement: { classList: { contains: () => false } } };
+const localStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
+const intervalos = [];
+const setInterval = fn => { intervalos.push(fn); return intervalos.length; };
+const clearInterval = () => {};
+const methods = {};
+for (const r of ['views/ahora-hoy', 'features/temporizador']) {
+  const src = readFileSync(new URL(`../../js/app/${r}.js`, import.meta.url), 'utf8');
+  new Function('defineAppMethods', 'html', 'raw', 'accion', 'PasosCore', 'document', 'localStorage', 'setInterval', 'clearInterval', 'setTimeout', 'window', 'navigator', src)(
+    m => Object.assign(methods, m), html, raw, accion, PasosCore, document, localStorage, setInterval, clearInterval, () => 0, {}, {});
+}
+
+function app(state = {}) {
+  els = {};
+  store.clear();
+  intervalos.length = 0;
+  return Object.assign(Object.create(methods), {
+    state: { settings: {}, projects: [], ...state }, toasts: [], hojas: {}, renders: 0, checkouts: [], focos: [],
+    timer: { durationMinutes: 25, secondsLeft: 1500, isRunning: false, intervalId: null },
+    currentView: 'ahora',
+    saveState() {}, render() { this.renders++; }, showToast(m) { this.toasts.push(m); },
+    abrirHoja(id, c) { this.hojas[id] = String(c); }, cerrarHoja(id) { delete this.hojas[id]; },
+    escapeHtml: s => String(s).replace(/</g, '&lt;'), uriArg: s => encodeURIComponent(s),
+    getEnergyToday: () => 'media', ordenarPorEnergia: x => x, proyectosDeAhora: p => p, focoTick() {},
+    endOfToday: () => new Date('2026-12-10T23:59:59').getTime(),
+    renderEstimacion: () => '', renderCabida: () => '', renderMedidorEnergia: () => '', renderCandidatoModulos: () => '',
+    renderRutinasBar: () => '', renderAmbitos: () => '', renderPasosResumen: () => '', hechoDeHoy: () => ({ minutos: 0, hechas: [] }),
+    panelAbierto: () => false, stopBrownNoise() {}, triggerDopamineReward() {}, registrarEstimacion() {},
+    sendSystemNotification: () => Promise.resolve(), openCheckout(id) { this.checkouts.push(id); },
+    recordFocusSession(min) { this.focos.push(min); },
+    _tareaPorId(pid, tid) {
+      const project = this.state.projects.find(p => p.id === pid);
+      const task = project && project.tasks.find(t => t.id === tid);
+      return task ? { project, task } : null;
+    },
+    toggleTaskStep(pid, tid, sid) { this.pasoMarcado = sid; }
+  });
+}
+
+test('+5 min y cambiar la duración también valen con el temporizador en marcha', () => {
+  const a = app();
+  a.startPauseTimer();
+  const fin = a.timer.endAt;
+  a.addTimerMinutes(5);
+  assert.equal(a.timer.endAt, fin + 5 * 60000, 'el final se mueve, así el siguiente tic no lo deshace');
+  a.setTimerDuration(2);
+  assert.ok(Math.abs(a.timer.endAt - (Date.now() + 120000)) < 1000);
+  intervalos[0]();
+  assert.ok(a.timer.secondsLeft <= 120 && a.timer.secondsLeft >= 119);
+});
+
+test('el temporizador sobrevive a cerrar la app', () => {
+  const a = app();
+  a.startPauseTimer();
+  const guardado = store.get('nexus_temporizador');
+  assert.ok(guardado && JSON.parse(guardado).isRunning);
+
+  const b = app();
+  store.set('nexus_temporizador', guardado);
+  assert.equal(b.restaurarTemporizador(), 'sigue');
+  assert.ok(b.timer.isRunning && b.timer.secondsLeft > 1490);
+  assert.equal(b.restaurarTemporizador(), null, 'solo una vez');
+
+  const c = app();
+  const viejo = { ...JSON.parse(guardado), endAt: Date.now() - 60000, segmentStart: Date.now() - 26 * 60000, at: Date.now() - 26 * 60000 };
+  store.set('nexus_temporizador', JSON.stringify(viejo));
+  assert.equal(c.restaurarTemporizador(), 'terminado');
+  assert.deepEqual(c.focos, [25], 'se guardan los minutos del bloque que terminó con la app cerrada');
+  assert.equal(c.timer.isRunning, false);
+
+  const d = app();
+  store.set('nexus_temporizador', JSON.stringify({ ...viejo, at: Date.now() - 13 * 3600000 }));
+  assert.equal(d.restaurarTemporizador(), null, 'lo de hace más de 12 horas se descarta');
+});
+
+test('al terminar un bloque se ofrece descanso; el descanso no cuenta como foco', () => {
+  const a = app();
+  a.timer.focusedMs = 25 * 60000;
+  a.onTimerComplete();
+  assert.deepEqual(a.focos, [25]);
+  assert.match(a.hojas['bloque-terminado'], /empezarDescanso/);
+  a.empezarDescanso(5);
+  assert.equal(a.timer.modo, 'descanso');
+  assert.equal(a.timer.segmentStart, null);
+  assert.equal(a.timer.secondsLeft, 300);
+  a.timer.isRunning = false;
+  a.onTimerComplete();
+  assert.deepEqual(a.focos, [25], 'el descanso no suma minutos');
+  assert.equal(a.timer.modo, 'foco');
+  assert.equal(a.timer.durationMinutes, 25, 'vuelve a la duración del bloque');
+});
+
+test('«Listo» para el reloj, guarda el foco y marca el paso o pregunta', () => {
+  const conPasos = { id: 't1', title: 'Con pasos', column: 'enfoco', steps: [{ id: 's1', text: 'Uno', done: true }, { id: 's2', text: 'Dos', done: false }] };
+  const sinPasos = { id: 't2', title: 'Sin pasos', column: 'enfoco' };
+  const a = app({ projects: [{ id: 'p', name: 'P', status: 'activo', tasks: [conPasos, sinPasos] }] });
+  a.startPauseTimer();
+  a.timer.segmentStart = Date.now() - 3 * 60000;
+  a.pulsarListoAhora('p', 't1');
+  assert.equal(a.timer.isRunning, false);
+  assert.deepEqual(a.focos, [3]);
+  assert.equal(a.pasoMarcado, 's2', 'marca el siguiente paso, no la tarea entera');
+
+  a.pulsarListoAhora('p', 't2');
+  assert.match(a.hojas['listo-ahora'], /terminarTareaAhora/);
+  a.soloAvanceAhora('p', 't2');
+  assert.equal(sinPasos.column, 'enfoco', 'solo avance: la tarea sigue donde estaba');
+  assert.ok(!a.hojas['listo-ahora']);
+
+  a.pulsarListoAhora('p', 't2');
+  a.terminarTareaAhora('p', 't2');
+  assert.equal(sinPasos.column, 'victorias');
+});
+
+test('candidatas de todos los proyectos: primero lo que vence hoy', () => {
+  const a = app({ projects: [
+    { id: 'a', name: 'A', status: 'en_ejecucion', tasks: [{ id: 'a1', title: 'A uno', column: 'enfoco' }] },
+    { id: 'b', name: 'B', status: 'activo', tasks: [
+      { id: 'b1', title: 'B buzón', column: 'buzon' },
+      { id: 'b2', title: 'B próximo', column: 'proximo' },
+      { id: 'b3', title: 'B vence', column: 'proximo', dueAt: '2026-12-10T10:00:00' }] },
+    { id: 'c', name: 'C', status: 'hibernado', tasks: [{ id: 'c1', title: 'C dormida', column: 'enfoco', dueAt: '2026-12-09T10:00:00' }] }] });
+  const p = a.propuestaAhora();
+  assert.deepEqual(p.pares.map(x => x.task.id), ['b3', 'a1', 'b2'], 'sin buzón de otros proyectos ni hibernados');
+  assert.equal(p.project.id, 'b');
+  a.elegirTareaAhora(1);
+  assert.equal(a.propuestaAhora().task.id, 'a1');
+  a.abrirElegirTareaAhora();
+  assert.match(a.hojas['elegir-tarea-ahora'], /A uno/);
+});
+
+test('durante el foco la pantalla se aligera y aparece «Soltar algo»', () => {
+  const a = app({ projects: [{ id: 'p', name: '<b>P</b>', status: 'activo', tasks: [{ id: 't', title: 'T', column: 'enfoco' }] }] });
+  const c = { innerHTML: '' };
+  a.renderViewAhora(c);
+  assert.ok(c.innerHTML.includes('abrirNoSeEnergia') && !c.innerHTML.includes('>💡 Soltar algo<'));
+  assert.ok(!c.innerHTML.includes('<b>P</b>'), 'el nombre del proyecto va escapado');
+  a.timer.isRunning = true;
+  a.renderViewAhora(c);
+  assert.ok(!c.innerHTML.includes('abrirNoSeEnergia') && !c.innerHTML.includes('startTinyStep'));
+  assert.match(c.innerHTML, /💡 Soltar algo/);
+});
+
+test('la vista Hoy escapa nombre, objetivo y pensamientos', () => {
+  const src = readFileSync(new URL('../../js/app/views/ahora-hoy.js', import.meta.url), 'utf8');
+  assert.ok(!/\$\{heroProject\.(name|objective)\}/.test(src));
+  assert.ok(!/\$\{item\.content\}/.test(src));
+});

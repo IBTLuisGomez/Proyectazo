@@ -16,7 +16,7 @@ Una persona con TDAH que lleva varios proyectos a la vez. La app debe **quitar d
 | Sección | Pregunta que responde | Contenido |
 |---|---|---|
 | **Soltar** | "Tengo algo en la cabeza" | Orbe, captura por voz/texto, pensamientos recientes y repaso rápido |
-| **Ahora** | "¿Qué hago ya?" | Una tarjeta con la siguiente acción, tiempo estimado, *Empezar*; "No sé por dónde empezar"; energía del día; "Para hoy" plegado |
+| **Ahora** | "¿Qué hago ya?" | Una tarjeta con la siguiente acción (de cualquier proyecto activo, primero lo que vence hoy), tiempo estimado, *Empezar* y *Listo*; "No sé por dónde empezar"; energía del día. Durante el foco solo quedan la tarea, el reloj, «Soltar algo» y *Listo*; lo demás, en «Ajustar» |
 | **Repasar** | "¿Cómo voy?" | Fichas: Tareas · Listas · Proyectos · Ideas · Historial · Radar · Baúl · Ajustes, más una por cada módulo encendido |
 
 ## Las categorías (4 + Luego)
@@ -75,6 +75,8 @@ Al pie de **Ahora**. Todo esto se guarda en el dispositivo y no se sincroniza.
 
 - **Acompañamiento** («Preguntarme si sigo»: No, 10, 15 o 25 min; apagado por defecto). Con el temporizador en marcha pregunta si sigues con la tarea; «Me distraje» lo anota sin culpa. A los 90 minutos seguidos sugiere agua, estirar y comer. Con la app en segundo plano llega como notificación.
 - **Estimaciones aprendidas.** Al registrar un avance se guarda el foco real frente a lo estimado por el tamaño de la tarea. Con tres tareas de un tamaño, Ahora añade «sueles tardar ~N».
+- **Listo.** Con micro-pasos marca el siguiente; sin ellos pregunta «¿Terminada o solo avancé?» (el avance deja la tarea donde estaba). Siempre para el reloj y guarda los minutos de foco.
+- **Bloques y descanso.** Duración 5, 15, 25 o 45 min (+5 en marcha). Al terminar un bloque se ofrece descanso de 5 min, otro bloque o apuntar dónde te quedaste. El reloj sigue aunque se cierre la app; si terminó con la app cerrada, sus minutos se guardan.
 - **Cerrar el día** (un minuto): qué hiciste, qué queda abierto y qué es lo primero mañana. Lo último abre el resumen de la mañana siguiente. A partir de las 18:00 se ofrece una vez si hubo foco ese día.
 - **Revisión semanal** (diez minutos, cinco pasos): lo hecho, pensamientos sin ordenar, proyectos quietos, lo que la incubadora mandó a «Más tarde» y el foco de la semana, que aparece en el resumen de cada mañana. Se ofrece una vez de viernes a domingo.
 
