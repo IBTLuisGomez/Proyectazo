@@ -2,6 +2,7 @@
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
+    android:id="@+id/splash_root"
     android:layout_height="match_parent"
     android:background="@color/nexus_bg">
 
@@ -37,7 +38,7 @@
         android:layout_marginBottom="36dp"
         app:layout_constraintWidth_max="420dp"
         android:backgroundTint="@color/cyan_500"
-        android:text="✨ Entrar a Hive Brain"
+        android:text="✨ Entrar a Nexus"
         android:textColor="#070A10"
         android:textStyle="bold"
         app:cornerRadius="20dp"

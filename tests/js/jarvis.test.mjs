@@ -183,6 +183,7 @@ function appConModulos(encendidos = []) {
     modVivos: col => ModulosCore.vivos(docs[col]),
     modGuardar: (col, doc) => { docs[col] = [...docs[col].filter(d => d.id !== doc.id), doc]; return doc; },
     apuntarGasto: datos => { const g = FinanzasCore.crear(datos); if (g) docs.expenses.push(g); return g; },
+    gastosVisiblesParaNexus: () => app.permisoGastos !== false,
     docs
   });
   return app;
@@ -306,8 +307,12 @@ test('Fase 58: el mes frente al anterior', () => {
   const ahora = new Date(2026, 11, 15).getTime();
   const g = (d, amount) => ({ ...FinanzasCore.crear({ amount, note: 'x' }), createdAt: new Date(d).toISOString() });
   const t = FinanzasCore.totales([g(new Date(2026, 11, 2), 300), g(new Date(2026, 10, 20), 100), g(new Date(2026, 9, 20), 999)], ahora);
-  assert.deepEqual([t.mes, t.mesAnterior], [300, 100]);
-  assert.equal(FinanzasCore.comparacion(t), '$200 más que el mes pasado ($100).');
+  assert.deepEqual([t.mes, t.mesAnterior, t.mesAnteriorHastaHoy], [300, 100, 0]);
+  // Se compara a igualdad de días: el 15 de diciembre frente al 1-15 de noviembre
+  assert.equal(FinanzasCore.comparacion(t), '$300 más que el mes pasado a estas alturas (cerró en $100).');
+  const t2 = FinanzasCore.totales([g(new Date(2026, 11, 2), 300), g(new Date(2026, 10, 5), 100), g(new Date(2026, 10, 25), 400)], ahora);
+  assert.deepEqual([t2.mesAnterior, t2.mesAnteriorHastaHoy], [500, 100]);
+  assert.equal(FinanzasCore.comparacion(t2), '$200 más que el mes pasado a estas alturas (cerró en $500).');
   assert.equal(FinanzasCore.comparacion({ mes: 50, mesAnterior: 0 }), '');
   assert.equal(FinanzasCore.comparacion({ mes: 50, mesAnterior: 80 }), '$30 menos que el mes pasado ($80).');
 });
@@ -553,4 +558,21 @@ test('Notas: Baúl, proyecto y pensamientos convertidos', () => {
   const n = NotasCore.crear({ kind: 'nota', text: 'hola' });
   NotasCore.anadirTexto(n, 'adiós');
   assert.equal(n.text, 'hola\nadiós');
+});
+
+test('Finanzas: sin permiso, Nexus apunta gastos pero no ve importes ni conceptos', () => {
+  const app = appConModulos(['finanzas']);
+  app.permisoGastos = false;
+  assert.equal(run(app, 'apuntar_gasto', { cantidad: 65, concepto: 'café secreto' }).content, 'Gasto apuntado.');
+  assert.equal(app.docs.expenses.length, 1);
+  for (const n of ['ver_gastos', 'gastos_de']) {
+    const r = run(app, n, { texto: 'café' });
+    assert.equal(r.is_error, true, n);
+    assert.match(r.content, /permiso/);
+  }
+  assert.match(app.jarvisContext(true), /no ver importes/);
+  app.borrarGasto = id => { app.docs.expenses = app.docs.expenses.filter(g => g.id !== id); };
+  assert.equal(run(app, 'quitar_ultimo_gasto', {}).content, 'Quitado el último gasto apuntado.');
+  app.permisoGastos = true;
+  assert.ok(!app.jarvisContext(true).includes('no ver importes'));
 });
