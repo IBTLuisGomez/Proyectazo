@@ -62,8 +62,6 @@ class NexusHiveBrainApp {
       lastY: 0
     };
     this.deferredPrompt = null;
-    this.kanbanViewMode = 'columns'; // 'columns' | 'tinder'
-    this.tinderCardIndex = 0;
     this.showIcebox = false;
     this.currentOneThingTask = null;
     this.currentDeepWork = { projectId: null, taskId: null };

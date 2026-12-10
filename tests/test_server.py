@@ -104,6 +104,29 @@ def test_cambiar_credenciales_revoca_sesiones(api):
     api.login("anita", "otra-larga-1")
 
 
+def test_limite_de_foco_es_de_la_cuenta_y_datos_saneados(api):
+    api.login()
+    api.call("POST", "/api/projects", {"id": "pa", "name": "A", "color": "red\"><script>x</script>", "emoji": "⚡" * 40})
+    status, p, _ = api.call("POST", "/api/projects", {"id": "pb", "name": "B", "color": "#123ABC"})
+    assert status == 201 and p["color"] == "#123ABC"
+    a = api.call("GET", "/api/projects/pa")[1]
+    assert a["color"] == "#10b981" and len(a["emoji"]) <= 16
+    for i in range(2):
+        assert api.call("POST", "/api/projects/pa/tasks", {"id": f"fa{i}", "title": "x", "column": "enfoco"})[0] == 201
+    assert api.call("POST", "/api/projects/pb/tasks", {"id": "fb0", "title": "x", "column": "enfoco"})[0] == 201
+    # Tres en foco entre los dos proyectos: el segundo proyecto ya no puede meter otra
+    status, err, _ = api.call("POST", "/api/projects/pb/tasks", {"title": "cuarta", "column": "enfoco"})
+    assert status == 400 and "Límite" in err["error"]
+    assert api.call("POST", "/api/projects/pb/tasks", {"id": "fb1", "title": "y"})[0] == 201
+    assert api.call("PATCH", "/api/tasks/fb1/move", {"column": "enfoco"})[0] == 400
+    assert api.call("PATCH", "/api/tasks/fb1/move", {"column": "inventada"})[0] == 400
+    # Columna y tamaño desconocidos se corrigen; textos y pasos con tope
+    status, t, _ = api.call("POST", "/api/projects/pb/tasks", {"title": "z" * 900, "column": "rara", "effort": "XXL",
+                                                                 "steps": [{"id": f"s{i}", "text": "p" * 300} for i in range(20)]})
+    assert status == 201 and t["column"] == "buzon" and t["effort"] == "S" and len(t["title"]) == 500
+    assert len(t["steps"]) == 12 and len(t["steps"][0]["text"]) == 140
+
+
 def test_proyectos_tareas_y_limite_wip(api):
     api.login()
     status, p, _ = api.call("POST", "/api/projects", {"id": "p1", "name": "Tesis", "inBaul": False, "keywords": "tesis"})

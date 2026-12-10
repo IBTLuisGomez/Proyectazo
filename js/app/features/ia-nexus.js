@@ -923,58 +923,50 @@ defineAppMethods({
     this.openDespegue(projectId);
   },
 
+  // Arrastrar y soltar del tablero. Llegan por delegación (data-on-drag*), así que la columna
+  // se busca desde el elemento, no con currentTarget.
   handleDragStart(e, taskId) {
     e.dataTransfer.setData('text/plain', taskId);
-    e.target.classList.add('card-dragging');
+    e.target.classList?.add('card-dragging');
   },
 
   handleDragEnd(e) {
-    e.target.classList.remove('card-dragging');
+    e.target.classList?.remove('card-dragging');
     document.querySelectorAll('.kanban-col').forEach(col => col.classList.remove('drag-over'));
   },
 
   handleDragOver(e) {
     e.preventDefault();
-    e.currentTarget.classList.add('drag-over');
+    e.target.closest?.('.kanban-col')?.classList.add('drag-over');
   },
 
   handleDragLeave(e) {
-    e.currentTarget.classList.remove('drag-over');
+    e.target.closest?.('.kanban-col')?.classList.remove('drag-over');
   },
 
   handleDrop(e, targetColumn) {
     e.preventDefault();
-    e.currentTarget.classList.remove('drag-over');
+    e.target.closest?.('.kanban-col')?.classList.remove('drag-over');
     const taskId = e.dataTransfer.getData('text/plain');
     this.moveTaskToColumn(this.selectedKanbanProjectId, taskId, targetColumn);
   },
 
+  // Devuelve true si la tarea quedó en la columna pedida. El límite de foco cuenta toda la cuenta
+  // (tareasEnFoco en js/app/views/hacer.js), igual que el servidor.
   moveTaskToColumn(projectId, taskId, targetColumn) {
     const project = this.state.projects.find(p => p.id === projectId);
-    if (!project) return;
+    if (!project) return false;
     const task = (project.tasks || []).find(t => t.id === taskId);
-    if (!task || task.column === targetColumn) return;
+    if (!task) return false;
+    if (task.column === targetColumn) return true;
 
-    if (targetColumn === 'enfoco') {
-      const currentEnfoco = (project.tasks || []).filter(t => t.column === 'enfoco');
-      if (currentEnfoco.length >= 3) {
-        this.openModal('modal-wip-warning');
-        return;
-      }
+    if (targetColumn === 'enfoco' && this.focoLleno(taskId)) {
+      this.openModal('modal-wip-warning');
+      return false;
     }
 
     task.column = targetColumn;
-
-    if (targetColumn === 'victorias') {
-      if (task.isBureaucratic) {
-        this.completeBureaucraticTask(projectId, taskId);
-        return;
-      }
-      this.triggerDopamineReward();
-    }
-
-    this.saveState();
-    this.render();
+    task.updatedAt = new Date().toISOString();
 
     if (this.backendAvailable) {
       fetch(`${this.API_BASE}/tasks/${taskId}/move`, {
@@ -983,6 +975,18 @@ defineAppMethods({
         body: JSON.stringify({ column: targetColumn })
       }).catch(() => {});
     }
+
+    if (targetColumn === 'victorias') {
+      if (task.isBureaucratic) {
+        this.completeBureaucraticTask(projectId, taskId); // guarda y repinta
+        return true;
+      }
+      this.triggerDopamineReward();
+    }
+
+    this.saveState();
+    this.render();
+    return true;
   },
 
   moveTaskPrev(projectId, taskId) {
@@ -1013,13 +1017,16 @@ defineAppMethods({
     this.openCreateTaskModal(projectId, columnKey);
   },
 
-  deleteTask(projectId, taskId) {
+  // opciones.diferido: el servidor se entera pasados unos segundos, para que «Deshacer» funcione
+  // también allí (un borrado en servidor deja una marca que impide recrear la tarea).
+  deleteTask(projectId, taskId, opciones = {}) {
     const project = this.state.projects.find(p => p.id === projectId);
     if (!project) return;
     project.tasks = (project.tasks || []).filter(t => t.id !== taskId);
     this.saveState();
     this.render();
 
-    this.deleteOnServer('task', taskId); // encola si no hay red
+    if (opciones.diferido) this.borrarEnServidorDiferido('task', taskId);
+    else this.deleteOnServer('task', taskId); // encola si no hay red
   },
 });

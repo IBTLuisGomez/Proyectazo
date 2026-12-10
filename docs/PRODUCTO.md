@@ -17,7 +17,7 @@ Una persona con TDAH que lleva varios proyectos a la vez. La app debe **quitar d
 |---|---|---|
 | **Soltar** | "Tengo algo en la cabeza" | Orbe, captura por voz/texto, pensamientos recientes y repaso rápido |
 | **Ahora** | "¿Qué hago ya?" | Una tarjeta con la siguiente acción, tiempo estimado, *Empezar*; "No sé por dónde empezar"; energía del día; "Para hoy" plegado |
-| **Repasar** | "¿Cómo voy?" | Fichas: Tareas · Listas · Proyectos · Ideas · Historial · Radar · Baúl · Ajustes, más una por cada módulo encendido |
+| **Repasar** | "¿Cómo voy?" | Fichas: Tareas · Listas · Proyectos · Lienzo · Historial · Radar · Baúl · Ajustes, más una por cada módulo encendido |
 
 ## Las categorías (4 + Luego)
 Las asigna el clasificador (local) o Nexus; el usuario solo corrige.
@@ -34,7 +34,10 @@ Las asigna el clasificador (local) o Nexus; el usuario solo corrige.
 Los datos se siguen guardando con las claves antiguas (`humo_*`); la agrupación se hace al mostrar (`categoriaVisible()` en `js/smoke-palette.js`). Así no hay migración ni cambios en el backend.
 
 ## Proyectos y micro-pasos
-- **Proyecto**: emoji, nombre, descripción (contexto para tu yo del futuro), objetivo en una frase, color (paleta o cualquiera), estado y energía. Se edita con «✏️ Editar» en el Kanban o en la tarjeta del proyecto.
+- **Proyecto**: para crearlo basta el nombre y, si se quiere, el primer paso (que se convierte en tarea). Emoji, descripción (contexto para tu yo del futuro), objetivo, color, estado, energía, palabras clave y contexto van plegados en «Más detalles». Se edita con «✏️ Editar» en el tablero o en la tarjeta del proyecto. Borrar un proyecto no pregunta: se borra y ofrece **Deshacer** unos segundos (el servidor se entera después).
+- **Ficha Tareas**: dos vistas. **Lista** (por defecto): En foco, Siguiente y, plegados, Esperando, Entrada y Más tarde; filtro por proyecto y búsqueda 🔍. **Tablero** de un proyecto (solo se ofrece con 2 proyectos o más de 10 tareas): columnas Entrada · Siguiente · En foco · Esperando · Hecho, y «Más tarde» al pedirlo. En el móvil se mueve con «⋯ → Mover a…». Un solo botón para ponerse: **▶ Empezar** (lleva a Ahora).
+- **Límite de foco**: 3 tareas en foco **en total**, sumando todos los proyectos. Lo aplican la app y el servidor (`server/store.py`).
+- **Lienzo**: pizarra para dibujar o pegar un boceto. Se guarda **solo en el dispositivo**; «Vincular a proyecto» crea una tarea que lo recuerda, sin el dibujo.
 - **Micro-pasos** (`task.steps`): una tarea grande se parte en pasos de 5–15 min **dentro de la misma tarjeta**. La tarjeta muestra el progreso y el siguiente paso; Ahora muestra «Solo esto ahora» con un botón grande. 🪄 sugiere pasos con Nexus (o una plantilla de 3 pasos sin IA). Máximo 12 pasos. Modelo en `js/pasos-core.js`.
 
 ## Listas y notas (tipo Keep)
