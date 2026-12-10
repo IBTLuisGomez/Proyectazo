@@ -14,7 +14,7 @@ import threading
 import uuid
 from datetime import datetime, timezone
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -209,6 +209,24 @@ class Database:
                   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                   email TEXT NOT NULL,
                   expires_at TEXT NOT NULL
+                );
+            """)
+        if version < 4:
+            # Rol de dueño explícito (antes: el usuario con el id más bajo), cuentas desactivadas,
+            # último uso de cada sesión y su duración, e invitaciones de un solo uso
+            for tabla, columna in (("users", "role"), ("users", "disabled_at"), ("tokens", "last_used_at"), ("tokens", "days")):
+                if columna not in self._columnas(tabla):
+                    self.conn.execute(f"ALTER TABLE {tabla} ADD COLUMN {columna} {'INTEGER' if columna == 'days' else 'TEXT'}")
+            self.conn.execute("UPDATE users SET role = 'owner' WHERE id = (SELECT MIN(id) FROM users) "
+                              "AND NOT EXISTS (SELECT 1 FROM users WHERE role = 'owner')")
+            self.conn.executescript("""
+                CREATE TABLE IF NOT EXISTS invitations (
+                  code_hash TEXT PRIMARY KEY,
+                  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                  created_at TEXT NOT NULL,
+                  expires_at TEXT NOT NULL,
+                  used_at TEXT,
+                  used_by INTEGER REFERENCES users(id) ON DELETE SET NULL
                 );
             """)
         self.conn.execute("UPDATE meta SET value = ? WHERE key = 'schema_version'", (str(SCHEMA_VERSION),))

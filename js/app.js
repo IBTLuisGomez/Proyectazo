@@ -1432,7 +1432,7 @@ class NexusHiveBrainApp {
     }
 
     if (passInput) passInput.value = '';
-    this.guardarSesion(session);
+    if (!(await this.guardarSesion(session))) return;
     this.triggerDopamineReward();
     if (this.shaderEngine) this.shaderEngine.pulseShockwave();
     this.showToast(`Bienvenido, ${session.username}. Sesión activa.`);
@@ -1523,6 +1523,7 @@ class NexusHiveBrainApp {
     const userBadge = document.getElementById('header-username-badge');
     if (userBadge) userBadge.textContent = userName;
     this.maybeStartOnboarding();
+    this.refrescarSesion(); // js/app/features/cuentas.js: nueva caducidad (se alarga sola) y rol
     // Resumen del día (una vez al día); se espera a que carguen los datos
     setTimeout(() => { try { this.maybeShowBriefing(); } catch (e) {} }, 2500);
     // Un bloque de foco que seguía en marcha al cerrar la app (js/app/features/temporizador.js)
@@ -1531,71 +1532,7 @@ class NexusHiveBrainApp {
     setTimeout(() => { try { this.ofrecerRutinas(); } catch (e) {} }, 20000);
   }
 
-  logout() {
-    if (localStorage.getItem('nexus_session_token')) {
-      fetch(`${this.API_BASE}/auth/logout`, { method: 'POST' }).catch(() => {});
-    }
-    this.clearLocalSession();
-    localStorage.removeItem('nexus_session_user');
-    this.baulUnlocked = false;
-    this.closeModal('modal-settings');
-    this.showLogin();
-  }
-
-  // --- CONFIGURACIÓN DE SEGURIDAD (SOLO ESCRITORIO) ---
-  async saveLoginCredentialsFromSettings() {
-    if (!this.isDesktopApp()) {
-      this.showToast('🔒 Acción bloqueada: Solo puedes modificar credenciales desde la aplicación web de escritorio.');
-      return;
-    }
-    const userEl = document.getElementById('settings-auth-user');
-    const newPassEl = document.getElementById('settings-auth-new-pass');
-    const currentPassEl = document.getElementById('settings-auth-current-pass');
-
-    const newUser = (userEl && userEl.value.trim()) || '';
-    const newPass = (newPassEl && newPassEl.value) || '';
-    const currentPass = (currentPassEl && currentPassEl.value) || '';
-
-    if (!currentPass) {
-      this.showToast('Escribe tu contraseña actual para autorizar el cambio.');
-      if (currentPassEl) currentPassEl.focus();
-      return;
-    }
-
-    if (!newUser || newUser.length < 2) {
-      this.showToast('El usuario debe tener al menos 2 caracteres.');
-      return;
-    }
-
-    if (newPass && newPass.length < 8) {
-      this.showToast('La nueva contraseña debe tener al menos 8 caracteres.');
-      return;
-    }
-
-    try {
-      const res = await fetch(`${this.API_BASE}/auth/credentials`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-        body: JSON.stringify({ currentPassword: currentPass, newUsername: newUser, newPassword: newPass || null })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        this.showToast(`⚠️ ${data.error || 'No se pudieron actualizar las credenciales.'}`);
-        return;
-      }
-      localStorage.setItem('nexus_session_token', data.token);
-      localStorage.setItem('nexus_session_expires', String(data.expiresAt));
-      localStorage.setItem('nexus_session_user', data.username);
-      this.applyUserSession();
-    } catch (err) {
-      this.showToast('⚠️ Sin conexión con el servidor. Inténtalo de nuevo.');
-      return;
-    }
-
-    if (newPassEl) newPassEl.value = '';
-    if (currentPassEl) currentPassEl.value = '';
-    this.showToast('✓ Credenciales actualizadas. Las demás sesiones se cerraron.');
-  }
+  // Cerrar sesión y cambiar usuario o contraseña: js/app/features/cuentas.js
 
   // Cambiar la frase del Baúl: se abre con la actual y todo se vuelve a cifrar con la nueva
   async saveBaulCodeFromSettings() {
@@ -1614,50 +1551,8 @@ class NexusHiveBrainApp {
   }
 
   refreshSecuritySettings() {
-    const isDesk = this.isDesktopApp();
-    const badge = document.getElementById('settings-desktop-badge');
-    const warning = document.getElementById('settings-desktop-only-warning');
-    const saveLoginBtn = document.getElementById('settings-save-login-btn');
-    const saveBaulBtn = document.getElementById('settings-save-baul-btn');
-    const userInp = document.getElementById('settings-auth-user');
+    const userInp = /** @type {HTMLInputElement|null} */ (document.getElementById('settings-auth-user'));
     if (userInp) userInp.value = localStorage.getItem('nexus_session_user') || '';
-
-    if (badge) {
-      badge.textContent = isDesk ? 'Escritorio (Habilitado)' : 'Móvil (Solo Lectura)';
-      badge.className = isDesk
-        ? 'px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
-        : 'px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30';
-    }
-
-    if (warning) {
-      warning.classList.toggle('hidden', isDesk);
-    }
-
-    const inputs = [
-      'settings-auth-user',
-      'settings-auth-new-pass',
-      'settings-auth-current-pass'
-    ];
-    inputs.forEach(id => {
-      const el = document.getElementById(id);
-      if (el) {
-        el.disabled = !isDesk;
-        if (!isDesk) el.classList.add('opacity-50', 'cursor-not-allowed');
-        else el.classList.remove('opacity-50', 'cursor-not-allowed');
-      }
-    });
-
-    if (saveLoginBtn) {
-      saveLoginBtn.disabled = !isDesk;
-      if (!isDesk) saveLoginBtn.classList.add('opacity-50', 'cursor-not-allowed');
-      else saveLoginBtn.classList.remove('opacity-50', 'cursor-not-allowed');
-    }
-
-    if (saveBaulBtn) {
-      saveBaulBtn.disabled = !isDesk;
-      if (!isDesk) saveBaulBtn.classList.add('opacity-50', 'cursor-not-allowed');
-      else saveBaulBtn.classList.remove('opacity-50', 'cursor-not-allowed');
-    }
   }
 
   refreshPinSettings() {

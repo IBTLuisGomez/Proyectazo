@@ -26,7 +26,7 @@ Antes de actualizar, completa el `.env`. Los nombres están en `.env.example`:
 | `NEXUS_SECRET_KEY` | `openssl rand -hex 32`. **Guárdala también fuera del servidor**: cifra las copias y los secretos |
 | `NEXUS_PUBLIC_URL` | `https://nexus.fisioalep.com` |
 | `CORS_ALLOWED_ORIGINS` | `https://nexus.fisioalep.com` |
-| `NEXUS_REGISTRO` | `cerrado` mientras solo lo uses tú |
+| `NEXUS_REGISTRO` | `cerrado` mientras solo lo uses tú. Con `invitacion`, el dueño crea códigos de un solo uso en Ajustes → Servidor |
 | `HTTP_BIND` | `127.0.0.1` si el HTTPS lo pone otro proxy del droplet (así el puerto sin cifrar no queda abierto a internet; Docker se salta UFW) |
 
 Actualiza:
