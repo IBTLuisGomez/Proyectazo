@@ -70,7 +70,9 @@ defineAppMethods({
         created.then(() => this.classifyCapturedThought(item.id, { silent: opts.silent || multiple }));
       } else if (!opts.silent && !multiple) {
         const meta = SMOKE_PALETTE[explicitCategory] || SMOKE_PALETTE.humo_general;
-        this.showToast(`✓ Soltado en ${meta.icon} ${meta.name}: "${parsed.text.slice(0, 40)}"`);
+        this.showToast(`✓ Soltado en ${meta.icon} ${meta.name}: "${parsed.text.slice(0, 40)}"${this.textoAviso(item.dueAt)}`);
+      } else if (parsed.dueAt && !opts.silent && !multiple && !this.isAutoClassifyEnabled()) {
+        this.showToast(`✓ Soltado${this.textoAviso(item.dueAt)}`);
       }
     }
 
@@ -124,7 +126,7 @@ defineAppMethods({
     if (parsed.dueAt && this.backendAvailable) {
       this.scheduleBackgroundPush(task.id, parsed.text, parsed.dueAt).catch(() => {});
     }
-    if (!silent) this.showToast(`🚀 A ${project.name}: "${parsed.text.slice(0, 40)}"`, () => this.openKanbanProject(project.id), 'Ver');
+    if (!silent) this.showToast(`🚀 A ${project.name}: "${parsed.text.slice(0, 40)}"${this.textoAviso(task.dueAt)}`, () => this.openKanbanProject(project.id), 'Ver');
     return task;
   },
 
@@ -150,7 +152,7 @@ defineAppMethods({
       this.changeThoughtCategory(itemId, local.category, { source: 'auto' });
       if (silent) return;
       const meta = SMOKE_PALETTE[local.category];
-      const why = local.reasons.length ? ` · por «${local.reasons.join('», «')}»` : '';
+      const why = (local.reasons.length ? ` · por «${local.reasons.join('», «')}»` : '') + this.textoAviso(item.dueAt);
       const project = item.suggestedProjectId && (this.state.projects || []).find(p => p.id === item.suggestedProjectId);
       if (project) {
         this.showToast(`🧠 ${meta.icon} ${meta.name}${why}. ¿Es de ${project.name}?`, () => this.executeDispatchThought(itemId, project.id, 'buzon'), 'Mandar');
@@ -161,6 +163,41 @@ defineAppMethods({
     }
 
     if (this.isCloudAIEnabled()) await this.nexusClassifyNewThought(itemId, item.content);
+    else if (!silent && item.dueAt) this.showToast(`✓ Soltado${this.textoAviso(item.dueAt)}`);
+  },
+
+  // « · ⏰ mañana 10:00»: confirma en el aviso que la fecha se entendió
+  textoAviso(dueAt) {
+    if (!dueAt) return '';
+    const d = new Date(dueAt);
+    if (Number.isNaN(d.getTime())) return '';
+    const hoy = new Date();
+    const manana = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + 1);
+    const mismoDia = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+    const hora = d.toLocaleTimeString(this.idiomaDictado(), { hour: '2-digit', minute: '2-digit' });
+    const dia = mismoDia(d, hoy) ? 'hoy' : mismoDia(d, manana) ? 'mañana'
+      : d.toLocaleDateString(this.idiomaDictado(), { weekday: 'short', day: 'numeric', month: 'short' });
+    return ` · ⏰ ${dia} ${hora}`;
+  },
+
+  // Idioma del dictado y de las fechas: el ajuste si existe; si no, el del navegador cuando es español (es-MX, es-AR…)
+  idiomaDictado() {
+    const ajuste = this.state && this.state.settings && this.state.settings.idiomaDictado;
+    if (ajuste) return ajuste;
+    const nav = typeof navigator !== 'undefined' ? String(navigator.language || '') : '';
+    return /^es(-|$)/i.test(nav) ? nav : 'es-ES';
+  },
+
+  setIdiomaDictado(valor) {
+    if (!this.state.settings) this.state.settings = {};
+    this.state.settings.idiomaDictado = /^es(-[A-Z]{2})?$/.test(valor) ? valor : null;
+    this.saveState();
+    this.showToast('🎙️ Idioma del dictado guardado');
+  },
+
+  // Solo imágenes en data: (bocetos del Lienzo). Evita que un dato sincronizado meta otra cosa en <img src>.
+  esImagenSegura(src) {
+    return typeof src === 'string' && /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(src);
   },
 
   // Chips de la tarjeta: por qué tiene ese color, cuántas veces volvió y cuándo avisa
@@ -355,7 +392,7 @@ defineAppMethods({
     this.state.settings.cloudAI = !!enabled;
     this.saveState();
     this.showToast(enabled
-      ? '☁️ Las frases sin pistas se consultarán a Gemini (nunca lo de "Soltar" ni el Baúl).'
+      ? '☁️ Lo que la app no sepa clasificar sola se enviará a la IA en la nube de tu servidor. El Baúl nunca sale.'
       : '🔒 La clasificación es 100 % local en este dispositivo.');
   }
 });

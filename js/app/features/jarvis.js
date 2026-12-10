@@ -17,6 +17,9 @@ const JARVIS = {
   EFFORTS: ['XS', 'S', 'M', 'L']
 };
 
+// Finanzas rápidas: importes y conceptos solo salen hacia la IA si la persona lo permite (Ajustes de Finanzas)
+const SIN_PERMISO_GASTOS = 'La persona no ha dado permiso para que veas sus gastos. Si quiere, lo activa en la ficha Finanzas rápidas → Ajustes → «Nexus puede ver mis gastos».';
+
 function jarvisRead(key, fallback) {
   try { const v = JSON.parse(localStorage.getItem(key)); return v ?? fallback; } catch (e) { return fallback; }
 }
@@ -264,7 +267,7 @@ defineAppMethods({
         lines.push(`Hábitos: ${otros || (meds ? '' : 'ninguno')}${meds ? `${otros ? '; ' : ''}${meds} de medicación (nombre privado)` : ''}`);
       }
       if (this.moduloActivo('personas')) lines.push(`Personas: ${nombres('people')}`);
-      if (this.moduloActivo('finanzas')) lines.push('Finanzas rápidas: encendido');
+      if (this.moduloActivo('finanzas')) lines.push(`Finanzas rápidas: encendido${this.gastosVisiblesParaNexus && this.gastosVisiblesParaNexus() ? '' : ' (puedes apuntar gastos, pero no ver importes)'}`);
       if (this.moduloActivo('agenda')) {
         const hoy = AgendaCore.proximos(this.modVivos('events'), Date.now(), 1).slice(0, 5);
         lines.push(`Agenda de hoy: ${hoy.map(e => `${e.title}${e.allDay ? '' : ` ${AgendaCore.hora(e.start)}`}`).join('; ') || 'nada'}`);
@@ -276,6 +279,11 @@ defineAppMethods({
   },
 
   // Lista por nombre: exacto primero, después por coincidencia parcial ("compra" encuentra "Compras")
+  _nexusVeGastos() {
+    if (typeof this.finanzasPreparar === 'function') this.finanzasPreparar();
+    return typeof this.gastosVisiblesParaNexus === 'function' && this.gastosVisiblesParaNexus();
+  },
+
   jarvisFindList(nombre) {
     const n = String(nombre || '').trim().toLowerCase();
     if (!n) return null;
@@ -473,20 +481,23 @@ defineAppMethods({
           if (!this.moduloActivo('finanzas')) return fail('El módulo Finanzas rápidas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
           const gasto = this.apuntarGasto({ amount: input.cantidad, note: str(input.concepto, 80) }, { silent: true });
           if (!gasto) return fail('Importe no válido.');
+          // Sin permiso en Ajustes de Finanzas, ningún total sale del dispositivo
+          if (!this._nexusVeGastos()) return ok('Gasto apuntado.');
           const t = FinanzasCore.totales(this.modVivos('expenses'), Date.now());
           return ok(`Gasto apuntado: ${FinanzasCore.dinero(gasto.amount)} en ${gasto.note}. Esta semana: ${FinanzasCore.dinero(t.semana)}.`);
         }
         case 'registrar_contacto': {
           if (!this.moduloActivo('personas')) return fail('El módulo Personas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
           const persona = PersonasCore.buscar(this.modVivos('people'), input.persona);
-          if (!persona) return fail(`No tengo a "${str(input.persona)}" en Personas. Están: ${this.modVivos('people').map(p => p.name).join(', ') || 'nadie'}`);
+          if (!persona) return fail(PersonasCore.noEncontrada(this.modVivos('people'), input.persona));
           this.modGuardar('people', PersonasCore.registrarContacto(persona));
+          if (this.restaurarPersona) this.showToast(`💬 Apuntado: hablaste con ${persona.name}`, () => this.restaurarPersona(persona), 'Deshacer');
           return ok(`Apuntado: hoy hablaste con ${persona.name}.`);
         }
         case 'anotar_persona': {
           if (!this.moduloActivo('personas')) return fail('El módulo Personas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
           const persona = PersonasCore.buscar(this.modVivos('people'), input.persona);
-          if (!persona) return fail(`No tengo a "${str(input.persona)}" en Personas.`);
+          if (!persona) return fail(PersonasCore.noEncontrada(this.modVivos('people'), input.persona));
           const nueva = PersonasCore.anotar(persona, str(input.nota, 300));
           if (!nueva) return fail('Falta la nota.');
           this.modGuardar('people', nueva);
@@ -516,8 +527,9 @@ defineAppMethods({
           if (!columna) return fail('Columna no válida.');
           const found = this.jarvisFindTask(input.tarea, input.proyecto);
           if (!found) return fail(`No encuentro la tarea "${str(input.tarea)}" pendiente.`);
-          this.moveTaskToColumn(found.project.id, found.task.id, columna);
-          return ok(`"${found.task.title}" ahora está en ${{ enfoco: 'En foco', proximo: 'Próximo paso', esperando: 'En espera', buzon: 'Buzón' }[columna]}.`);
+          // Con el foco lleno no se mueve: decirlo en vez de dar por hecho el cambio
+          if (!this.moveTaskToColumn(found.project.id, found.task.id, columna)) return fail('Ya hay 3 tareas en foco. Termina o aparta una antes.');
+          return ok(`"${found.task.title}" ahora está en ${{ enfoco: 'En foco', proximo: 'Siguiente', esperando: 'Esperando', buzon: 'Entrada' }[columna]}.`);
         }
         case 'resolver_pensamiento': {
           const n = str(input.texto, 200).toLowerCase();
@@ -547,8 +559,8 @@ defineAppMethods({
         }
         case 'anadir_persona': {
           if (!this.moduloActivo('personas')) return fail('El módulo Personas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
-          const ya = PersonasCore.buscar(this.modVivos('people'), input.nombre);
-          if (ya && ya.name.toLowerCase() === str(input.nombre).toLowerCase()) return ok(`${ya.name} ya está en Personas.`);
+          const ya = PersonasCore.repetida(this.modVivos('people'), str(input.nombre, 80));
+          if (ya) return ok(`${ya.name} ya está en Personas.`);
           const persona = PersonasCore.crear({ name: str(input.nombre, 80), everyDays: input.cada_dias || 0 });
           if (!persona) return fail('Falta el nombre.');
           this.modGuardar('people', persona);
@@ -559,6 +571,7 @@ defineAppMethods({
           const [ultimo] = FinanzasCore.recientes(this.modVivos('expenses'), 1);
           if (!ultimo) return fail('No hay gastos.');
           this.borrarGasto(ultimo.id, true);
+          if (!this._nexusVeGastos()) return ok('Quitado el último gasto apuntado.');
           return ok(`Quitado: ${FinanzasCore.dinero(ultimo.amount)} en ${ultimo.note}.`);
         }
         // Fases 73 a 79: corregir tareas, listas y agenda; mirar lo logrado y la energía
@@ -711,8 +724,12 @@ defineAppMethods({
         case 'quitar_persona': {
           if (!this.moduloActivo('personas')) return fail('El módulo Personas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
           const persona = PersonasCore.buscar(this.modVivos('people'), input.persona);
-          if (!persona) return fail(`No tengo a "${str(input.persona)}" en Personas.`);
+          if (!persona) return fail(PersonasCore.noEncontrada(this.modVivos('people'), input.persona));
+          // Quitar pide el nombre tal cual: «Ana» nunca quita a «Ana García» por error
+          if (persona.name.trim().toLowerCase() !== str(input.persona).trim().toLowerCase()) return fail(`¿Te refieres a ${persona.name}? Para quitar a alguien dime su nombre completo.`);
           this.modBorrar('people', persona.id);
+          if (this.programarAvisosPersonas) this.programarAvisosPersonas();
+          if (this.restaurarPersona) this.showToast(`Quitado: ${persona.name}`, () => this.restaurarPersona(persona), 'Deshacer');
           return ok(`${persona.name} ya no está en Personas.`);
         }
         // Fases 93 a 101
@@ -740,7 +757,7 @@ defineAppMethods({
         case 'ultima_vez_persona': {
           if (!this.moduloActivo('personas')) return fail('El módulo Personas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
           const persona = PersonasCore.buscar(this.modVivos('people'), input.persona);
-          if (!persona) return fail(`No tengo a "${str(input.persona)}" en Personas.`);
+          if (!persona) return fail(PersonasCore.noEncontrada(this.modVivos('people'), input.persona));
           const dias = PersonasCore.diasSinContacto(persona, Date.now());
           return ok(persona.lastContactAt ? `Hace ${dias} ${dias === 1 ? 'día' : 'días'} que hablaste con ${persona.name}.` : `No hay ningún contacto apuntado con ${persona.name} (está en la lista desde hace ${dias} días).`);
         }
@@ -753,12 +770,13 @@ defineAppMethods({
         }
         case 'gastos_de': {
           if (!this.moduloActivo('finanzas')) return fail('El módulo Finanzas rápidas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
+          if (!this._nexusVeGastos()) return fail(SIN_PERMISO_GASTOS);
           const n = str(input.texto, 80).toLowerCase();
           if (!n) return fail('Falta qué buscar.');
           const desde = FinanzasCore.inicioMes(Date.now());
           const lista = this.modVivos('expenses').filter(g => new Date(g.createdAt).getTime() >= desde && (g.category === n || String(g.note).toLowerCase().includes(n)));
           if (!lista.length) return ok(`Nada de "${str(input.texto)}" este mes.`);
-          const total = lista.reduce((s, g) => s + g.amount, 0);
+          const total = lista.reduce((s, g) => s + FinanzasCore.importe(g), 0);
           return ok(`${lista.length} ${lista.length === 1 ? 'gasto' : 'gastos'} este mes, ${FinanzasCore.dinero(total)} en total.`);
         }
         case 'pausar_foco': {
@@ -820,15 +838,16 @@ defineAppMethods({
         case 'cada_cuanto_persona': {
           if (!this.moduloActivo('personas')) return fail('El módulo Personas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
           const persona = PersonasCore.buscar(this.modVivos('people'), input.persona);
-          if (!persona) return fail(`No tengo a "${str(input.persona)}" en Personas.`);
+          if (!persona) return fail(PersonasCore.noEncontrada(this.modVivos('people'), input.persona));
           if (call.name === 'cumple_persona') {
             const birthday = PersonasCore.limpiarCumple(input.fecha);
             if (!birthday) return fail('Fecha no válida: usa MM-DD.');
             this.modGuardar('people', PersonasCore.editar(persona, { birthday }));
+            if (this.programarAvisosPersonas) this.programarAvisosPersonas();
             return ok(`Cumpleaños de ${persona.name}: ${birthday}.`);
           }
           const dias = Number(input.dias);
-          if (!PersonasCore.CADA.includes(dias)) return fail('Días no válidos: 7, 14, 30, 90 o 0.');
+          if (!PersonasCore.CADA.includes(dias)) return fail('Días no válidos: 7, 14, 30, 90, 180, 365 o 0.');
           this.modGuardar('people', PersonasCore.editar(persona, { everyDays: dias }));
           return ok(dias ? `Te recordaré hablar con ${persona.name} cada ${dias} días.` : `Sin recordatorio para ${persona.name}.`);
         }
@@ -875,6 +894,7 @@ defineAppMethods({
         }
         case 'ver_gastos': {
           if (!this.moduloActivo('finanzas')) return fail('El módulo Finanzas rápidas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
+          if (!this._nexusVeGastos()) return fail(SIN_PERMISO_GASTOS);
           const t = FinanzasCore.totales(this.modVivos('expenses'), Date.now());
           const mayores = FinanzasCore.mayores(this.modVivos('expenses'), Date.now(), 3).map(g => `${g.note} ${FinanzasCore.dinero(g.amount)}`).join(', ');
           const cats = t.porCategoria.slice(0, 5).map(c => `${c.categoria} ${FinanzasCore.dinero(c.total)} (${c.pct}%)`).join(', ');
