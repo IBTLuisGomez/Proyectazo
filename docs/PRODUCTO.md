@@ -65,7 +65,7 @@ Se encienden en **Repasar → Ajustes → 🧩 Módulos** y nacen apagados. Regl
 
 | Módulo | Qué hace |
 |---|---|
-| 🌱 **Hábitos** | Rutinas por días de la semana. Racha flexible: un día sin hacerlo no la rompe, dos seguidos sí. Se muestra lo hecho (racha y «esta semana: N veces») |
+| 🌱 **Hábitos** | Rutinas por días fijos o «N veces por semana». Racha flexible: un día (o semana) sin hacerlo no la rompe, dos seguidos sí. Se puede marcar ayer y anteayer tocando el mapa, y pausar un hábito sin romper la racha. Se muestra lo hecho (racha, mejor racha y últimos 28 días). Los avisos se programan hasta 28 días y, antes de acabarse, piden abrir la app; la medicación avisa de forma discreta (sin el nombre en la pantalla de bloqueo) y su nombre no va al contexto de Nexus. Un pensamiento verde de Soltar se puede convertir en hábito |
 | 🫂 **Personas** | Cada cuánto quieres hablar con alguien (semana, dos semanas, mes, tres meses) y su cumpleaños. Avisa de cumpleaños a 7 días y de «hace N días que no hablas con…» |
 | 💸 **Finanzas rápidas** | Gasto en dos toques («café 65», «gasté 200 en super», «ayer uber 120»), también desde Soltar si empieza por gasté/pagué/compré, y desde el «💳 Gasto» de un pensamiento naranja (lo apunta o lo congela 72 h). Tocar un gasto lo edita (importe, concepto, categoría y día). Totales de la semana y del mes por categoría, con ‹ › para ver meses anteriores; la comparación con el mes pasado es a igualdad de días. En gastos altos (500 por defecto) pregunta «¿dopamina rápida o necesidad?» en la propia fila, y siempre se puede deshacer. Ajustes en la ficha: moneda, umbral de la pregunta y si Nexus puede ver los gastos. Sin presupuestos ni números rojos |
 

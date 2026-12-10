@@ -260,7 +260,12 @@ defineAppMethods({
     // Módulos opcionales encendidos (js/app/features/modulos.js): solo nombres, nunca importes ni notas
     if (this.moduloActivo) {
       const nombres = col => this.modVivos(col).map(d => d.name).filter(Boolean).slice(0, 20).join(', ') || 'ninguno';
-      if (this.moduloActivo('habitos')) lines.push(`Hábitos: ${nombres('habits')}`);
+      // La medicación no va por nombre al contexto (puede ir a la IA en la nube); marcarla por nombre sigue funcionando
+      if (this.moduloActivo('habitos')) {
+        const meds = this.modVivos('habits').filter(h => h.med).length;
+        const otros = this.modVivos('habits').filter(h => !h.med).map(h => h.name).filter(Boolean).slice(0, 20).join(', ');
+        lines.push(`Hábitos: ${otros || (meds ? '' : 'ninguno')}${meds ? `${otros ? '; ' : ''}${meds} de medicación (nombre privado)` : ''}`);
+      }
       if (this.moduloActivo('personas')) lines.push(`Personas: ${nombres('people')}`);
       if (this.moduloActivo('finanzas')) lines.push(`Finanzas rápidas: encendido${this.gastosVisiblesParaNexus && this.gastosVisiblesParaNexus() ? '' : ' (puedes apuntar gastos, pero no ver importes)'}`);
       if (this.moduloActivo('agenda')) {
@@ -460,13 +465,17 @@ defineAppMethods({
         case 'marcar_habito': {
           if (!this.moduloActivo('habitos')) return fail('El módulo Hábitos está apagado. Se enciende en Repasar → Ajustes → Módulos.');
           const habito = HabitosCore.buscar(this.modVivos('habits'), input.habito);
-          if (!habito) return fail(`No existe el hábito "${str(input.habito)}". Hábitos: ${this.modVivos('habits').map(h => h.name).join(', ') || 'ninguno'}`);
+          if (!habito) return fail(`No existe el hábito "${str(input.habito)}". Hábitos: ${this.modVivos('habits').filter(h => !h.med).map(h => h.name).join(', ') || 'ninguno'}`);
           const hecho = input.hecho !== false;
-          const nuevo = HabitosCore.marcar(habito, HabitosCore.claveDia(Date.now()), hecho);
+          const ahora = Date.now();
+          const clave = HabitosCore.diaDesdeTexto(input.dia, ahora);
+          if (!HabitosCore.marcable(clave, ahora)) return fail(`Solo se puede marcar hoy y los ${HabitosCore.DIAS_ATRAS} días anteriores.`);
+          const cuando = clave === HabitosCore.claveDia(ahora) ? 'hoy' : `el ${clave}`;
+          const nuevo = HabitosCore.marcar(habito, clave, hecho);
           this.modGuardar('habits', nuevo);
           if (this.programarAvisosHabitos) this.programarAvisosHabitos();
-          const racha = HabitosCore.racha(nuevo, Date.now());
-          return ok(hecho ? `Hecho hoy: ${habito.name}${racha > 1 ? ` (racha de ${racha})` : ''}` : `Desmarcado hoy: ${habito.name}`);
+          const racha = HabitosCore.racha(nuevo, ahora);
+          return ok(hecho ? `Hecho ${cuando}: ${habito.name}${racha > 1 ? ` (racha de ${racha} ${HabitosCore.unidadRacha(nuevo, racha)})` : ''}` : `Desmarcado ${cuando}: ${habito.name}`);
         }
         case 'apuntar_gasto': {
           if (!this.moduloActivo('finanzas')) return fail('El módulo Finanzas rápidas está apagado. Se enciende en Repasar → Ajustes → Módulos.');

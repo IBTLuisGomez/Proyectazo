@@ -1214,7 +1214,9 @@ defineAppMethods({
       humo_dorado: { call: ['chewGoldSmoke', id], icon: '🍴', label: '15 min', title: 'Masticar en 3 micro-pasos de 15 min' },
       humo_tarea: { call: ['chewGoldSmoke', id], icon: '🍴', label: '15 min', title: 'Masticar en 3 micro-pasos de 15 min' },
       humo_azul: { call: ['scheduleDeepWorkBlock', id], icon: '💻', label: 'Bloque', title: 'Agendar bloque de Deep Work' },
-      humo_verde: { call: ['registerHabitStreak', id], icon: '🌱', label: '+1', title: 'Alimentar la racha' },
+      humo_verde: this.moduloActivo && this.moduloActivo('habitos')
+        ? { call: ['convertirEnHabito', id], icon: '🌱', label: 'Hábito', title: 'Convertir en hábito (con racha flexible)' }
+        : { call: ['registerHabitStreak', id], icon: '🌱', label: '+1 hoy', title: 'Contar que hoy lo hiciste' },
       humo_purpura: { call: ['openPersonalCRM', id], icon: '💜', label: 'Persona', title: 'Ver avatar de memoria antes de llamar' },
       humo_naranja: { call: ['registerFinancialFriction', id], icon: '💳', label: 'Gasto', title: 'Evaluar impacto y enfriar la compra' },
       humo_ceniza: item.hibernatedUntil
