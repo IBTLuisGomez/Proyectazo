@@ -1525,6 +1525,8 @@ class NexusHiveBrainApp {
     this.maybeStartOnboarding();
     // Resumen del día (una vez al día); se espera a que carguen los datos
     setTimeout(() => { try { this.maybeShowBriefing(); } catch (e) {} }, 2500);
+    // Un bloque de foco que seguía en marcha al cerrar la app (js/app/features/temporizador.js)
+    try { this.restaurarTemporizador(); } catch (e) {}
     // Más tarde y de uno en uno: ofrecer cerrar el día o la revisión semanal (acompanamiento.js)
     setTimeout(() => { try { this.ofrecerRutinas(); } catch (e) {} }, 20000);
   }
@@ -2095,7 +2097,10 @@ class NexusHiveBrainApp {
       this.brownNoiseNode.loop = true;
 
       const gainNode = this.audioCtx.createGain();
-      gainNode.gain.setValueAtTime(0.08, this.audioCtx.currentTime);
+      // El deslizador de volumen de «Ahora» actúa sobre este nodo (setNoiseVolume)
+      const volumen = Number.isFinite(this.noiseVolume) ? this.noiseVolume : 0.65;
+      gainNode.gain.setValueAtTime(volumen * 0.12, this.audioCtx.currentTime);
+      this.brownGainNode = gainNode;
 
       this.brownNoiseNode.connect(gainNode);
       gainNode.connect(this.audioCtx.destination);

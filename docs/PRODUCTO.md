@@ -78,6 +78,8 @@ Al pie de **Ahora**. Todo esto se guarda en el dispositivo y no se sincroniza.
 
 - **Acompañamiento** («Preguntarme si sigo»: No, 10, 15 o 25 min; apagado por defecto). Con el temporizador en marcha pregunta si sigues con la tarea; «Me distraje» lo anota sin culpa. A los 90 minutos seguidos sugiere agua, estirar y comer. Con la app en segundo plano llega como notificación.
 - **Estimaciones aprendidas.** Al registrar un avance se guarda el foco real frente a lo estimado por el tamaño de la tarea. Con tres tareas de un tamaño, Ahora añade «sueles tardar ~N».
+- **Listo.** Con micro-pasos marca el siguiente; sin ellos pregunta «¿Terminada o solo avancé?» (el avance deja la tarea donde estaba). Siempre para el reloj y guarda los minutos de foco.
+- **Bloques y descanso.** Duración 5, 15, 25 o 45 min (+5 en marcha). Al terminar un bloque se ofrece descanso de 5 min, otro bloque o apuntar dónde te quedaste. El reloj sigue aunque se cierre la app; si terminó con la app cerrada, sus minutos se guardan.
 - **Cerrar el día** (un minuto): qué hiciste, qué queda abierto y qué es lo primero mañana. Lo último abre el resumen de la mañana siguiente. A partir de las 18:00 se ofrece una vez si hubo foco ese día.
 - **Revisión semanal** (diez minutos, cinco pasos): lo hecho, pensamientos sin ordenar, proyectos quietos, lo que la incubadora mandó a «Más tarde» y el foco de la semana, que aparece en el resumen de cada mañana. Se ofrece una vez de viernes a domingo.
 

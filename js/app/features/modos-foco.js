@@ -128,30 +128,10 @@ defineAppMethods({
       const p = this.state.projects.find(x => x.id === cur.projectId);
       const t = (p?.tasks || []).find(x => x.id === cur.taskId);
 
-      // Audio chime suave y armónico con Web Audio API
-      try {
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        if (ctx.state === 'suspended') { ctx.resume(); }
-        const now = ctx.currentTime;
-        [523.25, 659.25, 783.99, 1046.50].forEach((freq, i) => {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(freq, now + i * 0.08);
-          gain.gain.setValueAtTime(0.06, now + i * 0.08);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.35);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(now + i * 0.08);
-          osc.stop(now + i * 0.08 + 0.35);
-        });
-      } catch(e){}
-
-      // Retroalimentación háptica
-      if (navigator.vibrate) {
-        try { navigator.vibrate([120, 50, 160]); } catch(e){}
+      // Sonido y vibración solo si están activados en Ajustes (triggerDopamineReward hace lo mismo)
+      if (t?.isBureaucratic && this.state.settings?.vibration && navigator.vibrate) {
+        try { navigator.vibrate([120, 50, 160]); } catch (e) {}
       }
-
       if (t?.isBureaucratic) {
         this.completeBureaucraticTask(cur.projectId, cur.taskId);
       } else {
