@@ -273,6 +273,11 @@ test('Nexus y la agenda: apunta, consulta y busca sin sacar el Baúl, gastos ni 
   assert.equal(run(app, 'apuntar_evento', { titulo: 'x', cuando: 'luego', minutos: 30 }).is_error, true);
   assert.match(run(app, 'ver_agenda', {}).content, /Dentista/);
   assert.match(app.jarvisContext(true), /Agenda de hoy/);
+  app.state.settings = { ...app.state.settings, agenda: { nexus: false } };
+  assert.doesNotMatch(app.jarvisContext(true), /Agenda de hoy/, 'el usuario apagó compartir la agenda');
+  assert.equal(run(app, 'ver_agenda', {}).is_error, true);
+  assert.equal(run(app, 'tiempo_libre', {}).is_error, true);
+  app.state.settings.agenda = { nexus: true };
   app.state.modulos = { expenses: [{ id: 'g', note: 'secreto', amount: 5 }], people: [{ id: 'p', name: 'secreto' }] };
   app.state.projects.push({ id: 'b', name: 'secreto', inBaul: true, tasks: [{ title: 'secreto' }] });
   assert.equal(run(app, 'buscar', { texto: 'secreto' }).content, 'Nada con eso.');
@@ -572,7 +577,7 @@ test('Notas: Baúl, proyecto y pensamientos convertidos', () => {
   assert.equal(n.text, 'hola\nadiós');
 });
 
-test('conversación y memoria van por cuenta y se borran al cerrar sesión', () => {
+test('conversación y memoria van por cuenta y el panel se olvida al cerrar sesión', () => {
   store.clear();
   store.set('nexus_jarvis_memoria', JSON.stringify(['dato antiguo']));
   store.set('nexus_session_user', 'ana');
@@ -585,10 +590,12 @@ test('conversación y memoria van por cuenta y se borran al cerrar sesión', () 
   // Otra cuenta en el mismo dispositivo no ve nada de Ana
   store.set('nexus_session_user', 'luis');
   assert.ok(!app.jarvisContext(true).includes('té'));
-  store.set('nexus_session_user', 'ana');
+  // Las claves llevan el prefijo nexus_: cuentas.js las aparta o las borra con el resto de la cuenta
+  assert.ok([...store.keys()].filter(k => k.includes('jarvis')).every(k => k.startsWith('nexus_')));
+  app._jarvisDeshacer = [{ texto: 'x', fn() {} }];
   globalThis.document = { getElementById: () => null };
   try { app.borrarDatosNexus(); } finally { delete globalThis.document; }
-  assert.equal(store.has('nexus_jarvis_memoria:ana'), false);
+  assert.equal(app.jarvisBotonDeshacer(), null);
   store.clear();
 });
 

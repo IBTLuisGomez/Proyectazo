@@ -44,6 +44,8 @@ defineAppMethods({
   },
 
   // Proyecto y tarea que propone «Ahora». La usan la pantalla y el widget de Android.
+  // Las candidatas salen de todos los proyectos del contexto: primero lo que vence hoy, luego el proyecto
+  // principal (ordenado por energía) y después lo que está En foco o en Próximo en los demás proyectos activos.
   propuestaAhora(projects = (this.state.projects || []).filter(p => !p.inBaul)) {
     if (!projects.length) return null;
     // Con un contexto elegido, lo demás desaparece (js/app/features/contexto.js)
@@ -51,12 +53,73 @@ defineAppMethods({
     const project = delContexto.find(p => p.id === this.selectedKanbanProjectId)
       || delContexto.find(p => p.status === 'en_ejecucion') || delContexto.find(p => p.status === 'activo') || delContexto[0];
     const energy = this.getEnergyToday();
-    if (!project) return { project: null, task: null, energy, candidates: [] };
-    // Primero lo que cabe en la energía que queda hoy (js/app/features/energia.js)
-    const candidates = this.ordenarPorEnergia(this.ahoraCandidates(project, energy));
-    const offset = candidates.length ? (this.ahoraOffset || 0) % candidates.length : 0;
-    const task = candidates[offset] || { id: 'task-temp', title: project.nextAction || 'Avanzar en el micro-paso de 15 minutos', notes: '' };
-    return { project, task, energy, candidates };
+    if (!project) return { project: null, task: null, energy, candidates: [], pares: [] };
+    const pares = this.paresAhora(delContexto, project, energy);
+    const offset = pares.length ? (this.ahoraOffset || 0) % pares.length : 0;
+    const par = pares[offset] || { project, task: { id: 'task-temp', title: project.nextAction || 'Avanzar en el micro-paso de 15 minutos', notes: '' } };
+    return { project: par.project, task: par.task, energy, candidates: pares.map(x => x.task), pares };
+  },
+
+  // Lista ordenada de { project, task } para «Ahora», sin repetir tareas
+  paresAhora(delContexto, principal, energy) {
+    const finHoy = typeof this.endOfToday === 'function' ? this.endOfToday() : new Date().setHours(23, 59, 59, 999);
+    const vistas = new Set();
+    const pares = [];
+    const meter = (p, t) => { if (t && t.id && !vistas.has(t.id)) { vistas.add(t.id); pares.push({ project: p, task: t }); } };
+    const activo = p => p && p.status !== 'hibernado' && p.status !== 'completado';
+    // 1. Lo que vence hoy (o quedó de antes), de cualquier proyecto del contexto
+    const conFecha = [];
+    for (const p of delContexto.filter(activo)) {
+      for (const t of p.tasks || []) {
+        const at = t && t.dueAt ? new Date(t.dueAt).getTime() : NaN;
+        if (Number.isFinite(at) && at <= finHoy && !['victorias', 'congelador'].includes(t.column)) conFecha.push({ p, t, at });
+      }
+    }
+    conFecha.sort((a, b) => a.at - b.at).forEach(x => meter(x.p, x.t));
+    // 2. El proyecto principal, como siempre: primero lo que cabe en la energía que queda (js/app/features/energia.js)
+    this.ordenarPorEnergia(this.ahoraCandidates(principal, energy)).forEach(t => meter(principal, t));
+    // 3. Lo que está En foco o en Próximo en los demás proyectos activos
+    for (const p of delContexto.filter(x => activo(x) && x.id !== principal.id)) {
+      const tareas = this.ahoraCandidates(p, energy).filter(t => t.column !== 'buzon');
+      this.ordenarPorEnergia(tareas).forEach(t => meter(p, t));
+    }
+    return pares;
+  },
+
+  // Hoja «Cambiar tarea»: elegir entre las primeras candidatas sin salir de «Ahora»
+  abrirElegirTareaAhora() {
+    const p = this.propuestaAhora();
+    const pares = (p && p.pares) || [];
+    const actual = pares.length ? (this.ahoraOffset || 0) % pares.length : -1;
+    const fila = (x, i) => html`
+      <button type="button" data-on-click="${accion('elegirTareaAhora', i)}" aria-current="${String(i === actual)}"
+        class="w-full min-h-[48px] p-3 rounded-xl border text-left text-sm ${i === actual ? 'border-cyan-500/60 bg-cyan-500/10' : 'theme-card-subtle theme-border'}">
+        <span class="block font-semibold truncate">${x.task.title}</span>
+        <span class="block text-xs theme-text-muted">${x.project.emoji || '🎯'} ${x.project.name} · ~${NexusAhora.EFFORT_MINUTES[x.task.effort] || 15} min${x.task.dueAt ? ' · 📅 hoy' : ''}</span>
+      </button>`;
+    this.abrirHoja('elegir-tarea-ahora', html`
+      <div class="px-5 pt-5">
+        <h2 class="font-display font-bold text-lg">¿Qué hacemos ahora?</h2>
+        <p class="text-xs theme-text-muted mt-1">Primero lo que vence hoy y lo que cabe en tu energía.</p>
+      </div>
+      <div class="flex-1 overflow-y-auto px-5 py-3 space-y-2">
+        ${pares.length ? pares.slice(0, 6).map(fila) : html`<p class="text-sm theme-text-muted">No hay tareas en foco ni para hoy.</p>`}
+      </div>
+      <div class="px-5 pb-5 pt-2 flex justify-between gap-2">
+        <button type="button" data-on-click="${accion('verTodasLasTareas')}" class="min-h-[44px] px-3 text-xs underline theme-text-muted">Ver todas las tareas</button>
+        <button type="button" data-on-click="${accion('cerrarHoja', 'elegir-tarea-ahora')}" class="min-h-[44px] px-5 rounded-xl text-sm font-semibold">Cerrar</button>
+      </div>`, 'Elegir tarea');
+  },
+
+  elegirTareaAhora(i) {
+    this.ahoraOffset = Number(i) || 0;
+    this.cerrarHoja('elegir-tarea-ahora');
+    this.render();
+  },
+
+  verTodasLasTareas() {
+    this.cerrarHoja('elegir-tarea-ahora');
+    this.navigate('hacer');
   },
 
   // Widget «Ahora» de Android: solo se envía cuando cambia algo de lo que muestra
@@ -85,7 +148,7 @@ defineAppMethods({
 
   // Anti-parálisis: 2 minutos con la tarea propuesta. Empezar es lo difícil; seguir suele venir solo.
   startTinyStep() {
-    this.setTimerDuration(2);
+    this.setTimerDuration(2); // con el temporizador en marcha también reprograma el final
     if (!this.timer.isRunning) this.startPauseTimer();
     if (this.currentView === 'ahora') this.render();
     this.showToast('🤏 Solo 2 minutos. Si al acabar quieres seguir, sigue; si no, ya has empezado.');
@@ -123,181 +186,160 @@ defineAppMethods({
     }
 
     const { project: activeProject, task: activeTask, energy, candidates } = this.propuestaAhora(projects);
+    this._ahoraProjectId = activeProject.id;
+    const corriendo = this.timer.isRunning;
+    const esDescanso = this.timer.modo === 'descanso';
     const energyBtn = (key, label) => `<button type="button" data-on-click="${accion('setEnergyToday', key)}" aria-pressed="${energy === key}"
-      class="min-h-[44px] px-3 rounded-full text-xs font-semibold border transition ${energy === key ? 'bg-cyan-500/15 border-cyan-500/50 text-cyan-200' : 'border-slate-800 text-slate-400 hover:text-slate-200'}">${label}</button>`;
+      class="min-h-[44px] px-3 rounded-full text-xs font-semibold border transition ${energy === key ? 'bg-cyan-500/15 border-cyan-500/50 text-cyan-200' : 'theme-border theme-text-muted hover:brightness-125'}">${label}</button>`;
+    const duracionBtn = min => `<button type="button" data-on-click="${accion('setTimerDuration', min)}" aria-pressed="${this.timer.durationMinutes === min}"
+      class="min-h-[40px] px-3.5 rounded-full border text-xs font-semibold transition ${this.timer.durationMinutes === min ? 'bg-cyan-500/15 border-cyan-500/50 text-cyan-200' : 'theme-card-subtle theme-border theme-text-muted'}">${min} min</button>`;
 
     const m = Math.floor(this.timer.secondsLeft / 60).toString().padStart(2, '0');
     const s = (this.timer.secondsLeft % 60).toString().padStart(2, '0');
-    const totalSecs = (this.timer.durationMinutes || 25) * 60;
+    const totalSecs = Math.max((this.timer.durationMinutes || 25) * 60, this.timer.secondsLeft);
     const progressFrac = Math.max(0, Math.min(1, this.timer.secondsLeft / totalSecs));
     const ringCircumference = 540.35; // 2 * Math.PI * 86
     const ringOffset = ringCircumference * (1 - progressFrac);
+    const estadoTimer = esDescanso ? (corriendo ? 'Descanso' : 'Descanso en pausa') : (corriendo ? 'En foco' : 'En pausa');
+    const volumen = Number.isFinite(this.noiseVolume) ? this.noiseVolume : 0.65;
 
     container.innerHTML = `
       <div class="max-w-xl mx-auto flex flex-col space-y-4 py-2 px-1 relative select-none">
 
-        <!-- 1. CONTEXTO: ¿DÓNDE ME QUEDÉ? -->
+        <!-- 1. LA TAREA: solo esto ahora -->
         <section class="flex flex-col items-center text-center space-y-2">
-          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900 border border-slate-800 shadow-sm text-xs">
-            <span class="text-base">${activeProject.emoji || '🎯'}</span>
-            <span class="font-bold text-white">${this.escapeHtml(activeProject.name)}</span>
-            <span class="text-slate-600">•</span>
-            <button data-on-click="${accion('navigate', 'hacer')}" class="text-cyan-400 hover:text-cyan-300 font-medium text-[11px] underline" title="Ver lista de tareas de este proyecto" aria-label="Ver lista de tareas de este proyecto">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full theme-card-subtle border theme-border shadow-sm text-xs">
+            <span class="text-base" aria-hidden="true">${this.escapeHtml(activeProject.emoji || '🎯')}</span>
+            <span class="font-bold">${this.escapeHtml(activeProject.name)}</span>
+            <span class="theme-text-muted" aria-hidden="true">•</span>
+            <button type="button" data-on-click="${accion('abrirElegirTareaAhora')}" class="min-h-[32px] text-cyan-400 hover:text-cyan-300 font-medium text-xs underline">
               Cambiar tarea
             </button>
           </div>
-          ${this.renderAmbitos()}
+          ${corriendo ? '' : this.renderAmbitos()}
 
-          <!-- Título de la Única Tarea (15 min) -->
           <div class="flex flex-col items-center px-2 max-w-lg">
-            <span class="text-[11px] font-mono uppercase tracking-widest text-slate-400 font-semibold">¿Cuál es el micro-paso de 15 minutos?</span>
-            <h1 class="text-2xl sm:text-3xl font-display font-extrabold text-white tracking-tight leading-snug mt-1">
+            <span class="text-xs theme-text-muted font-semibold">Solo esto ahora</span>
+            <h1 class="text-2xl sm:text-3xl font-display font-extrabold tracking-tight leading-snug mt-1">
               ${this.escapeHtml(activeTask.title)}
             </h1>
             ${this.renderEstimacion(activeTask)}
-            ${this.renderCabida(activeTask)}
+            ${corriendo ? '' : this.renderCabida(activeTask)}
             ${activeTask.id !== 'task-temp' && (activeTask.steps || []).length ? this.renderPasosResumen(activeProject.id, activeTask, 'hero') : ''}
-            ${activeTask.id !== 'task-temp' && !(activeTask.steps || []).length ? `<button type="button" data-on-click="${accion('breakTaskIntoSteps', activeProject.id, activeTask.id)}" class="mt-2 text-[11px] text-slate-400 hover:text-cyan-300 underline">🪜 ¿Se ve grande? Pártela en pasos pequeños</button>` : ''}
-            ${activeTask.notes ? `<p class="text-xs text-slate-400 mt-1 max-w-md italic truncate">"${this.escapeHtml(activeTask.notes)}"</p>` : ''}
+            ${!corriendo && activeTask.id !== 'task-temp' && !(activeTask.steps || []).length ? `<button type="button" data-on-click="${accion('breakTaskIntoSteps', activeProject.id, activeTask.id)}" class="mt-2 min-h-[36px] text-xs theme-text-muted hover:text-cyan-300 underline">🪜 ¿Se ve grande? Pártela en pasos pequeños</button>` : ''}
+            ${activeTask.notes ? `<p class="text-xs theme-text-muted mt-1 max-w-md italic truncate">"${this.escapeHtml(activeTask.notes)}"</p>` : ''}
           </div>
 
-          <!-- Fase 41: tres botones principales (No sé, Iniciar, Listo); el resto, plegado -->
+          ${corriendo ? '' : `
+          <!-- Antes de empezar: energía en una línea; el detalle, plegado -->
           <details ${this.panelAbierto('energia') ? 'open' : ''} class="w-full">
-          <summary data-on-click='["recordarPanel","energia"]' class="min-h-[44px] flex items-center justify-center text-xs theme-text-muted cursor-pointer list-none">Energía: ${({ baja: '🪫 Baja', media: '🔋 Media', alta: '⚡ Alta' })[energy]} ▾</summary>
+          <summary data-on-click='["recordarPanel","energia"]' class="min-h-[44px] flex items-center justify-center text-xs theme-text-muted cursor-pointer list-none">Energía: ${({ baja: '🪫 Baja', media: '🔋 Media', alta: '⚡ Alta' })[energy]} <span aria-hidden="true">&nbsp;▾</span></summary>
           <div class="flex items-center justify-center gap-1.5 flex-wrap" role="group" aria-label="Tu energía ahora">
-            <span class="text-[11px] text-slate-500">Energía:</span>
-            ${energyBtn('baja', '🪫 Baja')}${energyBtn('media', '🔋 Media')}${energyBtn('alta', '⚡ Alta')}<button type="button" data-on-click='["abrirNoSeEnergia"]' class="min-h-[44px] px-3 rounded-full text-xs font-semibold border border-slate-800 text-slate-400 hover:text-slate-200">🤷 No sé</button>
+            ${energyBtn('baja', '🪫 Baja')}${energyBtn('media', '🔋 Media')}${energyBtn('alta', '⚡ Alta')}<button type="button" data-on-click='["abrirNoSeEnergia"]' class="min-h-[44px] px-3 rounded-full text-xs font-semibold border theme-border theme-text-muted hover:brightness-125">🤷 No sé</button>
           </div>
           </details>
           ${this.renderMedidorEnergia()}
           ${this.renderCandidatoModulos()}
 
           <div class="flex items-center justify-center gap-2 flex-wrap">
-            <button type="button" data-on-click="${accion('startTinyStep')}" class="min-h-[44px] px-4 rounded-full bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold transition active:scale-95">
-              🤷 No sé por dónde empezar
+            <button type="button" data-on-click="${accion('startTinyStep')}" class="min-h-[44px] px-4 text-xs font-semibold text-cyan-300 underline">
+              🤏 No sé por dónde empezar
             </button>
             ${candidates.length > 1 ? `<button type="button" data-on-click="${accion('nextAhoraCandidate')}" class="min-h-[44px] px-3 text-xs theme-text-muted underline">↻ Otra</button>` : ''}
-          </div>
+            ${energy === 'baja' ? `<button type="button" data-on-click='["abrirDiaDificil"]' class="min-h-[44px] px-3 text-xs theme-text-muted underline">🫧 Hoy no puedo</button>` : ''}
+          </div>`}
+          ${this.renderHechoHoy()}
         </section>
 
-        <!-- 2. MEDIDOR CIRCULAR DE TIEMPO & SPRINT -->
+        <!-- 2. TEMPORIZADOR -->
         <section class="flex flex-col items-center justify-center relative py-1">
-          <div class="relative w-52 h-52 sm:w-60 sm:h-60 flex items-center justify-center">
-            <svg class="w-full h-full -rotate-90 transform" viewBox="0 0 200 200">
-              <circle class="text-slate-800 fill-none" cx="100" cy="100" r="86" stroke="currentColor" stroke-width="6"></circle>
-              <circle class="${this.timer.isRunning ? 'text-emerald-400' : 'text-slate-400'} fill-none transition-all duration-1000" cx="100" cy="100" id="zen-view-timer-ring"
+          <div class="relative w-52 h-52 sm:w-60 sm:h-60 flex items-center justify-center" role="timer" aria-label="Tiempo restante: ${Math.ceil(this.timer.secondsLeft / 60)} minutos">
+            <svg class="w-full h-full -rotate-90 transform" viewBox="0 0 200 200" aria-hidden="true">
+              <circle class="text-slate-500/20 fill-none" cx="100" cy="100" r="86" stroke="currentColor" stroke-width="6"></circle>
+              <circle class="${corriendo ? (esDescanso ? 'text-sky-400' : 'text-emerald-400') : 'text-slate-400'} fill-none transition-all duration-1000 motion-reduce:transition-none" cx="100" cy="100" id="zen-view-timer-ring"
                 r="86" stroke="currentColor" stroke-dasharray="540.35" stroke-dashoffset="${ringOffset}"
                 stroke-linecap="round" stroke-width="7"></circle>
             </svg>
 
             <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-              <span class="text-4xl sm:text-5xl font-display font-black text-white tracking-tighter tabular-nums" id="zen-view-timer-display">
+              <span class="text-4xl sm:text-5xl font-display font-black tracking-tighter tabular-nums" id="zen-view-timer-display">
                 ${m}:${s}
               </span>
               <div class="flex items-center gap-1.5 mt-1">
-                <span class="w-2 h-2 rounded-full ${this.timer.isRunning ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}"></span>
-                <span class="text-[11px] font-mono uppercase tracking-wider ${this.timer.isRunning ? 'text-emerald-400' : 'text-slate-400'} font-bold">
-                  ${this.timer.isRunning ? 'Enfoque Activo' : 'En Pausa'}
-                </span>
+                <span class="w-2 h-2 rounded-full ${corriendo ? 'bg-emerald-400 animate-pulse motion-reduce:animate-none' : 'bg-slate-500'}" aria-hidden="true"></span>
+                <span class="text-xs font-semibold ${corriendo ? 'text-emerald-400' : 'theme-text-muted'}">${estadoTimer}</span>
               </div>
             </div>
           </div>
 
-          <!-- Controles de Tiempo -->
           <div class="flex flex-wrap items-center justify-center gap-2.5 mt-3 px-2">
-            <button data-on-click="${accion('startPauseTimer')}" class="flex items-center gap-2 px-6 py-2.5 rounded-full ${this.timer.isRunning ? 'bg-amber-500 hover:bg-amber-400 text-slate-950' : 'bg-emerald-600 hover:bg-emerald-500 text-white'} font-display font-bold text-sm shadow-md active:scale-95 transition" id="zen-view-toggle-btn">
-              <span>${this.timer.isRunning ? '⏸️' : '▶️'}</span>
-              <span id="zen-view-toggle-label">${this.timer.isRunning ? 'Pausar' : 'Iniciar'}</span>
+            <button type="button" data-on-click="${accion('startPauseTimer')}" class="min-h-[48px] flex items-center gap-2 px-7 rounded-full ${corriendo ? 'bg-amber-500 hover:bg-amber-400 text-slate-950' : 'bg-emerald-600 hover:bg-emerald-500 text-white'} font-display font-bold text-sm shadow-md active:scale-95 transition" id="zen-view-toggle-btn">
+              <span aria-hidden="true">${corriendo ? '⏸️' : '▶️'}</span>
+              <span id="zen-view-toggle-label">${corriendo ? 'Pausar' : (this.timer.secondsLeft < (this.timer.durationMinutes || 25) * 60 ? 'Continuar' : 'Empezar')}</span>
             </button>
-          </div>
-        </section>
-
-        <!-- 4. ACCIONES DE CIERRE Y ANTI-PARÁLISIS -->
-        <section class="flex flex-col space-y-2 pt-1">
-          <button data-on-click="${accion('completeSprintAndRegisterVictory', activeProject.id, activeTask.id, this.uriArg(activeTask.title))}"
-            class="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-display font-bold text-sm shadow-md active:scale-95 transition">
-            <span>✓</span>
-            <span>Listo, registrar el avance</span>
-          </button>
-
-        </section>
-
-        <details ${this.panelAbierto('ahora-mas') ? 'open' : ''} class="w-full">
-          <summary data-on-click='["recordarPanel","ahora-mas"]' class="min-h-[44px] flex items-center justify-center text-xs theme-text-muted cursor-pointer list-none">⋯ Más opciones</summary>
-          <div class="space-y-4 pt-2">
-        <button type="button" data-on-click='["abrirDiaDificil"]' class="w-full min-h-[44px] rounded-xl border theme-border text-xs font-semibold theme-text-muted">🫧 Hoy no puedo</button>
-        <div class="flex flex-wrap items-center justify-center gap-2.5">
-            <button data-on-click="${accion('setTimerDuration', 15)}" class="px-3.5 py-2 rounded-full bg-slate-900 border border-slate-700 hover:bg-slate-800 text-slate-300 font-mono text-xs transition" title="Fijar sprint a 15 minutos" aria-label="Fijar sprint a 15 minutos">
-              15 min
-            </button>
-            <button data-on-click="${accion('addTimerMinutes', 5)}" class="px-3.5 py-2 rounded-full bg-slate-900 border border-slate-700 hover:bg-slate-800 text-slate-300 font-mono text-xs transition" title="Extender sprint 5 minutos" aria-label="Extender sprint 5 minutos">
-              +5m
-            </button>
-            <button data-on-click="${accion('resetTimer')}" class="p-2.5 rounded-full bg-slate-900 border border-slate-700 hover:bg-slate-800 text-slate-400 hover:text-white transition" title="Reiniciar temporizador" aria-label="Reiniciar temporizador">
-              🔄
-            </button>
-        </div>
-        <section class="flex flex-col space-y-2">
-          <div class="grid grid-cols-2 gap-2">
-            <button data-on-click="${accion('breakdownTaskWithAI', this.uriArg(activeTask.title), activeProject.id)}"
-              class="py-2.5 px-3 rounded-xl bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
-              <span>⚡</span>
-              <span>Desglosar en 15 min</span>
-            </button>
-            <button data-on-click="${accion('toggleThoughtDrain')}"
-              class="py-2.5 px-3 rounded-xl bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
-              <span>💡</span>
-              <span>Soltar distracción</span>
-            </button>
+            ${corriendo && !esDescanso ? `<button type="button" data-on-click="${accion('toggleThoughtDrain')}" class="min-h-[48px] px-4 rounded-full theme-card-subtle border theme-border text-xs font-semibold">💡 Soltar algo</button>` : ''}
           </div>
 
-          <!-- Drawer desplegable para soltar distracción sin salir -->
-          <div id="thought-drain-panel" class="hidden flex-col bg-slate-950 border border-slate-800 rounded-2xl p-3 space-y-2 shadow-xl transition-all">
+          <!-- Soltar una distracción sin salir del foco -->
+          <div id="thought-drain-panel" class="hidden w-full mt-3 flex-col theme-card border theme-border rounded-2xl p-3 space-y-2 shadow-xl">
             <div class="flex items-center justify-between">
-              <span class="text-[10px] font-mono font-bold text-slate-400 uppercase">Soltar pensamiento intrusivo al orbe</span>
-              <button data-on-click="${accion('toggleThoughtDrain')}" class="text-slate-400 hover:text-white text-xs">✕</button>
+              <label for="zen-thought-input" class="text-xs font-semibold theme-text-muted">Suéltalo y vuelve: queda en el Pensadero</label>
+              <button type="button" data-on-click="${accion('toggleThoughtDrain')}" class="min-h-[32px] px-2 theme-text-muted text-xs" aria-label="Cerrar">✕</button>
             </div>
             <div class="flex gap-1.5">
-              <input type="text" id="zen-thought-input" placeholder="Ej: Responder correo a las 4..."
+              <input type="text" id="zen-thought-input" maxlength="500" placeholder="Ej: Responder correo a las 4..."
                 data-on-enter="${accion('saveIntrusiveThought')}"
-                class="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none" />
-              <button data-on-click="${accion('saveIntrusiveThought')}" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs">
+                class="flex-1 min-h-[44px] px-3 rounded-xl bg-transparent border theme-border text-sm focus:outline-none focus:border-cyan-500" />
+              <button type="button" data-on-click="${accion('saveIntrusiveThought')}" class="min-h-[44px] px-4 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs">
                 Soltar
               </button>
             </div>
           </div>
         </section>
 
-        <!-- 3. RUIDO MARRÓN (CALMA SENSORIAL) -->
-        <section class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 sm:p-4 shadow flex flex-col space-y-2.5">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-3 min-w-0">
-              <button data-on-click="${accion('toggleBrownNoise')}" class="w-9 h-9 rounded-xl ${this.isNoisePlaying ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'} flex items-center justify-center shrink-0 active:scale-90 transition">
-                <span>${this.isNoisePlaying ? '🔊' : '🔈'}</span>
-              </button>
-              <div>
-                <span class="font-display font-bold text-xs sm:text-sm text-white block">Ruido Marrón</span>
-                <span class="text-[11px] text-slate-400 block">Silencia el parloteo mental y ruidos del entorno</span>
+        <!-- 3. LISTO: el paso o la tarea -->
+        <section class="flex flex-col space-y-2 pt-1">
+          <button type="button" data-on-click="${accion('pulsarListoAhora', activeProject.id, activeTask.id)}"
+            class="w-full min-h-[48px] flex items-center justify-center gap-2 px-4 rounded-2xl font-display font-bold text-sm active:scale-95 transition ${corriendo ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-md' : 'border border-emerald-500/50 text-emerald-300 hover:bg-emerald-500/10'}">
+            <span aria-hidden="true">✓</span>
+            <span>${activeTask.id !== 'task-temp' && PasosCore.siguiente(activeTask.steps) ? 'Listo este paso' : 'Listo'}</span>
+          </button>
+        </section>
+
+        <details ${this.panelAbierto('ahora-mas') ? 'open' : ''} class="w-full">
+          <summary data-on-click='["recordarPanel","ahora-mas"]' class="min-h-[44px] flex items-center justify-center text-xs theme-text-muted cursor-pointer list-none">⚙︎ Ajustar <span aria-hidden="true">&nbsp;▾</span></summary>
+          <div class="space-y-4 pt-2">
+            <div class="space-y-2">
+              <p class="text-xs font-semibold theme-text-muted text-center">Duración del bloque</p>
+              <div class="flex flex-wrap items-center justify-center gap-2" role="group" aria-label="Duración del bloque">
+                ${[5, 15, 25, 45].map(duracionBtn).join('')}
+                <button type="button" data-on-click="${accion('addTimerMinutes', 5)}" class="min-h-[40px] px-3.5 rounded-full theme-card-subtle border theme-border text-xs font-semibold" aria-label="Añadir 5 minutos al bloque">+5 min</button>
+                <button type="button" data-on-click="${accion('resetTimer')}" class="min-h-[40px] px-3.5 rounded-full theme-card-subtle border theme-border text-xs font-semibold" aria-label="Reiniciar temporizador">🔄 Reiniciar</button>
               </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-1.5">
-              <button type="button" data-on-click="${accion('setNoisePreset', 'brown')}" class="noise-preset-btn px-2.5 py-1 rounded-lg bg-slate-800 text-cyan-300 font-mono text-[10px] font-bold border border-slate-700">Marrón</button>
-              <button type="button" data-on-click="${accion('setNoisePreset', 'rain')}" class="noise-preset-btn px-2.5 py-1 rounded-lg bg-slate-950 text-slate-400 font-mono text-[10px] font-bold border border-slate-800">Lluvia</button>
-              <button type="button" data-on-click="${accion('setNoisePreset', 'binaural')}" class="noise-preset-btn px-2.5 py-1 rounded-lg bg-slate-950 text-slate-400 font-mono text-[10px] font-bold border border-slate-800">40Hz</button>
-            </div>
-          </div>
+            <!-- Ruido marrón (calma sensorial) -->
+            <section class="theme-card border theme-border rounded-2xl p-3.5 flex flex-col space-y-2.5">
+              <div class="flex items-center gap-3 min-w-0">
+                <button type="button" data-on-click="${accion('toggleBrownNoise')}" aria-pressed="${!!this.isNoisePlaying}" class="w-11 h-11 rounded-xl ${this.isNoisePlaying ? 'bg-emerald-500 text-slate-950' : 'theme-card-subtle border theme-border'} flex items-center justify-center shrink-0 active:scale-90 transition" aria-label="${this.isNoisePlaying ? 'Parar el ruido marrón' : 'Poner ruido marrón'}">
+                  <span aria-hidden="true">${this.isNoisePlaying ? '🔊' : '🔈'}</span>
+                </button>
+                <div>
+                  <span class="font-display font-bold text-sm block">Ruido marrón</span>
+                  <span class="text-xs theme-text-muted block">Tapa el ruido de fondo y el parloteo mental</span>
+                </div>
+              </div>
+              <label class="flex items-center gap-3 pt-0.5 text-xs theme-text-muted">
+                <span>Volumen</span>
+                <input type="range" min="0" max="1" step="0.02" value="${volumen}" id="zen-volume-slider" data-on-input="${accion('setNoiseVolume', '$value')}"
+                  class="w-full h-1.5 rounded-full accent-emerald-500 cursor-pointer" />
+              </label>
+            </section>
 
-          <div class="flex items-center gap-3 pt-0.5">
-            <span class="text-[10px] text-slate-500">🔈</span>
-            <input type="range" min="0" max="1" step="0.02" value="0.65" id="zen-volume-slider" data-on-input="${accion('setNoiseVolume', '$value')}"
-              class="w-full h-1.5 bg-slate-800 rounded-full appearance-none accent-slate-400 cursor-pointer" />
-            <span class="text-[10px] text-slate-400">🔊</span>
-          </div>
-        </section>
+            <button type="button" data-on-click='["abrirDiaDificil"]' class="w-full min-h-[44px] rounded-xl border theme-border text-xs font-semibold theme-text-muted">🫧 Hoy no puedo</button>
 
-        <!-- 5. ACOMPAÑAMIENTO Y RUTINAS (js/app/features/acompanamiento.js) -->
-        ${this.renderRutinasBar()}
+            <!-- Acompañamiento y rutinas (js/app/features/acompanamiento.js) -->
+            ${this.renderRutinasBar()}
           </div>
         </details>
 
@@ -305,14 +347,17 @@ defineAppMethods({
     `;
   },
 
+
   renderViewZen(container) {
     this.renderViewAhora(container);
   },
 
+  // Con el temporizador en marcha, lo que manda es endAt: si no se mueve, el siguiente tic deshace el cambio
   addTimerMinutes(min) {
     this.timer.secondsLeft += min * 60;
+    if (this.timer.isRunning && this.timer.endAt) this.timer.endAt += min * 60000;
+    this.guardarTemporizador();
     this.updateTimerDisplay();
-    this.updateZenViewProgress();
   },
 
   updateZenViewProgress() {
@@ -322,7 +367,7 @@ defineAppMethods({
     if (disp) disp.textContent = `${m}:${s}`;
     const ring = document.getElementById('zen-view-timer-ring');
     if (ring) {
-      const totalSecs = (this.timer.durationMinutes || 25) * 60;
+      const totalSecs = Math.max((this.timer.durationMinutes || 25) * 60, this.timer.secondsLeft);
       const progressFrac = Math.max(0, Math.min(1, this.timer.secondsLeft / totalSecs));
       const ringCircumference = 540.35;
       ring.style.strokeDashoffset = (ringCircumference * (1 - progressFrac)).toString();
@@ -378,22 +423,13 @@ defineAppMethods({
     this.showToast("✓ Pensamiento intrusivo soltado. ¡Continúa enfocado!");
   },
 
-  setNoisePreset(preset) {
-    document.querySelectorAll('.noise-preset-btn').forEach(b => {
-      if (b.getAttribute('data-preset') === preset) {
-        b.className = 'noise-preset-btn flex flex-col items-center justify-center p-2 rounded-2xl bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-semibold text-center transition';
-      } else {
-        b.className = 'noise-preset-btn flex flex-col items-center justify-center p-2 rounded-2xl bg-slate-950/60 text-slate-400 hover:text-white border border-slate-800 font-semibold text-center transition';
-      }
-    });
-    if (!this.isNoisePlaying) {
-      this.playBrownNoise();
-    }
-  },
-
+  // El volumen se recuerda mientras la app está abierta; el nodo de ganancia lo crea playBrownNoise (js/app.js)
   setNoiseVolume(val) {
+    const v = Math.max(0, Math.min(1, parseFloat(val)));
+    if (!Number.isFinite(v)) return;
+    this.noiseVolume = v;
     if (this.audioCtx && this.brownGainNode) {
-      this.brownGainNode.gain.setValueAtTime(parseFloat(val) * 0.12, this.audioCtx.currentTime);
+      this.brownGainNode.gain.setValueAtTime(v * 0.12, this.audioCtx.currentTime);
     }
   },
 
@@ -401,24 +437,7 @@ defineAppMethods({
     this.stopBrownNoise();
     const decodedTitle = decodeURIComponent(taskTitle || 'Tarea completada');
 
-    // 1. Acorde de victoria dopamínico (Stitch C Major)
-    try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const notes = [523.25, 659.25, 783.99, 1046.50];
-      notes.forEach((freq, idx) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, ctx.currentTime + idx * 0.08);
-        gain.gain.setValueAtTime(0.18, ctx.currentTime + idx * 0.08);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.08 + 0.35);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(ctx.currentTime + idx * 0.08);
-        osc.stop(ctx.currentTime + idx * 0.08 + 0.4);
-      });
-    } catch(e) {}
-
+    // Sonido, vibración y confeti respetan los ajustes y el modo calma (js/app/features/temporizador.js)
     this.triggerDopamineReward();
 
     // Mover tarea a victorias si existe
@@ -445,6 +464,64 @@ defineAppMethods({
     } else {
       this.showToast(`🎉 ¡Victoria registrada: "${decodedTitle}"!`);
     }
+  },
+
+  // «Listo» en Ahora. Con micro-pasos pendientes marca el siguiente; sin ellos pregunta si la tarea
+  // está terminada o solo hubo avance. Siempre para el temporizador y guarda los minutos de foco.
+  pulsarListoAhora(projectId, taskId) {
+    this.cerrarBloqueDeFoco();
+    const found = taskId && taskId !== 'task-temp' ? this._tareaPorId(projectId, taskId) : null;
+    if (!found) {
+      this.completeSprintAndRegisterVictory(projectId, taskId, '');
+      return;
+    }
+    const sig = PasosCore.siguiente(found.task.steps);
+    if (sig) {
+      this.toggleTaskStep(projectId, taskId, sig.id); // js/app/features/pasos.js: aviso y, si era el último, «Marcar victoria»
+      return;
+    }
+    this.abrirHoja('listo-ahora', html`
+      <div class="px-5 pt-5">
+        <h2 class="font-display font-bold text-lg">¿Cómo ha ido?</h2>
+        <p class="text-sm theme-text-muted mt-1 truncate">${found.task.title}</p>
+      </div>
+      <div class="px-5 py-4 space-y-2">
+        <button type="button" data-on-click="${accion('terminarTareaAhora', projectId, taskId)}" class="w-full min-h-[52px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold text-left">✓ Terminada</button>
+        <button type="button" data-on-click="${accion('soloAvanceAhora', projectId, taskId)}" class="w-full min-h-[52px] px-4 rounded-xl theme-card-subtle border theme-border text-sm font-semibold text-left">🚶 Solo avancé: sigue en mis tareas</button>
+      </div>
+      <div class="px-5 pb-5 flex justify-end">
+        <button type="button" data-on-click="${accion('cerrarHoja', 'listo-ahora')}" class="min-h-[44px] px-4 text-sm theme-text-muted">Cancelar</button>
+      </div>`, '¿Terminada o solo avance?');
+  },
+
+  terminarTareaAhora(projectId, taskId) {
+    this.cerrarHoja('listo-ahora');
+    const found = this._tareaPorId(projectId, taskId);
+    this.ahoraOffset = 0;
+    this.completeSprintAndRegisterVictory(projectId, taskId, this.uriArg(found ? found.task.title : ''));
+  },
+
+  // El avance cuenta: la tarea se queda donde estaba y el Checkout apunta dónde te quedaste
+  soloAvanceAhora(projectId, taskId) {
+    this.cerrarHoja('listo-ahora');
+    const found = this._tareaPorId(projectId, taskId);
+    if (!found) return;
+    found.task.updatedAt = found.project.updatedAt = new Date().toISOString();
+    this.saveState();
+    this.render();
+    this.showToast('🚶 Avance guardado. La tarea sigue en tus tareas.');
+    setTimeout(() => this.openCheckout(projectId), 400);
+  },
+
+  // Una línea en positivo bajo la tarea: lo hecho hoy. Si aún no hay nada, no se pinta.
+  renderHechoHoy() {
+    const h = this.hechoDeHoy();
+    const partes = [
+      h.hechas.length ? `${h.hechas.length} ${h.hechas.length === 1 ? 'tarea' : 'tareas'}` : '',
+      h.minutos ? `${h.minutos} min de foco` : ''
+    ].filter(Boolean);
+    if (!partes.length) return '';
+    return String(html`<p class="text-xs text-emerald-300">🌱 Hoy: ${partes.join(' · ')}</p>`);
   },
 
   // ==========================================
@@ -686,7 +763,7 @@ defineAppMethods({
                 🟣
               </div>
               <div class="flex-1 min-w-0">
-                <p class="text-xs font-semibold text-white leading-snug break-words">${item.content}</p>
+                <p class="text-xs font-semibold text-white leading-snug break-words">${this.escapeHtml(item.content)}</p>
                 <span class="text-[10px] font-mono text-purple-400 mt-1 block">${new Date(item.createdAt).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}</span>
               </div>
             </div>

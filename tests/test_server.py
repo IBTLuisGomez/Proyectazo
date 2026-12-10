@@ -81,7 +81,7 @@ def test_auth_y_401(api):
     assert api.call("GET", "/api/health", token=None)[0] == 200
     body = api.login()
     assert body["username"] == "ana" and body["expiresAt"] > 0
-    assert api.call("GET", "/api/auth/me")[1] == {"username": "ana", "email": None, "emailVerified": False}
+    assert api.call("GET", "/api/auth/me")[1] == {"username": "ana", "email": None, "emailVerified": False, "role": "owner", "expiresAt": api.call("GET", "/api/auth/me")[1]["expiresAt"]}
     assert api.call("POST", "/api/auth/logout")[0] == 204
     assert api.call("GET", "/api/auth/me")[0] == 401
 
@@ -687,7 +687,7 @@ def test_migracion_de_una_base_antigua(tmp_path):
                     "INSERT INTO users(username, password_hash) VALUES ('ana', 'x');")
     c.commit(); c.close()
     db = Database(str(viejo))
-    assert db.one("SELECT value FROM meta WHERE key='schema_version'")["value"] == "3"
+    assert db.one("SELECT value FROM meta WHERE key='schema_version'")["value"] == "4"
     assert db.one("SELECT username, email FROM users")["username"] == "ana"
     Database(str(viejo))  # repetir la migración no rompe nada
 
@@ -772,11 +772,128 @@ def test_migracion_de_v2_a_v3(tmp_path):
                     "INSERT INTO users(username, password_hash, email) VALUES ('ana', 'x', 'ana@ejemplo.com');")
     c.commit(); c.close()
     db = Database(str(viejo))
-    assert db.one("SELECT value FROM meta WHERE key='schema_version'")["value"] == "3"
+    assert db.one("SELECT value FROM meta WHERE key='schema_version'")["value"] == "4"
     fila = db.one("SELECT email, email_verified_at FROM users")
     assert fila["email"] == "ana@ejemplo.com" and fila["email_verified_at"] is None
     assert db.one("SELECT COUNT(*) AS n FROM email_verifications")["n"] == 0
     Database(str(viejo))  # repetir la migración no rompe nada
+
+
+def test_invitacion_vacia_no_abre_el_registro(api, monkeypatch):
+    api.ctx.signup_limiter.per_minute = 100
+    monkeypatch.setenv("NEXUS_REGISTRO", "invitacion")
+    monkeypatch.delenv("NEXUS_INVITACION", raising=False)
+    alta = {"username": "eva", "email": "eva@ejemplo.com", "password": "clave-larga-eva", "acceptTerms": True}
+    assert api.call("POST", "/api/auth/register", {**alta, "invitacion": ""}, token=None)[0] == 403
+    assert api.call("POST", "/api/auth/register", alta, token=None)[0] == 403
+    monkeypatch.setenv("NEXUS_INVITACION", "codigo-fijo")
+    assert api.call("POST", "/api/auth/register", {**alta, "invitacion": "otro"}, token=None)[0] == 403
+    assert api.call("POST", "/api/auth/register", {**alta, "invitacion": "codigo-fijo"}, token=None)[0] == 201
+
+
+def test_dueno_explicito_invitaciones_y_cuentas(api, monkeypatch):
+    api.ctx.signup_limiter.per_minute = 100
+    monkeypatch.setenv("NEXUS_REGISTRO", "invitacion")
+    monkeypatch.delenv("NEXUS_INVITACION", raising=False)
+    api.login()
+    assert api.call("GET", "/api/auth/me")[1]["role"] == "owner"
+    status, inv, _ = api.call("POST", "/api/admin/invitaciones")
+    assert status == 201 and inv["code"]
+    alta = {"username": "eva", "email": "eva@ejemplo.com", "password": "clave-larga-eva", "acceptTerms": True, "invitacion": inv["code"]}
+    status, eva, _ = api.call("POST", "/api/auth/register", alta, token=None)
+    assert status == 201
+    # el código es de un solo uso
+    assert api.call("POST", "/api/auth/register", {**alta, "username": "eva2", "email": "eva2@ejemplo.com"}, token=None)[0] == 403
+    invs = api.call("GET", "/api/admin/invitaciones")[1]
+    assert invs[0]["usedBy"] == "eva"
+
+    # eva no es dueña: nada de administración ni correo del servidor
+    assert api.call("GET", "/api/auth/me", token=eva["token"])[1]["role"] == "user"
+    assert api.call("GET", "/api/admin/cuentas", token=eva["token"])[0] == 403
+    assert api.call("POST", "/api/admin/invitaciones", token=eva["token"])[0] == 403
+
+    cuentas = api.call("GET", "/api/admin/cuentas")[1]["cuentas"]
+    assert [c["username"] for c in cuentas] == ["ana", "eva"]
+    assert "password_hash" not in json.dumps(cuentas) and "doc" not in cuentas[1]
+    eva_id = cuentas[1]["id"]
+    assert api.call("POST", f"/api/admin/cuentas/{cuentas[0]['id']}/desactivar", {"disabled": True})[0] == 400  # a sí misma no
+
+    # restablecer: código que el dueño entrega en mano
+    status, reset, _ = api.call("POST", f"/api/admin/cuentas/{eva_id}/restablecer")
+    assert status == 200 and reset["code"]
+    assert api.call("POST", "/api/auth/restablecer", {"token": reset["code"], "password": "nueva-clave-eva"}, token=None)[0] == 200
+    assert api.call("GET", "/api/auth/me", token=eva["token"])[0] == 401
+    api.login("eva", "nueva-clave-eva")
+    eva_token = api.token
+
+    # desactivar cierra sus sesiones e impide entrar; reactivar lo devuelve
+    api.login()
+    assert api.call("POST", f"/api/admin/cuentas/{eva_id}/desactivar", {"disabled": True})[0] == 200
+    assert api.call("GET", "/api/auth/me", token=eva_token)[0] == 401
+    assert api.call("POST", "/api/auth/login", {"username": "eva", "password": "nueva-clave-eva"}, token=None)[0] == 401
+    assert api.call("POST", f"/api/admin/cuentas/{eva_id}/desactivar", {"disabled": False})[0] == 200
+    api.login("eva", "nueva-clave-eva")
+
+
+def test_sesiones_ultimo_uso_cerrar_otras_y_renovar(api):
+    from datetime import timedelta
+    from server.db import iso, now
+    api.login()
+    otra = api.call("POST", "/api/auth/login", {"username": "ana", "password": "contraseña-larga"}, token=None)[1]["token"]
+    sesiones = api.call("GET", "/api/auth/sesiones")[1]
+    assert len(sesiones) == 2 and all(s["lastUsedAt"] for s in sesiones)
+    assert api.call("POST", "/api/auth/sesiones/cerrar-otras")[1] == {"cerradas": 1}
+    assert api.call("GET", "/api/auth/me", token=otra)[0] == 401
+    assert api.call("GET", "/api/auth/me")[0] == 200
+
+    # una sesión de 30 días que se sigue usando se alarga sola
+    pronto = iso(now() + timedelta(days=3))
+    api.db.execute("UPDATE tokens SET expires_at = ?", (pronto,))
+    perfil = api.call("GET", "/api/auth/me")[1]
+    assert perfil["expiresAt"] > int((now() + timedelta(days=29)).timestamp() * 1000)
+    # una de 7 días («no recordarme») no
+    corta = api.call("POST", "/api/auth/login", {"username": "ana", "password": "contraseña-larga", "remember": False}, token=None)[1]["token"]
+    api.db.execute("UPDATE tokens SET expires_at = ? WHERE days = 7", (pronto,))
+    assert api.call("GET", "/api/auth/me", token=corta)[1]["expiresAt"] < int((now() + timedelta(days=4)).timestamp() * 1000)
+
+
+def test_login_correcto_limpia_el_contador_de_la_cuenta(api):
+    for i in range(4):
+        api.call("POST", "/api/auth/login", {"username": "ana", "password": "mala"}, token=None, headers={"X-Real-IP": f"10.0.1.{i}"})
+    api.login()
+    for i in range(4):
+        api.call("POST", "/api/auth/login", {"username": "ana", "password": "mala"}, token=None, headers={"X-Real-IP": f"10.0.2.{i}"})
+    assert api.call("POST", "/api/auth/login", {"username": "ana", "password": "contraseña-larga"}, token=None)[0] == 200
+
+
+def test_registro_de_errores_por_usuario_y_sin_saltos_en_el_log(tmp_path):
+    from server.clientlog import ClientLog
+    import server.clientlog as cl
+    db = Database(str(tmp_path / "e.db"))
+    lineas = []
+    log = ClientLog(db, log=lineas.append)
+    cl.KEEP, cl.MAX_PER_HOUR = 3, 100
+    try:
+        log.add(1, {"message": "de uno"})
+        for i in range(5):
+            log.add(2, {"message": f"falso\n[API] línea {i}"})
+        assert len(log.recent(1)) == 1 and len(log.recent(2)) == 3
+        assert all("\n" not in x for x in lineas)
+    finally:
+        cl.KEEP, cl.MAX_PER_HOUR = 300, 30
+
+
+def test_migracion_marca_dueno_al_primer_usuario(tmp_path):
+    import sqlite3
+    path = str(tmp_path / "v3.db")
+    db = Database(path)
+    db.execute("INSERT INTO users(username, password_hash) VALUES ('primero', 'x'), ('segundo', 'y')")
+    db.execute("UPDATE users SET role = NULL")
+    db.execute("UPDATE meta SET value = '3' WHERE key = 'schema_version'")
+    db.conn.close()
+    db = Database(path)
+    assert [r["role"] for r in db.query("SELECT role FROM users ORDER BY id")] == ["owner", None]
+    sqlite3.connect(path).close()
 
 
 def test_gastos_se_validan_en_el_servidor(api):

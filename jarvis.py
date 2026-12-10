@@ -126,8 +126,8 @@ TOOLS = [
     },
     {
         "name": "marcar_habito",
-        "description": "Marca un hábito como hecho hoy (o lo desmarca con hecho=false). Solo si el contexto lista hábitos.",
-        "input_schema": _obj({"habito": {"type": "string"}, "hecho": {"type": "boolean"}}, ["habito", "hecho"]),
+        "description": "Marca un hábito como hecho hoy (o lo desmarca con hecho=false). Con dia=\"ayer\" o \"anteayer\" marca un día anterior (si se le olvidó apuntarlo). Solo si el contexto lista hábitos.",
+        "input_schema": _obj({"habito": {"type": "string"}, "hecho": {"type": "boolean"}, "dia": {"type": ["string", "null"], "description": "null (hoy), ayer o anteayer."}}, ["habito", "hecho", "dia"]),
     },
     {
         "name": "apuntar_gasto",
