@@ -29,7 +29,7 @@ const BuscarCore = (() => {
     }
     const mod = (id, col, icono, texto, extra) => {
       if (!activo(id)) return;
-      for (const d of (state.modulos && state.modulos[col]) || []) if (d && !d.deleted) poner(icono, texto(d), extra(d), ['navigate', `mod-${id}`]);
+      for (const d of (state.modulos && state.modulos[col]) || []) if (d && !d.deleted && !d.oculto) poner(icono, texto(d), extra(d), ['navigate', `mod-${id}`]);
     };
     const notasDe = d => Object.values(d.marks || {}).filter(m => m && !m.deleted && m.text).map(m => m.text);
     mod('habitos', 'habits', '🌱', d => d.name, () => 'Hábito');

@@ -82,6 +82,29 @@ const AgendaCore = (() => {
     return r;
   }
 
+  // BYDAY mensual → función que, dado el día 1 de un mes (hora de pared), da sus fechas en orden.
+  // null si hay algo que no se sabe leer.
+  function diasDelMes(dias, setpos) {
+    const pos = setpos === undefined ? null : Number(setpos);
+    if (pos !== null && (!Number.isInteger(pos) || pos === 0 || Math.abs(pos) > 5 || dias.length !== 1)) return null;
+    const partes = dias.map(x => /^([+-]?[1-5])?(SU|MO|TU|WE|TH|FR|SA)$/.exec(x));
+    if (partes.some(m => !m) || partes.some(m => (m[1] ? 1 : 0) + (pos !== null ? 1 : 0) !== 1)) return null;
+    return primero => {
+      const d = new Date(primero);
+      const largo = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+      const out = [];
+      for (const m of partes) {
+        const n = m[1] ? Number(m[1]) : pos;
+        const dia = DIAS_ICS.indexOf(m[2]);
+        const primerDia = 1 + ((dia - d.getUTCDay() + 7) % 7);
+        const ultimoDia = primerDia + Math.floor((largo - primerDia) / 7) * 7;
+        const fecha = n > 0 ? primerDia + (n - 1) * 7 : ultimoDia + (n + 1) * 7;
+        if (fecha >= 1 && fecha <= largo) out.push(primero + (fecha - 1) * DIA);
+      }
+      return out.sort((a, b) => a - b);
+    };
+  }
+
   // Horas de pared de las repeticiones hasta `hasta`. null = regla que no se sabe repetir.
   function repeticiones(ini, regla, hasta) {
     const paso = Math.max(1, parseInt(regla.INTERVAL, 10) || 1);
@@ -93,11 +116,14 @@ const AgendaCore = (() => {
       return until.zona === 'UTC' ? instante(p, ini.zona) > until.pared : p > until.pared;
     };
     const d0 = new Date(ini.pared);
+    const dias = regla.BYDAY ? regla.BYDAY.toUpperCase().split(',') : null;
+    // «El segundo martes de cada mes»: BYDAY=2TU (Google) o BYDAY=TU;BYSETPOS=2 (Outlook)
+    const mensual = regla.FREQ === 'MONTHLY' && dias ? diasDelMes(dias, regla.BYSETPOS) : null;
     const raras = ['BYSETPOS', 'BYMONTHDAY', 'BYMONTH', 'BYYEARDAY', 'BYWEEKNO', 'BYHOUR', 'BYMINUTE'].filter(k => regla[k]);
-    const conocidas = raras.every(k => (k === 'BYMONTHDAY' && regla.FREQ !== 'WEEKLY' && regla.FREQ !== 'DAILY' && Number(regla[k]) === d0.getUTCDate())
+    const conocidas = raras.every(k => (k === 'BYSETPOS' && mensual)
+      || (k === 'BYMONTHDAY' && regla.FREQ !== 'WEEKLY' && regla.FREQ !== 'DAILY' && Number(regla[k]) === d0.getUTCDate())
       || (k === 'BYMONTH' && regla.FREQ === 'YEARLY' && Number(regla[k]) === d0.getUTCMonth() + 1));
-    const dias = regla.BYDAY ? regla.BYDAY.split(',') : null;
-    if (!conocidas || (dias && (regla.FREQ !== 'WEEKLY' || dias.some(x => !DIAS_ICS.includes(x))))) return null;
+    if (!conocidas || (dias && !mensual && (regla.FREQ !== 'WEEKLY' || dias.some(x => !DIAS_ICS.includes(x))))) return null;
     const out = [];
     let n = 0;
     // false = la serie terminó
@@ -115,6 +141,12 @@ const AgendaCore = (() => {
       const orden = (dias || [DIAS_ICS[d0.getUTCDay()]]).map(x => (DIAS_ICS.indexOf(x) - inicio + 7) % 7).sort((a, b) => a - b);
       const semana = ini.pared - ((d0.getUTCDay() - inicio + 7) % 7) * DIA;
       for (let s = semana, sigue = true; sigue; s += 7 * paso * DIA) sigue = orden.every(k => meter(s + k * DIA));
+    } else if (mensual) {
+      for (let i = 0; i < 2400; i++) {
+        const base = Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() + i * paso, 1, d0.getUTCHours(), d0.getUTCMinutes(), d0.getUTCSeconds());
+        const fechas = mensual(base);
+        if (!fechas.every(meter) || base > hasta) break;
+      }
     } else if (regla.FREQ === 'MONTHLY' || regla.FREQ === 'YEARLY') {
       const meses = paso * (regla.FREQ === 'YEARLY' ? 12 : 1);
       for (let i = 0; i < 2400; i++) {
@@ -205,19 +237,22 @@ const AgendaCore = (() => {
     const actuales = new Map((docs || []).map(d => [d.id, d]));
     const iso = new Date(ahoraMs).toISOString();
     const guardar = [];
+    // Lo que el usuario ocultó o cambió a mano se respeta: reimportar no lo devuelve ni lo pisa
+    const suyo = d => d && !d.deleted && (d.oculto || d.editado);
     for (const e of leido.eventos) {
       const nuevo = crear({ ...e, origin: origen }, iso);
       const previo = actuales.get(e.id);
+      if (suyo(previo)) continue;
       if (nuevo && (!previo || previo.deleted || campos.some(c => previo[c] !== nuevo[c]))) guardar.push(nuevo);
     }
     const siguen = new Set(leido.eventos.map(e => e.id));
     const quitar = leido.eventos.length && !leido.recortados
-      ? (docs || []).filter(d => d && !d.deleted && d.origin === origen && t(d.start) > ahoraMs && !siguen.has(d.id)).map(d => d.id) : [];
+      ? (docs || []).filter(d => d && !d.deleted && !d.editado && d.origin === origen && t(d.start) > ahoraMs && !siguen.has(d.id)).map(d => d.id) : [];
     return { guardar, quitar };
   }
 
   // ---------------- Huecos y avisos ----------------
-  const vivos = docs => (docs || []).filter(d => d && !d.deleted && Number.isFinite(t(d.start))).sort((a, b) => t(a.start) - t(b.start));
+  const vivos = docs => (docs || []).filter(d => d && !d.deleted && !d.oculto && Number.isFinite(t(d.start))).sort((a, b) => t(a.start) - t(b.start));
   const conHora = docs => vivos(docs).filter(d => !d.allDay && !d.free);
 
   function proximos(docs, ahoraMs, dias = 7) {
@@ -238,23 +273,61 @@ const AgendaCore = (() => {
     return { siguiente, libre, util: Math.max(0, libre - MARGEN) };
   }
 
-  // Avisos de transición: 15 y 5 minutos antes, los próximos 7 días
-  function avisos(docs, ahoraMs) {
+  // Minutos de aviso elegibles; el primero se elige en la ficha y siempre hay otro a los 5
+  const MARGENES = [5, 10, 15, 30];
+  const margenValido = m => (MARGENES.includes(Number(m)) ? Number(m) : 15);
+
+  // Avisos de transición: `margen` y 5 minutos antes, los próximos 7 días
+  function avisos(docs, ahoraMs, margen = 15) {
     const out = [];
+    const m = margenValido(margen);
+    const minutos = m > 5 ? [m, 5] : [5];
     for (const d of conHora(docs)) {
-      [15, 5].forEach((min, n) => {
+      minutos.forEach((min, n) => {
         const sendAt = t(d.start) - min * MIN;
         if (sendAt > ahoraMs && sendAt < ahoraMs + 7 * DIA) {
-          out.push({ taskId: `evento:${d.id}:${n}`, title: `🗓️ ${d.title} en ${min} min`, body: n ? 'Hora de moverte.' : 'Ve cerrando lo que haces. Apunta dónde te quedas.', sendAt });
+          const ultimo = n === minutos.length - 1;
+          out.push({ taskId: `evento:${d.id}:${n}`, title: `🗓️ ${d.title} en ${min} min`, body: ultimo ? `Hora de moverte.${d.place ? ` ${d.place}.` : ''}` : 'Ve cerrando lo que haces. Apunta dónde te quedas.', sendAt });
         }
       });
     }
     return out.sort((a, b) => a.sendAt - b.sendAt).slice(0, 200);
   }
 
+  // Primer hueco libre de `minutos` desde `desdeMs`, entre `inicio` y `fin` horas, en los próximos `dias`.
+  // Respeta lo que ya está en la agenda con hora (no lo de todo el día ni lo marcado como libre). null si no hay.
+  function primerHueco(docs, desdeMs, minutos, { inicio = 9, fin = 19, dias = 7 } = {}) {
+    const dura = Math.max(5, Number(minutos) || 30) * MIN;
+    const cuarto = ms => Math.ceil(ms / (15 * MIN)) * 15 * MIN;
+    const ocupado = conHora(docs);
+    let desde = cuarto(desdeMs);
+    for (let i = 0; i <= dias; i++) {
+      const dia = new Date(desdeMs);
+      dia.setDate(dia.getDate() + i);
+      const abre = new Date(dia).setHours(inicio, 0, 0, 0);
+      const cierra = new Date(dia).setHours(fin, 0, 0, 0);
+      let c = Math.max(desde, abre);
+      for (const e of ocupado) {
+        if (t(e.end) <= c) continue;
+        if (t(e.start) >= c + dura) break;
+        c = cuarto(t(e.end));
+      }
+      if (c + dura <= cierra) return c;
+      desde = abre;
+    }
+    return null;
+  }
+
+  // Valor para <input type="datetime-local"> en la hora de este equipo (toISOString daría UTC)
+  function paraInput(ms) {
+    const d = new Date(ms);
+    const dos = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}T${dos(d.getHours())}:${dos(d.getMinutes())}`;
+  }
+
   const hora = iso => new Date(iso).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
 
-  return { MARGEN, VENTANA, crear, leerICS, planImportar, proximos, hueco, avisos, hora };
+  return { MARGEN, VENTANA, MARGENES, margenValido, crear, leerICS, planImportar, proximos, hueco, avisos, primerHueco, paraInput, hora };
 })();
 
 if (typeof module !== 'undefined' && module.exports) {
@@ -275,6 +348,29 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
 // En los tests (sin app) no se define nada
 (typeof defineAppMethods === 'function' ? defineAppMethods : () => {})({
 
+  // Preferencias del módulo: minutos del primer aviso y si Nexus puede ver la agenda
+  ajustesAgenda() {
+    const a = this.state?.settings?.agenda || {};
+    return { aviso: AgendaCore.margenValido(a.aviso), nexus: a.nexus !== false };
+  },
+
+  setAjusteAgenda(clave, valor) {
+    if (!this.state.settings) this.state.settings = {};
+    const actual = this.ajustesAgenda();
+    if (clave === 'aviso') actual.aviso = AgendaCore.margenValido(valor);
+    if (clave === 'nexus') actual.nexus = valor === true || valor === 'true';
+    this.state.settings.agenda = actual;
+    this.saveState();
+    if (clave === 'aviso') this.programarAvisosAgenda();
+    this.render();
+    this.showToast(clave === 'aviso' ? `Aviso ${actual.aviso} min antes.` : actual.nexus ? 'Nexus puede ver tu agenda.' : 'Nexus ya no ve tu agenda.');
+  },
+
+  // Nexus solo recibe la agenda si el módulo está encendido y el usuario no lo ha apagado
+  agendaParaNexus() {
+    return this.moduloActivo('agenda') && this.ajustesAgenda().nexus;
+  },
+
   // Una línea en «Ahora»: lo que queda hasta el próximo evento
   renderHueco() {
     if (!this.moduloActivo('agenda')) return '';
@@ -283,8 +379,9 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
     if (h.ahora) return String(html`<p class="text-xs theme-text-muted">🗓️ Ahora: ${h.ahora.title}, hasta las ${AgendaCore.hora(h.ahora.end)}.</p>`);
     const minutos = Math.min(25, Math.floor(h.util / 5) * 5);
     const libre = h.libre >= 60 ? `${Math.floor(h.libre / 60)} h${h.libre % 60 ? ` ${h.libre % 60} min` : ''}` : `${h.libre} min`;
+    const lugar = h.siguiente.place ? ` (${h.siguiente.place})` : '';
     return String(html`
-      <p class="text-xs theme-text-muted">🗓️ ${h.siguiente.title} a las ${AgendaCore.hora(h.siguiente.start)}: ${minutos >= 5 ? `te quedan ${libre}.` : 'mejor ve preparándote.'}
+      <p class="text-xs theme-text-muted">🗓️ ${h.siguiente.title} a las ${AgendaCore.hora(h.siguiente.start)}${lugar}: ${minutos >= 5 ? `te quedan ${libre}.` : 'mejor ve preparándote.'}
         ${minutos >= 5 && minutos < 25 ? html`<button type="button" data-on-click="${accion('ajustarAlHueco', minutos)}" class="underline">Usar ${minutos} min</button>` : ''}</p>`);
   },
 
@@ -294,55 +391,126 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
     this.render();
   },
 
+  // Formulario plegado: se abre con «+ Evento» o al tocar un evento para editarlo
+  abrirFormEvento(id = null) {
+    this._agendaForm = { id: id || null };
+    this.render();
+    setTimeout(() => document.getElementById('evento-titulo')?.focus?.(), 0);
+  },
+
+  cerrarFormEvento() {
+    this._agendaForm = null;
+    this.render();
+  },
+
+  toggleAgendaMas() {
+    this._agendaMas = !this._agendaMas;
+    this.render();
+  },
+
   renderViewAgenda(container) {
     const ahora = Date.now();
-    const lista = AgendaCore.proximos(this.modVivos('events'), ahora, 14);
+    const vivos = this.modVivos('events');
+    const lista = AgendaCore.proximos(vivos, ahora, 14);
+    const siguiente = lista.length ? null : AgendaCore.proximos(vivos, ahora, AgendaCore.VENTANA)[0];
+    const ajustes = this.ajustesAgenda();
+    const origenes = new Set(lista.map(e => e.origin).filter(Boolean));
+    const hoy = new Date(ahora).toDateString();
+    const form = this._agendaForm;
+    const editando = form && form.id ? vivos.find(e => e.id === form.id) : null;
     let dia = '';
     const fila = e => {
-      const suyo = new Date(Math.max(new Date(e.start).getTime(), ahora)).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
-      const cabecera = suyo !== dia ? html`<h2 class="text-xs font-bold theme-text-muted pt-2">${suyo}</h2>` : '';
+      const fecha = new Date(Math.max(new Date(e.start).getTime(), ahora));
+      const esHoy = fecha.toDateString() === hoy;
+      const suyo = fecha.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+      const cabecera = suyo !== dia
+        ? html`<h2 class="text-sm font-bold pt-3 ${esHoy ? 'text-emerald-400' : 'theme-text-muted'}">${esHoy ? `Hoy · ${suyo}` : suyo}</h2>` : '';
       dia = suyo;
+      const enCurso = !e.allDay && new Date(e.start).getTime() <= ahora;
       return html`${cabecera}
-        <article class="p-3 rounded-2xl theme-card border theme-border flex items-center gap-3">
-          <div class="min-w-0 flex-1">
-            <p class="font-semibold text-sm truncate">${e.title}</p>
-            <p class="text-[11px] theme-text-muted truncate">${e.allDay ? 'Todo el día' : `${AgendaCore.hora(e.start)}–${AgendaCore.hora(e.end)}`}${e.place ? ` · ${e.place}` : ''}${e.origin ? ` · ${e.origin}` : ''}</p>
-          </div>
-          <button type="button" data-on-click="${accion('borrarEvento', e.id)}" class="w-9 h-9 shrink-0 rounded-xl theme-text-muted" aria-label="Quitar ${e.title}">✕</button>
+        <article class="p-2 rounded-2xl theme-card border ${enCurso ? 'border-emerald-500/60' : 'theme-border'} flex items-center gap-2">
+          <button type="button" data-on-click="${accion('abrirFormEvento', e.id)}" class="min-w-0 flex-1 text-left px-1 py-1 rounded-xl" aria-label="Editar ${e.title}">
+            <span class="block font-semibold text-sm truncate">${enCurso ? '● ' : ''}${e.title}</span>
+            <span class="block text-[11px] theme-text-muted truncate">${e.allDay ? 'Todo el día' : `${AgendaCore.hora(e.start)}–${AgendaCore.hora(e.end)}`}${e.place ? ` · ${e.place}` : ''}${e.origin && origenes.size > 1 ? ` · ${e.origin}` : ''}</span>
+          </button>
+          <button type="button" data-on-click="${accion('borrarEvento', e.id)}" class="w-11 h-11 shrink-0 rounded-xl theme-text-muted" aria-label="Quitar ${e.title}">✕</button>
         </article>`;
     };
+    const valorInicio = editando ? AgendaCore.paraInput(new Date(editando.start).getTime()) : '';
+    const duraActual = editando
+      ? (editando.allDay ? 'dia' : String(Math.round((new Date(editando.end) - new Date(editando.start)) / 60000)))
+      : '60';
+    const opciones = [15, 30, 60, 90, 120, 240].map(String);
+    if (!opciones.includes(duraActual) && duraActual !== 'dia') opciones.push(duraActual);
+    const formulario = form ? html`
+        <form data-on-submit="${accion('crearEvento', '$event')}" class="p-3.5 rounded-2xl theme-card-subtle border theme-border space-y-3">
+          <input id="evento-titulo" type="text" maxlength="120" required placeholder="Evento" aria-label="Evento" value="${editando ? editando.title : ''}" class="w-full min-h-[44px] px-3 rounded-xl bg-transparent border theme-border text-sm">
+          <div class="grid grid-cols-2 gap-2">
+            <label class="block text-[11px] theme-text-muted">Cuándo
+              <input id="evento-inicio" type="datetime-local" required value="${valorInicio}" class="mt-1 w-full min-h-[44px] px-2 rounded-xl bg-transparent border theme-border text-sm"></label>
+            <label class="block text-[11px] theme-text-muted">Dura
+              <select id="evento-dura" class="mt-1 w-full min-h-[44px] px-2 rounded-xl theme-card-subtle border theme-border text-sm">${opciones.map(m => html`<option value="${m}" ${m === duraActual ? raw('selected') : ''}>${m} min</option>`)}<option value="dia" ${duraActual === 'dia' ? raw('selected') : ''}>Todo el día</option></select></label>
+          </div>
+          <input id="evento-lugar" type="text" maxlength="120" placeholder="Dónde (opcional)" aria-label="Dónde" value="${editando ? editando.place : ''}" class="w-full min-h-[44px] px-3 rounded-xl bg-transparent border theme-border text-sm">
+          <div class="flex gap-2">
+            <button type="submit" class="min-h-[44px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold">${editando ? 'Guardar' : 'Añadir'}</button>
+            <button type="button" data-on-click="${accion('cerrarFormEvento')}" class="min-h-[44px] px-4 rounded-xl theme-card border theme-border text-sm">Cancelar</button>
+          </div>
+        </form>`
+      : html`<button type="button" data-on-click="${accion('abrirFormEvento')}" class="w-full min-h-[44px] rounded-2xl theme-card-subtle border theme-border text-sm font-semibold">+ Evento</button>`;
     container.innerHTML = html`
       <div class="max-w-2xl mx-auto space-y-4 py-2">
         <div>
           <h1 class="text-2xl font-display font-extrabold">🗓️ Agenda</h1>
-          <p class="text-xs theme-text-muted mt-1">Dos semanas. Aviso 15 y 5 minutos antes, con los avisos activados.</p>
+          <p class="text-xs theme-text-muted mt-1">Dos semanas. Aviso ${ajustes.aviso > 5 ? `${ajustes.aviso} y 5` : '5'} minutos antes, con los avisos activados. Toca un evento para cambiarlo.</p>
         </div>
-        ${lista.length ? html`<div class="space-y-2">${lista.map(fila)}</div>` : html`<p class="p-4 rounded-2xl theme-card-subtle border theme-border text-sm theme-text-muted">Nada en dos semanas.</p>`}
-        <form data-on-submit="${accion('crearEvento', '$event')}" class="p-3.5 rounded-2xl theme-card-subtle border theme-border space-y-3">
-          <input id="evento-titulo" type="text" maxlength="120" required placeholder="Evento" aria-label="Evento" class="w-full min-h-[44px] px-3 rounded-xl bg-transparent border theme-border text-sm">
-          <div class="grid grid-cols-2 gap-2">
-            <label class="block text-[11px] theme-text-muted">Cuándo
-              <input id="evento-inicio" type="datetime-local" required class="mt-1 w-full min-h-[44px] px-2 rounded-xl bg-transparent border theme-border text-sm"></label>
-            <label class="block text-[11px] theme-text-muted">Dura
-              <select id="evento-dura" class="mt-1 w-full min-h-[44px] px-2 rounded-xl theme-card-subtle border theme-border text-sm">${[15, 30, 60, 90, 120, 240].map(m => html`<option value="${m}" ${m === 60 ? raw('selected') : ''}>${m} min</option>`)}</select></label>
-          </div>
-          <button type="submit" class="min-h-[44px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold">Añadir</button>
-        </form>
-        <label class="block p-3.5 rounded-2xl theme-card-subtle border theme-border text-sm">Importar un calendario (.ics)
-          <span class="block text-[11px] theme-text-muted mt-1">Al volver a importar el mismo calendario se actualiza. Entran los próximos ${AgendaCore.VENTANA} días.</span>
-          <input type="file" accept=".ics,text/calendar" data-on-change="${accion('importarICS', '$event')}" class="mt-2 block w-full text-xs"></label>
+        ${formulario}
+        ${lista.length ? html`<div class="space-y-2">${lista.map(fila)}</div>` : html`<p class="p-4 rounded-2xl theme-card-subtle border theme-border text-sm theme-text-muted">Nada en dos semanas.${siguiente ? ` Lo siguiente: ${new Date(siguiente.start).toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}, ${siguiente.title}.` : ''}</p>`}
+        <section class="rounded-2xl theme-card-subtle border theme-border">
+          <button type="button" data-on-click="${accion('toggleAgendaMas')}" aria-expanded="${this._agendaMas ? 'true' : 'false'}" class="w-full min-h-[44px] px-3.5 text-left text-sm font-semibold flex items-center justify-between">
+            <span>Importar calendario y ajustes</span><span aria-hidden="true">${this._agendaMas ? '▴' : '▾'}</span></button>
+          ${this._agendaMas ? html`
+          <div class="px-3.5 pb-3 space-y-3">
+            <div class="text-sm">
+              <p>Importar un calendario (.ics)</p>
+              <p class="text-[11px] theme-text-muted mt-1">Google Calendar: Configuración → Importar y exportar → Exportar. Outlook y Apple: «Exportar» o «Compartir calendario». Al volver a importar el mismo calendario se actualiza; lo que quitaste o cambiaste aquí se respeta. Entran los próximos ${AgendaCore.VENTANA} días.</p>
+              <label class="mt-2 inline-flex items-center min-h-[44px] px-4 rounded-xl theme-card border theme-border text-sm font-semibold cursor-pointer">Elegir archivo
+                <input type="file" accept=".ics,text/calendar" data-on-change="${accion('importarICS', '$event')}" class="sr-only"></label>
+            </div>
+            <label class="flex items-center justify-between gap-3 text-sm">Primer aviso
+              <select data-on-change="${accion('setAjusteAgenda', 'aviso', '$value')}" class="min-h-[44px] px-2 rounded-xl theme-card border theme-border text-sm">${AgendaCore.MARGENES.map(m => html`<option value="${m}" ${m === ajustes.aviso ? raw('selected') : ''}>${m} min antes</option>`)}</select></label>
+            <label class="flex items-center justify-between gap-3 text-sm">
+              <span>Compartir la agenda con Nexus
+                <span class="block text-[11px] theme-text-muted">Si usas IA en la nube, los títulos y horas se envían al proveedor.</span></span>
+              <input type="checkbox" ${ajustes.nexus ? raw('checked') : ''} data-on-change="${accion('setAjusteAgenda', 'nexus', '$checked')}" class="w-5 h-5 shrink-0 accent-emerald-500" aria-label="Compartir la agenda con Nexus"></label>
+          </div>` : ''}
+        </section>
       </div>`;
   },
 
   crearEvento(ev) {
     if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
     const valor = id => String(/** @type {HTMLInputElement|null} */ (document.getElementById(id))?.value || '');
-    this.guardarEvento({ title: valor('evento-titulo'), start: valor('evento-inicio'), minutos: Number(valor('evento-dura')) });
+    const dura = valor('evento-dura');
+    const datos = { title: valor('evento-titulo'), start: valor('evento-inicio'), minutos: Number(dura), allDay: dura === 'dia', place: valor('evento-lugar') };
+    const id = this._agendaForm?.id;
+    const hecho = id ? this.editarEvento(id, datos) : this.guardarEvento(datos);
+    if (hecho) { this._agendaForm = null; this.render(); }
   },
 
-  guardarEvento({ title, start, minutos }) {
-    const ini = new Date(start).getTime();
-    const evento = AgendaCore.crear({ title, start, end: Number.isFinite(ini) ? new Date(ini + (minutos > 0 ? minutos : 60) * 60000).toISOString() : '' });
+  // Fechas y duración → evento listo para guardar (o null)
+  armarEvento({ title, start, minutos, allDay = false, place = '' }, base = {}) {
+    let ini = new Date(start).getTime();
+    if (allDay && Number.isFinite(ini)) ini = new Date(ini).setHours(0, 0, 0, 0);
+    const fin = Number.isFinite(ini) ? ini + (allDay ? 24 * 60 : (minutos > 0 ? minutos : 60)) * 60000 : NaN;
+    return AgendaCore.crear({
+      ...base, title, start: Number.isFinite(ini) ? new Date(ini).toISOString() : '', end: Number.isFinite(fin) ? new Date(fin).toISOString() : '',
+      allDay: !!allDay, place
+    });
+  },
+
+  guardarEvento(datos) {
+    const evento = this.armarEvento(datos);
     if (!evento) { this.showToast('Faltan el nombre o la hora.'); return null; }
     const guardado = this.modGuardar('events', evento);
     this.programarAvisosAgenda();
@@ -351,13 +519,58 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
     return guardado;
   },
 
+  // Cambiar un evento. Si venía de un calendario importado, se marca como «editado» para que reimportar no lo pise.
+  editarEvento(id, datos) {
+    const previo = this.modVivos('events').find(e => e.id === id);
+    if (!previo) return null;
+    const evento = this.armarEvento(datos, { id, origin: previo.origin, free: previo.free });
+    if (!evento) { this.showToast('Faltan el nombre o la hora.'); return null; }
+    if (previo.origin) evento.editado = true;
+    evento.createdAt = previo.createdAt || evento.createdAt;
+    const guardado = this.modGuardar('events', evento);
+    this.programarAvisosAgenda();
+    this.render();
+    this.showToast(`🗓️ Cambiado: ${evento.title}`, () => { this.modGuardar('events', previo); this.programarAvisosAgenda(); this.render(); }, 'Deshacer');
+    return guardado;
+  },
+
+  // Quitar. Un evento importado se oculta (no se borra) para que reimportar no lo devuelva.
   borrarEvento(id) {
     const evento = this.modVivos('events').find(e => e.id === id);
     if (!evento) return;
-    this.modBorrar('events', id);
+    if (evento.origin) this.modGuardar('events', { ...evento, oculto: true });
+    else this.modBorrar('events', id);
+    if (this._agendaForm?.id === id) this._agendaForm = null;
     this.programarAvisosAgenda();
     this.render();
-    this.showToast(`Quitado: ${evento.title}`, () => { this.modGuardar('events', { ...evento, deleted: false }); this.programarAvisosAgenda(); this.render(); }, 'Deshacer');
+    this.showToast(`Quitado: ${evento.title}`, () => { this.modGuardar('events', { ...evento, deleted: false, oculto: false }); this.programarAvisosAgenda(); this.render(); }, 'Deshacer');
+  },
+
+  // Bloque de foco desde Tareas, Soltar o el cierre: con la Agenda encendida se guarda en el primer hueco libre
+  // (desde `desdeMs`, de 9 a 19 h) y avisa como cualquier evento. Devuelve el evento o null si la Agenda está apagada.
+  agendarBloque({ title, minutos, desdeMs = Date.now(), inicioMs = null }) {
+    if (!this.moduloActivo('agenda')) return null;
+    const docs = this.modVivos('events');
+    const inicio = Number.isFinite(inicioMs) ? inicioMs : (AgendaCore.primerHueco(docs, desdeMs, minutos) ?? desdeMs);
+    const evento = this.armarEvento({ title: String(title || '').slice(0, 120), start: new Date(inicio).toISOString(), minutos });
+    if (!evento) return null;
+    const guardado = this.modGuardar('events', evento);
+    this.programarAvisosAgenda();
+    this.render();
+    return guardado;
+  },
+
+  // Abre Google Calendar con el evento ya rellenado (opción secundaria)
+  abrirEnGoogle({ title, inicioMs, finMs, details = '' }) {
+    const f = ms => new Date(ms).toISOString().replace(/-|:|\.\d\d\d/g, '');
+    const url = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${f(inicioMs)}/${f(finMs)}&details=${encodeURIComponent(details)}`;
+    window.open(url, '_blank', 'noopener');
+  },
+
+  // Toast tras agendar en la propia Agenda, con Google como alternativa
+  avisarBloqueAgendado(evento, details = '') {
+    const cuando = new Date(evento.start).toLocaleString('es-ES', { weekday: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    this.showToast(`🗓️ En tu agenda: ${cuando}.`, () => this.abrirEnGoogle({ title: evento.title, inicioMs: new Date(evento.start).getTime(), finMs: new Date(evento.end).getTime(), details }), 'También en Google');
   },
 
   async importarICS(ev) {
@@ -378,7 +591,11 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
       this.saveState();
       this.programarAvisosAgenda();
       this.render();
-      const notas = [plan.quitar.length && `${plan.quitar.length} ya no estaban`, leido.parciales && `${leido.parciales} series raras: solo su primera fecha`, leido.recortados && `${leido.recortados} no caben`].filter(Boolean);
+      const notas = [
+        plan.quitar.length && `${plan.quitar.length} ya no estaban y se quitaron`,
+        leido.parciales && `${leido.parciales} repetidos solo se añadieron una vez; revísalos en tu calendario`,
+        leido.recortados && `${leido.recortados} no caben (máximo 300)`
+      ].filter(Boolean);
       this.showToast(leido.eventos.length ? `🗓️ ${origen}: ${leido.eventos.length} eventos${notas.length ? ` (${notas.join('; ')})` : ''}.` : 'No hay eventos en los próximos días.');
     } catch (e) { this.showToast('No pude leer ese archivo.'); }
   },
@@ -387,7 +604,7 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
   async programarAvisosAgenda() {
     if (!this.backendAvailable) return;
     const activo = this.moduloActivo('agenda');
-    const reminders = activo ? AgendaCore.avisos(this.modVivos('events'), Date.now()) : [];
+    const reminders = activo ? AgendaCore.avisos(this.modVivos('events'), Date.now(), this.ajustesAgenda().aviso) : [];
     const firma = JSON.stringify(reminders);
     if (firma === this._avisosAgenda || (!activo && !this._avisosAgenda)) return;
     this._avisosAgenda = firma;
