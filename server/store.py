@@ -17,6 +17,9 @@ DEMO_PROJECT_IDS = {"p-focusflow", "p-cytohelix", "p-cytocore", "proj_focusflow"
 
 # Campos que gestiona el servidor y nunca se copian desde el cliente
 PROJECT_RESERVED = {"id", "ownerId", "tasks", "logs", "createdAt"}
+PROJECT_STATUSES = {"en_ejecucion", "activo", "pausado", "idea", "completado"}
+ENERGIAS = {"baja", "media", "alta"}
+CHECKOUT_MAX_TEXTO = 2000
 TASK_RESERVED = {"id", "projectId", "project", "createdAt"}
 ITEM_RESERVED = {"id", "ownerId", "createdAt"}
 
@@ -386,6 +389,16 @@ class Store:
         req = req or {}
         if _blank(req.get("achievement")) or _blank(req.get("nextStep")):
             raise BadRequest("Falta lo logrado o el siguiente paso.")
+        if not isinstance(req["achievement"], str) or not isinstance(req["nextStep"], str) \
+                or len(req["achievement"]) > CHECKOUT_MAX_TEXTO or len(req["nextStep"]) > CHECKOUT_MAX_TEXTO:
+            raise BadRequest(f"Lo logrado y el siguiente paso deben ser texto de hasta {CHECKOUT_MAX_TEXTO} caracteres.")
+        if req.get("status") and req["status"] not in PROJECT_STATUSES:
+            raise BadRequest("Estado de proyecto no válido.")
+        if req.get("energy") and req["energy"] not in ENERGIAS:
+            raise BadRequest("Energía no válida.")
+        duracion = req.get("duration")
+        if duracion is not None and (isinstance(duracion, bool) or not isinstance(duracion, (int, float)) or not 0 < duracion <= 24 * 60):
+            raise BadRequest("Duración no válida.")
         doc = self._require_project(owner, project_id)
         stamp = iso(now())
         log = {"id": short_id("log"), "date": stamp, "achievement": req["achievement"], "nextStep": req["nextStep"],

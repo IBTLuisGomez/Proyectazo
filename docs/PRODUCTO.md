@@ -80,6 +80,13 @@ Al pie de **Ahora**. Todo esto se guarda en el dispositivo y no se sincroniza.
 
 Principio: los resúmenes cuentan lo hecho, nunca lo que falta; los avisos se ofrecen una vez y no insisten.
 
+## Historial, Radar y búsqueda
+- **Historial** (Repasar): una sola línea de tiempo con las sesiones cerradas de cada proyecto, las tareas terminadas y los «Cerrar el día», agrupada en Hoy · Ayer · Últimos 7 días · por mes. Arriba, un resumen de la semana que cuenta solo lo hecho. Se filtra por texto y por proyecto, se descarga en .md y se imprime solo la lista. Lo que está en el Baúl no aparece.
+- **Radar** (Proyectos → «📡 Todos»): proyectos agrupados por estado; el estado se elige directamente y se puede deshacer. Como mucho 3 en foco: si ya hay 3, la app pregunta cuál pasa a descansar. Sin rojo y sin grupos vacíos.
+- **Buscar en todo** (arriba de Repasar o Ctrl+Shift+K): proyectos (también objetivo y descripción), tareas (también notas y micro-pasos), Historial, pensamientos, listas y módulos encendidos. Una tarea encontrada se abre directamente. El Baúl nunca aparece.
+
+Detalle técnico: `HistorialCore` en `js/app/views/bitacora-radar.js`; `BuscarCore` en `js/app/features/buscar.js`.
+
 ## Funciones TDAH que se mantienen
 Límite de tareas en curso, modo Zen con temporizador y ruido marrón, Checkout/cierre de sesión, reactivar o hibernar proyectos sin culpa, deconstruir metas en micro-pasos, avisos push, Baúl con PIN.
 

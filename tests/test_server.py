@@ -128,6 +128,10 @@ def test_proyectos_tareas_y_limite_wip(api):
     p = api.call("GET", "/api/projects/p1")[1]
     assert p["nextAction"] == "siguiente" and p["status"] == "pausado" and len(p["logs"]) == 1
     assert api.call("POST", "/api/projects/p1/checkout", {"achievement": ""})[0] == 400
+    malos = [{"status": "borrado"}, {"energy": "x"}, {"duration": -5}, {"duration": "25"}, {"achievement": "a" * 2001}, {"nextStep": ["x"]}]
+    for malo in malos:
+        assert api.call("POST", "/api/projects/p1/checkout", {"achievement": "a", "nextStep": "b", **malo})[0] == 400, malo
+    assert len(api.call("GET", "/api/projects/p1")[1]["logs"]) == 1
     assert api.call("PUT", "/api/projects/p1", {"name": "Tesis 2", "color": None})[1]["color"] == "#10b981"
     assert api.call("DELETE", "/api/projects/p1")[0] == 204
     assert api.call("GET", "/api/projects/p1")[0] == 404

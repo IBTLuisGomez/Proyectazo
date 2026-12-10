@@ -569,7 +569,7 @@ defineAppMethods({
             ${heroProject.logs && heroProject.logs.length > 0 ? `
               <div class="mt-2.5 pt-2.5 border-t theme-border text-xs theme-text-muted flex items-center gap-2">
                 <span class="text-emerald-400 font-bold">Último logro:</span>
-                <span class="truncate">${heroProject.logs[0].achievement}</span>
+                <span class="truncate">${this.escapeHtml(heroProject.logs[0].achievement)}</span>
               </div>
             ` : ''}
           </div>
@@ -845,7 +845,7 @@ defineAppMethods({
 
           ${latestLog ? `
             <p class="text-[11px] text-slate-400 mb-2 line-clamp-1">
-              <strong>Último avance:</strong> ${latestLog.achievement}
+              <strong>Último avance:</strong> ${this.escapeHtml(latestLog.achievement)}
             </p>
           ` : ''}
 
