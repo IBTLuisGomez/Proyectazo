@@ -779,6 +779,51 @@ def test_migracion_de_v2_a_v3(tmp_path):
     Database(str(viejo))  # repetir la migración no rompe nada
 
 
+def test_notas_casos_de_mezcla_compartidos():
+    """Los mismos casos que tests/js/notas.test.mjs: la regla de mezcla da lo mismo en JS y en Python."""
+    from server.store import merge_nota
+    casos = json.loads((Path(__file__).parent / "notas_mezcla_casos.json").read_text(encoding="utf-8"))["casos"]
+    for caso in casos:
+        out = merge_nota(json.loads(json.dumps(caso["local"])), json.loads(json.dumps(caso["remota"])))
+        for clave, valor in caso["esperado"].items():
+            if clave == "items":
+                got = [[i["id"], i.get("text", ""), i.get("done") is True, i.get("deleted") is True] for i in out["items"]]
+                assert got == valor, caso["nombre"]
+            else:
+                assert out.get(clave) == valor, f'{caso["nombre"]}: {clave}'
+
+
+def test_notas_limpieza_en_el_servidor(api):
+    api.login()
+    nota = api.call("POST", "/api/notas", _lista(color="fucsia", raro={"x": 1}, projectId="p-de-otro", inBaul="si"))[1]
+    assert nota["color"] == "ninguno" and "raro" not in nota and nota["projectId"] is None and nota["inBaul"] is False
+    # Quitar un pendiente borra su texto: en la sincronización solo viaja la marca
+    api.call("PUT", "/api/notas/n1/items/a", {"deleted": True})
+    synced = api.call("GET", "/api/sync")[1]["notas"][0]
+    assert [(i["id"], i["text"], i.get("deleted", False)) for i in synced["items"]] == [("a", "", True), ("b", "Leche", False)]
+    lista = _lista(id="n9")
+    lista["items"][1]["deleted"] = True
+    synced = api.call("POST", "/api/sync", {"notas": [lista]})[1]["notas"]
+    assert next(n for n in synced if n["id"] == "n9")["items"][1]["text"] == ""
+
+
+def test_notas_tope_por_cuenta_y_limite_de_escrituras(api, monkeypatch):
+    from server import store as store_mod
+    api.login()
+    monkeypatch.setattr(store_mod, "NOTAS_POR_CUENTA_MAX", 2)
+    assert api.call("POST", "/api/notas", _lista(id="t1"))[0] == 201
+    assert api.call("POST", "/api/notas", _lista(id="t2"))[0] == 201
+    assert api.call("POST", "/api/notas", _lista(id="t3"))[0] == 400
+    # Editar una que ya existe sigue funcionando; en el sincronizado la que sobra se ignora sin fallar
+    assert api.call("POST", "/api/notas", _lista(id="t1", title="Otra"))[0] == 201
+    status, data, _ = api.call("POST", "/api/sync", {"notas": [_lista(id="t4")]})
+    assert status == 200 and "t4" not in [n["id"] for n in data["notas"]]
+    from server.auth import UsageLimiter
+    api.ctx.notas_limiter = UsageLimiter(1, 10)
+    assert api.call("PUT", "/api/notas/t1/items/a", {"done": True})[0] == 200
+    assert api.call("PUT", "/api/notas/t1/items/a", {"done": False})[0] == 429
+
+
 def test_invitacion_vacia_no_abre_el_registro(api, monkeypatch):
     api.ctx.signup_limiter.per_minute = 100
     monkeypatch.setenv("NEXUS_REGISTRO", "invitacion")
