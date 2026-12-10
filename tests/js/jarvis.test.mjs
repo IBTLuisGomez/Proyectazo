@@ -268,6 +268,11 @@ test('Nexus y la agenda: apunta, consulta y busca sin sacar el Baúl, gastos ni 
   assert.equal(run(app, 'apuntar_evento', { titulo: 'x', cuando: 'luego', minutos: 30 }).is_error, true);
   assert.match(run(app, 'ver_agenda', {}).content, /Dentista/);
   assert.match(app.jarvisContext(true), /Agenda de hoy/);
+  app.state.settings = { ...app.state.settings, agenda: { nexus: false } };
+  assert.doesNotMatch(app.jarvisContext(true), /Agenda de hoy/, 'el usuario apagó compartir la agenda');
+  assert.equal(run(app, 'ver_agenda', {}).is_error, true);
+  assert.equal(run(app, 'tiempo_libre', {}).is_error, true);
+  app.state.settings.agenda = { nexus: true };
   app.state.modulos = { expenses: [{ id: 'g', note: 'secreto', amount: 5 }], people: [{ id: 'p', name: 'secreto' }] };
   app.state.projects.push({ id: 'b', name: 'secreto', inBaul: true, tasks: [{ title: 'secreto' }] });
   assert.equal(run(app, 'buscar', { texto: 'secreto' }).content, 'Nada con eso.');

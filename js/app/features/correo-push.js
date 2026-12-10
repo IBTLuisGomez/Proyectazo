@@ -13,10 +13,10 @@ defineAppMethods({
     return fetch(`${this.NEXUS_API_BASE}${cleanEndpoint}`, options);
   },
 
-  // El correo sale de la cuenta de Gmail del servidor: solo el dueño lo ve y lo usa
+  // El correo sale de la cuenta de Gmail del servidor: solo el dueño lo usa. La tarjeta de Ajustes
+  // la muestra refrescarSesion (cuentas.js) según el rol; aquí solo el campo de correo del modal.
   mostrarCorreo(disponible) {
     this.correoDisponible = !!disponible;
-    document.getElementById('ajustes-correo')?.classList.toggle('hidden', !disponible);
     document.getElementById('schedule-email-correo')?.classList.toggle('hidden', !(disponible && this.googleMailStatus?.configured));
   },
 
@@ -280,30 +280,6 @@ defineAppMethods({
       const subscription = registration && registration.pushManager ? await registration.pushManager.getSubscription() : null;
       this.marcarBotonPush(!!subscription && localStorage.getItem('nexus_push_enabled') === 'true');
     } catch (e) { /* sin service worker: el botón queda como «Avisarme» */ }
-  },
-
-  // Al cerrar sesión: este navegador deja de recibir los avisos de la cuenta (equipos compartidos).
-  // Se lee el token antes de que se borre la sesión y se manda a mano.
-  async darDeBajaPushDispositivo() {
-    const token = localStorage.getItem('nexus_session_token');
-    localStorage.removeItem('nexus_push_enabled');
-    this.marcarBotonPush(false);
-    if (!('serviceWorker' in navigator)) return;
-    try {
-      const registration = await navigator.serviceWorker.getRegistration();
-      const subscription = registration && await registration.pushManager.getSubscription();
-      if (!subscription) return;
-      if (token) {
-        await fetch(`${this.API_BASE}/push/unsubscribe`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-          body: JSON.stringify({ endpoint: subscription.endpoint })
-        }).catch(() => {});
-      }
-      await subscription.unsubscribe();
-    } catch (e) {
-      console.warn('No se pudo dar de baja el aviso de este dispositivo:', e);
-    }
   },
 
   // Lista «Próximos avisos» en Ajustes: qué va a sonar y quitarlo con un toque
