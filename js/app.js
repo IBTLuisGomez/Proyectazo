@@ -896,8 +896,9 @@ class NexusHiveBrainApp {
       if (e.state && e.state.view) {
         this.navigate(e.state.view, false);
       } else {
-        // Default to main entrance view: El Orbe
-        this.navigate('soltar', false);
+        // Sin estado: un enlace con #vista (p. ej. al tocar un aviso) o, si no, la entrada (Soltar)
+        const hashView = window.location.hash.replace('#', '');
+        this.navigate(hashView ? this.normalizeView(hashView) : 'soltar', false);
       }
     });
 

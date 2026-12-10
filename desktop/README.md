@@ -1,6 +1,6 @@
-# FocusFlow OS — Aplicación de Escritorio (Desktop)
+# Nexus — Aplicación de Escritorio (Desktop)
 
-Este directorio contiene la arquitectura para ejecutar y compilar FocusFlow OS como aplicación nativa de escritorio para Windows, macOS y Linux.
+Este directorio contiene la arquitectura para ejecutar y compilar Nexus como aplicación nativa de escritorio para Windows, macOS y Linux.
 
 ---
 
@@ -11,7 +11,7 @@ En la carpeta raíz del proyecto encontrarás el archivo:
 Solo haz **doble clic** sobre `iniciar_escritorio.bat`. 
 Este script:
 1. Verifica e inicia el backend local (`python -m server`: API + IA) en el puerto 8081 en segundo plano. La primera vez crea `data/nexus.db` y el usuario inicial (la contraseña temporal sale en la consola si no defines `NEXUS_ADMIN_PASSWORD`).
-2. Abre FocusFlow OS en una ventana de escritorio nativa independiente (usando el motor Chromium de Edge o Chrome en modo `--app`), sin barras de URL ni distracciones del navegador.
+2. Abre Nexus en una ventana de escritorio nativa independiente (usando el motor Chromium de Edge o Chrome en modo `--app`), sin barras de URL ni distracciones del navegador.
 
 ---
 
@@ -42,3 +42,12 @@ Si deseas compilar un instalador ejecutable (`.exe` para Windows):
    ```bash
    npm run dist
    ```
+
+---
+
+## Bandeja del sistema y arranque
+
+- Cerrar la ventana **no cierra Nexus**: queda en la bandeja del sistema (junto al reloj) para que el atajo `Ctrl+Shift+Espacio` siga funcionando. Para salir del todo: clic derecho en el icono → **Salir**.
+- En el mismo menú, **Abrir al iniciar sesión** arranca Nexus con Windows (o macOS) directamente en la bandeja.
+- Los enlaces externos se abren en tu navegador, nunca dentro de la ventana de Nexus.
+- El instalador (`npm run dist`) incluye la web y el servidor en `resources/nexus`. El servidor necesita **Python** instalado con `server/requirements.txt`; sus datos se guardan en la carpeta de usuario de la app (en Windows, `%APPDATA%\FocusFlow OS` si ya existía, o `%APPDATA%\Nexus`).
