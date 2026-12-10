@@ -27,12 +27,31 @@ function jarvisWrite(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
 }
 
+// La conversación y la memoria son de cada cuenta: otra persona que entre en este dispositivo no las ve.
+// Las claves antiguas (sin usuario) pasan una vez a la primera cuenta que abre Nexus y se borran.
+function jarvisClave(base) {
+  let usuario = '';
+  try { usuario = localStorage.getItem('nexus_session_user') || ''; } catch (e) {}
+  const clave = `${base}:${usuario || 'local'}`;
+  try {
+    const antigua = localStorage.getItem(base);
+    if (antigua !== null) {
+      if (localStorage.getItem(clave) === null) localStorage.setItem(clave, antigua);
+      localStorage.removeItem(base);
+    }
+  } catch (e) {}
+  return clave;
+}
+
 defineAppMethods({
 
   // ---------- Panel ----------
   // projectId: abierto desde un proyecto («Capturar»); lo dicho va a ese proyecto
   openJarvis(projectId = null) {
     this._jarvisProyecto = projectId;
+    // Al cerrar, el foco vuelve a lo que abrió el panel (teclado y lectores de pantalla)
+    const previo = document.activeElement;
+    if (previo && previo !== document.body && !previo.closest?.('#jarvis-panel')) this._jarvisFocoPrevio = previo;
     let panel = document.getElementById('jarvis-panel');
     if (!panel) {
       panel = document.createElement('div');
@@ -50,13 +69,14 @@ defineAppMethods({
             </div>
             <div class="flex items-center gap-1">
               <button type="button" data-on-click="${accion('toggleJarvisVoice')}" id="jarvis-voice-btn" class="min-w-[44px] min-h-[44px] rounded-xl text-slate-300 hover:bg-slate-800" title="Leer respuestas en voz alta" aria-label="Leer respuestas en voz alta"></button>
+              <button type="button" data-on-click="${accion('verMemoriaJarvis')}" class="min-w-[44px] min-h-[44px] rounded-xl text-slate-300 hover:bg-slate-800" title="Lo que sé de ti" aria-label="Lo que Nexus sabe de ti">🧠</button>
               <button type="button" data-on-click="${accion('newJarvisConversation')}" class="min-w-[44px] min-h-[44px] rounded-xl text-slate-300 hover:bg-slate-800 text-xs" title="Conversación nueva" aria-label="Conversación nueva">🧹</button>
               <button type="button" data-on-click="${accion('closeJarvis')}" class="min-w-[44px] min-h-[44px] rounded-xl text-slate-300 hover:bg-slate-800" aria-label="Cerrar">✕</button>
             </div>
           </header>
           <div id="jarvis-log" class="flex-1 overflow-y-auto px-4 py-3 space-y-3 text-sm" aria-live="polite"></div>
           <form data-on-submit="${accion('enviarJarvisFormulario', '$event')}" class="flex items-end gap-2 p-3 border-t border-slate-800">
-            <button type="button" data-on-click="${accion('dictateField', 'jarvis-input')}" class="min-w-[44px] min-h-[44px] rounded-xl bg-slate-900 border border-slate-700 text-lg" aria-label="Dictar">🎙️</button>
+            <button type="button" data-on-click="${accion('dictarJarvis')}" class="min-w-[44px] min-h-[44px] rounded-xl bg-slate-900 border border-slate-700 text-lg" aria-label="Dictar y enviar" title="Habla: se envía al terminar">🎙️</button>
             <textarea id="jarvis-input" rows="1" placeholder="Ej: mañana a las 10 llamar al banco"
               data-on-enter="${accion('jarvisTeclaEnter', '$event')}"
               class="flex-1 resize-none max-h-32 px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500"></textarea>
@@ -64,6 +84,7 @@ defineAppMethods({
           </form>
         </div>`;
       panel.addEventListener('click', e => { if (e.target === panel) this.closeJarvis(); });
+      panel.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); this.closeJarvis(); } });
       document.body.appendChild(panel);
     }
     panel.classList.remove('hidden');
@@ -83,18 +104,33 @@ defineAppMethods({
   },
 
   closeJarvis() {
-    document.getElementById('jarvis-panel')?.classList.add('hidden');
+    const panel = document.getElementById('jarvis-panel');
+    const estabaAbierto = panel && !panel.classList.contains('hidden');
+    panel?.classList.add('hidden');
     document.body.classList.remove('hb-scroll-bloqueado');
     try { window.speechSynthesis?.cancel(); } catch (e) {}
+    try { this._jarvisRec?.abort(); } catch (e) {}
+    if (estabaAbierto && this._jarvisFocoPrevio?.isConnected) this._jarvisFocoPrevio.focus();
+    this._jarvisFocoPrevio = null;
+  },
+
+  // Al cerrar sesión: el panel y lo que Nexus tiene en memoria se van con la sesión.
+  // Lo guardado (claves nexus_jarvis_*:<usuario>) lo aparta o borra cuentas.js con el resto de la cuenta.
+  borrarDatosNexus() {
+    this._briefingHtml = null;
+    this._jarvisDeshacer = [];
+    this._jarvisNotaDeshacer = '';
+    this.closeJarvis();
+    document.getElementById('jarvis-panel')?.remove();
   },
 
   newJarvisConversation() {
-    jarvisWrite(JARVIS.CHAT_KEY, []);
+    jarvisWrite(jarvisClave(JARVIS.CHAT_KEY), []);
     this.renderJarvisLog();
   },
 
   jarvisHistory() {
-    const h = jarvisRead(JARVIS.CHAT_KEY, []);
+    const h = jarvisRead(jarvisClave(JARVIS.CHAT_KEY), []);
     return Array.isArray(h) ? h : [];
   },
 
@@ -119,9 +155,90 @@ defineAppMethods({
         });
       }
     }
-    if (!rows.length) rows.push(html`<p class="text-xs text-slate-500 text-center py-8">Puedes pedirme que apunte algo, que te avise, que parta una tarea o qué hacer ahora.</p>`);
+    if (!rows.length) rows.push(this.jarvisSugerencias());
     log.innerHTML = html`${rows}${extra}`;
     log.scrollTop = log.scrollHeight;
+  },
+
+  // Panel vacío: tres frases que se tocan en lugar de un párrafo. Cambian con la hora del día.
+  jarvisSugerencias() {
+    const hora = new Date().getHours();
+    const frases = hora < 12
+      ? [['¿Qué tengo hoy?', true], ['¿Qué hago ahora?', true], ['Apunta: ', false]]
+      : hora < 19
+        ? [['¿Qué hago ahora?', true], ['Apunta: ', false], ['Esta tarea se me hace grande: ', false]]
+        : [['¿Cómo me fue la semana?', true], ['Mañana a las 9 recuérdame ', false], ['Apunta: ', false]];
+    return html`<div class="py-6 text-center space-y-3">
+      <p class="text-xs text-slate-400">Habla o escribe como te salga. Por ejemplo:</p>
+      <div class="flex flex-wrap justify-center gap-2">
+        ${frases.map(([texto, enviar]) => html`<button type="button" data-on-click="${accion('usarSugerenciaJarvis', texto, enviar)}" class="min-h-[40px] px-3 rounded-full bg-slate-900 border border-slate-700 text-slate-200 text-xs hover:border-cyan-500">${enviar ? texto : `${texto.trim()}…`}</button>`)}
+      </div>
+    </div>`;
+  },
+
+  usarSugerenciaJarvis(texto, enviar) {
+    if (enviar) return this.sendJarvis(texto);
+    const campo = /** @type {HTMLTextAreaElement|null} */ (document.getElementById('jarvis-input'));
+    if (!campo) return;
+    campo.value = texto;
+    campo.focus();
+    campo.setSelectionRange(texto.length, texto.length);
+  },
+
+  // ---------- Lo que Nexus sabe de ti (memoria de este dispositivo) ----------
+  verMemoriaJarvis() {
+    const log = document.getElementById('jarvis-log');
+    if (!log) return;
+    const memoria = jarvisRead(jarvisClave(JARVIS.MEMORY_KEY), []);
+    log.innerHTML = html`<div class="space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold text-white">🧠 Lo que sé de ti</h3>
+        <button type="button" data-on-click="${accion('renderJarvisLog')}" class="min-h-[36px] px-3 rounded-xl text-xs text-slate-300 hover:bg-slate-800">← Volver</button>
+      </div>
+      <p class="text-[12px] text-slate-400">Solo en este dispositivo y en tu cuenta. Se envía a la IA al empezar cada conversación. Se borra al cerrar sesión.</p>
+      ${memoria.length ? html`<ul class="space-y-1.5">${memoria.map((dato, i) => html`<li class="flex items-start gap-2 p-2.5 rounded-xl bg-slate-900 border border-slate-800">
+          <span class="flex-1 text-[13px] text-slate-100">${dato}</span>
+          <button type="button" data-on-click="${accion('olvidarDatoJarvis', i)}" class="min-w-[36px] min-h-[36px] rounded-lg text-rose-300 hover:bg-rose-500/10" aria-label="Olvidar este dato">✕</button>
+        </li>`)}</ul>` : html`<p class="text-[13px] text-slate-300">Todavía nada. Dime por ejemplo «recuerda que los lunes trabajo desde casa».</p>`}
+    </div>`;
+  },
+
+  olvidarDatoJarvis(indice) {
+    const memoria = jarvisRead(jarvisClave(JARVIS.MEMORY_KEY), []);
+    if (!(indice >= 0 && indice < memoria.length)) return;
+    memoria.splice(indice, 1);
+    jarvisWrite(jarvisClave(JARVIS.MEMORY_KEY), memoria);
+    this.verMemoriaJarvis();
+  },
+
+  // Dictado que envía solo al terminar de hablar: un toque menos con las manos ocupadas
+  dictarJarvis() {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) return this.dictateField('jarvis-input'); // avisa en el campo de que no hay dictado
+    const campo = /** @type {HTMLTextAreaElement|null} */ (document.getElementById('jarvis-input'));
+    if (!campo || this._jarvisBusy) return;
+    try { this._jarvisRec?.abort(); } catch (e) {}
+    const rec = new SpeechRec();
+    this._jarvisRec = rec;
+    rec.lang = 'es-ES';
+    rec.continuous = false;
+    rec.interimResults = false;
+    const original = campo.placeholder;
+    campo.placeholder = '🎙️ Te escucho… se envía al terminar';
+    campo.classList.add('ring-2', 'ring-purple-500');
+    let dicho = '';
+    rec.onresult = e => { dicho = String(e.results[0][0].transcript || '').trim(); };
+    const fin = () => {
+      campo.placeholder = original;
+      campo.classList.remove('ring-2', 'ring-purple-500');
+      if (this._jarvisRec === rec) this._jarvisRec = null;
+    };
+    rec.onerror = fin;
+    rec.onend = () => {
+      fin();
+      if (dicho) this.sendJarvis(campo.value.trim() ? `${campo.value.trim()} ${dicho}` : dicho);
+    };
+    rec.start();
   },
 
   // ---------- Conversación ----------
@@ -144,6 +261,7 @@ defineAppMethods({
     if (input) input.value = '';
 
     if (this._jarvisMode === 'local') return this.runJarvisLocal(text);
+    this._jarvisDeshacer = []; // lo que se puede deshacer es solo lo de este turno
 
     let history = this.jarvisHistory();
     let restarted = false;
@@ -151,7 +269,7 @@ defineAppMethods({
     // El contexto completo (memoria, proyectos) va al empezar; después solo lo que cambia cada turno
     history.push({ role: 'user', content: [{ type: 'text', text }, { type: 'text', text: this.jarvisContext(history.length === 0) }] });
     if (restarted) this.showToast('🧹 Empecé una conversación nueva para no ir lento. Lo que te pedí recordar sigue guardado.');
-    jarvisWrite(JARVIS.CHAT_KEY, history);
+    jarvisWrite(jarvisClave(JARVIS.CHAT_KEY), history);
 
     this._jarvisBusy = true;
     const sendBtn = document.getElementById('jarvis-send');
@@ -162,7 +280,8 @@ defineAppMethods({
         const res = await fetch(`${this.NEXUS_API_BASE}/jarvis`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ messages: history })
+          // modulos: el servidor solo ofrece al modelo las herramientas de los módulos encendidos
+          body: JSON.stringify({ messages: history, modulos: this.jarvisModulosActivos() })
         });
         const body = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(body.error || `Error ${res.status}`);
@@ -170,7 +289,7 @@ defineAppMethods({
         if (body.provider === 'local') {
           // Sin IA configurada: deshacer el turno y usar el intérprete local
           history.pop();
-          jarvisWrite(JARVIS.CHAT_KEY, history);
+          jarvisWrite(jarvisClave(JARVIS.CHAT_KEY), history);
           this.setJarvisMode('local');
           return this.runJarvisLocal(text);
         }
@@ -183,7 +302,7 @@ defineAppMethods({
           // Cada tool_use necesita su tool_result o la API rechazará los siguientes turnos
           history.push({ role: 'user', content: calls.map(c => ({ type: 'tool_result', tool_use_id: c.id, content: 'No se ejecutó: la respuesta quedó incompleta.', is_error: true })) });
         }
-        jarvisWrite(JARVIS.CHAT_KEY, history);
+        jarvisWrite(jarvisClave(JARVIS.CHAT_KEY), history);
 
         if (body.stop_reason === 'refusal') {
           this.renderJarvisLog(html`<p class="text-xs text-amber-300">No puedo ayudar con eso. Prueba a decirlo de otra forma.</p>`);
@@ -195,18 +314,18 @@ defineAppMethods({
         }
 
         if (body.stop_reason !== 'tool_use' || !calls.length) {
-          this.renderJarvisLog();
+          this.renderJarvisLog(this.jarvisBotonDeshacer());
           this.speakJarvis(body.content);
           return;
         }
         // Todas las respuestas de herramientas en un único mensaje de usuario
         const results = calls.map(c => this.runJarvisTool(c));
         history.push({ role: 'user', content: results });
-        jarvisWrite(JARVIS.CHAT_KEY, history);
+        jarvisWrite(jarvisClave(JARVIS.CHAT_KEY), history);
       }
-      this.renderJarvisLog(html`<p class="text-xs text-amber-300">He hecho varias acciones seguidas y me paro aquí. ¿Sigo?</p>`);
+      this.renderJarvisLog(html`<p class="text-xs text-amber-300">He hecho varias acciones seguidas y me paro aquí. ¿Sigo?</p>${this.jarvisBotonDeshacer()}`);
     } catch (err) {
-      this.renderJarvisLog(html`<p class="text-xs text-rose-300">⚠️ ${err.message || 'Sin conexión con Nexus'}. Lo que escribiste no se ha perdido: está arriba.</p>`);
+      this.renderJarvisLog(html`<p class="text-xs text-rose-300">⚠️ ${err.message || 'Sin conexión con Nexus'}. Lo que escribiste no se ha perdido: está arriba.</p>${this.jarvisBotonDeshacer()}`);
     } finally {
       this._jarvisBusy = false;
       if (sendBtn) sendBtn.disabled = false;
@@ -215,19 +334,65 @@ defineAppMethods({
     }
   },
 
+  // Sin IA: el panel sigue abierto y dice dónde quedó lo dicho (antes se cerraba y parecía un fallo)
   runJarvisLocal(text) {
     const proyecto = this.jarvisProyecto();
-    this.closeJarvis();
+    let aviso;
     if (proyecto) {
       const ideas = CapturaParser.splitIdeas(text).map(t => CapturaParser.parseIdea(t)).filter(p => p.text);
-      ideas.forEach(p => this.addTaskFromCapture(proyecto, p, { silent: ideas.length > 1 }));
-      if (ideas.length > 1) this.showToast(`🚀 ${ideas.length} tareas a ${proyecto.name}`);
+      ideas.forEach(p => this.addTaskFromCapture(proyecto, p, { silent: true }));
       this.saveState();
-      if (this.currentView) this.render();
-      return;
+      aviso = `${ideas.length === 1 ? 'Tarea añadida' : `${ideas.length} tareas añadidas`} a ${proyecto.name}: ${text}`;
+    } else {
+      // Intérprete local existente: entiende "para <proyecto>: …", fechas y categorías sin IA
+      const [r] = this.captureThought(text, { source: 'jarvis-local', voiceRoute: true, silent: true }) || [];
+      aviso = r && r.kind === 'task' ? `Tarea en ${r.projectName}: ${text}` : `Guardado en Soltar: ${text}`;
     }
-    // Intérprete local existente: entiende "para <proyecto>: …", fechas y categorías sin IA
-    this.captureThought(text, { source: 'jarvis-local', voiceRoute: true });
+    if (this.currentView) this.render();
+    this.renderJarvisLog(html`<div class="text-[12px] text-emerald-300">✓ ${aviso}</div>`);
+  },
+
+  // Módulos opcionales encendidos: el servidor quita las herramientas de los apagados
+  jarvisModulosActivos() {
+    if (!this.moduloActivo) return [];
+    return ['habitos', 'personas', 'finanzas', 'agenda'].filter(id => this.moduloActivo(id));
+  },
+
+  // ---------- Deshacer (lo que Nexus quita o cambia en bloque) ----------
+  jarvisRestaurarItems(lista, items, campo, valor) {
+    const ahora = new Date().toISOString();
+    items.forEach(i => { i[campo] = valor; i.updatedAt = ahora; });
+    this.notaCambiada(lista);
+    this.refrescarNotas();
+  },
+
+  jarvisPoderDeshacer(texto, fn) {
+    if (!Array.isArray(this._jarvisDeshacer)) this._jarvisDeshacer = [];
+    this._jarvisDeshacer.push({ texto, fn });
+  },
+
+  jarvisBotonDeshacer() {
+    const lista = this._jarvisDeshacer || [];
+    if (!lista.length) return null;
+    return html`<div class="flex items-center gap-2 text-[12px] text-slate-300">
+      <span>${lista.length === 1 ? lista[0].texto : `${lista.length} cambios`}.</span>
+      <button type="button" data-on-click="${accion('deshacerJarvis')}" class="min-h-[36px] px-3 rounded-xl bg-slate-800 border border-slate-600 text-white font-semibold hover:bg-slate-700">↩️ Deshacer</button>
+    </div>`;
+  },
+
+  deshacerJarvis() {
+    const lista = this._jarvisDeshacer || [];
+    if (!lista.length) return;
+    this._jarvisDeshacer = [];
+    const hechos = [];
+    [...lista].reverse().forEach(d => {
+      try { d.fn(); hechos.push(d.texto); } catch (e) { console.warn('[Nexus] No se pudo deshacer', e); }
+    });
+    // Nexus se entera en el próximo mensaje para no contar algo que ya no es así
+    this._jarvisNotaDeshacer = hechos.join('; ');
+    this.saveState();
+    if (this.currentView) this.render();
+    this.renderJarvisLog(html`<div class="text-[12px] text-emerald-300">↩️ Deshecho: ${hechos.join('; ')}</div>`);
   },
 
   setJarvisMode(provider, model) {
@@ -251,6 +416,10 @@ defineAppMethods({
     // Los proyectos del Baúl nunca salen del dispositivo
     const abierto = this.jarvisProyecto();
     const linea = abierto && !abierto.inBaul ? [`Habla desde el proyecto: ${abierto.name}. Si no dice otra cosa, va ahí`] : [];
+    if (this._jarvisNotaDeshacer) {
+      linea.push(`La persona deshizo con el botón: ${this._jarvisNotaDeshacer}. Ya no es así`);
+      this._jarvisNotaDeshacer = '';
+    }
     if (!full) return `<contexto>\n${[...lines.slice(0, 2), ...linea].join('\n')}\n</contexto>`;
     lines.push(...linea);
     const listas = this.listaNotas ? NotasCore.visibles(this.listaNotas()).filter(n => n.kind === 'lista' && n.title) : [];
@@ -273,7 +442,7 @@ defineAppMethods({
         lines.push(`Agenda de hoy: ${hoy.map(e => `${e.title}${e.allDay ? '' : ` ${AgendaCore.hora(e.start)}`}`).join('; ') || 'nada'}`);
       }
     }
-    const memory = jarvisRead(JARVIS.MEMORY_KEY, []);
+    const memory = jarvisRead(jarvisClave(JARVIS.MEMORY_KEY), []);
     if (memory.length) lines.push(`Sabes de la persona: ${memory.join('; ')}`);
     return `<contexto>\n${lines.join('\n')}\n</contexto>`;
   },
@@ -368,9 +537,9 @@ defineAppMethods({
         case 'recordar_dato': {
           const dato = str(input.dato, 200);
           if (!dato) return fail('Falta el dato.');
-          const memory = jarvisRead(JARVIS.MEMORY_KEY, []).filter(m => m !== dato);
+          const memory = jarvisRead(jarvisClave(JARVIS.MEMORY_KEY), []).filter(m => m !== dato);
           memory.push(dato);
-          jarvisWrite(JARVIS.MEMORY_KEY, memory.slice(-JARVIS.MAX_MEMORY));
+          jarvisWrite(jarvisClave(JARVIS.MEMORY_KEY), memory.slice(-JARVIS.MAX_MEMORY));
           return ok(`Lo recordaré: ${dato}`);
         }
         case 'empezar_foco': {
@@ -519,7 +688,9 @@ defineAppMethods({
         case 'completar_tarea': {
           const found = this.jarvisFindTask(input.tarea, input.proyecto);
           if (!found) return fail(`No encuentro la tarea "${str(input.tarea)}" pendiente. Usa ver_tareas para ver los títulos.`);
+          const columnaAntes = found.task.column;
           this.moveTaskToColumn(found.project.id, found.task.id, 'victorias');
+          this.jarvisPoderDeshacer(`Hecha: ${found.task.title}`, () => this.moveTaskToColumn(found.project.id, found.task.id, columnaAntes));
           return ok(`Hecha: ${found.task.title} (${found.project.name}).`);
         }
         // Fases 63 a 68: cambiar cosas, no solo consultarlas
@@ -571,7 +742,9 @@ defineAppMethods({
           if (!this.moduloActivo('finanzas')) return fail('El módulo Finanzas rápidas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
           const [ultimo] = FinanzasCore.recientes(this.modVivos('expenses'), 1);
           if (!ultimo) return fail('No hay gastos.');
+          const copiaGasto = { ...ultimo };
           this.borrarGasto(ultimo.id, true);
+          this.jarvisPoderDeshacer('Último gasto quitado', () => this.modGuardar('expenses', { ...copiaGasto, deleted: false }));
           if (!this._nexusVeGastos()) return ok('Quitado el último gasto apuntado.');
           return ok(`Quitado: ${FinanzasCore.dinero(ultimo.amount)} en ${ultimo.note}.`);
         }
@@ -624,6 +797,7 @@ defineAppMethods({
           item.updatedAt = new Date().toISOString();
           this.notaCambiada(lista);
           this.refrescarNotas();
+          this.jarvisPoderDeshacer(`Quitado de ${lista.title}: ${item.text}`, () => this.jarvisRestaurarItems(lista, [item], 'deleted', false));
           return ok(`Quitado de ${lista.title}: ${item.text}`);
         }
         case 'quitar_evento': {
@@ -633,7 +807,14 @@ defineAppMethods({
           const futuros = AgendaCore.proximos(this.modVivos('events'), Date.now(), 90);
           const evento = n && (futuros.find(e => e.title.toLowerCase() === n) || futuros.find(e => e.title.toLowerCase().includes(n)));
           if (!evento) return fail(`No encuentro "${str(input.titulo)}" en la agenda.`);
-          this.borrarEvento(evento.id);
+          // Sin el aviso de borrarEvento: quedaría detrás del panel. Se deshace desde el chat.
+          const copiaEvento = { ...evento };
+          this.modBorrar('events', evento.id);
+          if (this.programarAvisosAgenda) this.programarAvisosAgenda();
+          this.jarvisPoderDeshacer(`Quitado de la agenda: ${copiaEvento.title}`, () => {
+            this.modGuardar('events', { ...copiaEvento, deleted: false });
+            if (this.programarAvisosAgenda) this.programarAvisosAgenda();
+          });
           return ok(`Quitado de la agenda: ${evento.title} (${this.formatDue(evento.start)}).`);
         }
         case 'ver_energia': {
@@ -703,6 +884,7 @@ defineAppMethods({
           hechos.forEach(i => { i.deleted = true; i.updatedAt = ahora; });
           this.notaCambiada(lista);
           this.refrescarNotas();
+          this.jarvisPoderDeshacer(`${hechos.length} quitados de ${lista.title}`, () => this.jarvisRestaurarItems(lista, hechos, 'deleted', false));
           return ok(`${hechos.length} ${hechos.length === 1 ? 'elemento quitado' : 'elementos quitados'} de ${lista.title}.`);
         }
         case 'renombrar_lista': {
@@ -720,8 +902,13 @@ defineAppMethods({
           if (!this.moduloActivo('habitos')) return fail('El módulo Hábitos está apagado. Se enciende en Repasar → Ajustes → Módulos.');
           const habito = HabitosCore.buscar(this.modVivos('habits'), input.habito);
           if (!habito) return fail(`No existe el hábito "${str(input.habito)}".`);
+          const copiaHabito = { ...habito };
           this.modBorrar('habits', habito.id);
           if (this.programarAvisosHabitos) this.programarAvisosHabitos();
+          this.jarvisPoderDeshacer(`Hábito quitado: ${copiaHabito.name}`, () => {
+            this.modGuardar('habits', { ...copiaHabito, deleted: false });
+            if (this.programarAvisosHabitos) this.programarAvisosHabitos();
+          });
           return ok(`Hábito quitado: ${habito.name}.`);
         }
         case 'quitar_persona': {
@@ -730,9 +917,14 @@ defineAppMethods({
           if (!persona) return fail(PersonasCore.noEncontrada(this.modVivos('people'), input.persona));
           // Quitar pide el nombre tal cual: «Ana» nunca quita a «Ana García» por error
           if (persona.name.trim().toLowerCase() !== str(input.persona).trim().toLowerCase()) return fail(`¿Te refieres a ${persona.name}? Para quitar a alguien dime su nombre completo.`);
+          const copiaPersona = { ...persona };
           this.modBorrar('people', persona.id);
           if (this.programarAvisosPersonas) this.programarAvisosPersonas();
-          if (this.restaurarPersona) this.showToast(`Quitado: ${persona.name}`, () => this.restaurarPersona(persona), 'Deshacer');
+          // Deshacer desde el chat (un aviso quedaría detrás del panel)
+          this.jarvisPoderDeshacer(`${copiaPersona.name} quitada de Personas`, () => {
+            if (this.restaurarPersona) this.restaurarPersona(copiaPersona);
+            else this.modGuardar('people', { ...copiaPersona, deleted: false });
+          });
           return ok(`${persona.name} ya no está en Personas.`);
         }
         // Fases 93 a 101
@@ -755,6 +947,7 @@ defineAppMethods({
           pend.forEach(i => { i.done = true; i.updatedAt = ahora; });
           this.notaCambiada(lista);
           this.refrescarNotas();
+          this.jarvisPoderDeshacer(`${pend.length} marcados en ${lista.title}`, () => this.jarvisRestaurarItems(lista, pend, 'done', false));
           return ok(`${pend.length} hechos en ${lista.title}.`);
         }
         case 'ultima_vez_persona': {
@@ -814,7 +1007,16 @@ defineAppMethods({
           const todas = (this.listaNotas() || []).filter(x => x && !x.deleted && !x.inBaul && x.kind === 'lista');
           const lista = n && (todas.find(x => String(x.title || '').toLowerCase() === n) || todas.find(x => String(x.title || '').toLowerCase().includes(n)));
           if (!lista) return fail(`No existe la lista "${str(input.lista)}".`);
-          lista[archivar ? 'archived' : 'pinned'] = valor;
+          const campo = archivar ? 'archived' : 'pinned';
+          const antes = !!lista[campo];
+          lista[campo] = valor;
+          if (antes !== valor) {
+            this.jarvisPoderDeshacer(`${lista.title}: ${archivar ? (valor ? 'archivada' : 'recuperada') : (valor ? 'fijada' : 'sin fijar')}`, () => {
+              lista[campo] = antes;
+              this.notaCambiada(lista, { meta: true });
+              this.refrescarNotas();
+            });
+          }
           this.notaCambiada(lista, { meta: true });
           this.refrescarNotas();
           return ok(`${lista.title}: ${archivar ? (valor ? 'archivada' : 'recuperada') : (valor ? 'fijada arriba' : 'ya no está fijada')}.`);
