@@ -1496,12 +1496,12 @@
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-1.5">
               <span class="text-base">🔔</span>
-              <h4 class="font-bold">Notificaciones del Sistema (PC y Celular)</h4>
+              <h4 class="font-bold">Avisos</h4>
             </div>
             <span id="notification-permission-badge" class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-800 text-slate-400">Verificando...</span>
           </div>
           <p class="theme-text-muted">
-            Recibe alertas sonoras y del sistema para pensamientos críticos (🔴 Fuego) y recordatorios de ideas sin clasificar.
+            Nexus te avisa de lo que programaste y, una sola vez, de cada pensamiento urgente (🔴 Fuego).
           </p>
           <div class="flex items-center gap-2 pt-1">
             <button id="notification-toggle-btn" data-on-click='["requestNotificationPermission", true]' class="flex-1 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-semibold transition flex items-center justify-center gap-1.5 shadow-sm">
@@ -1512,12 +1512,16 @@
             </button>
           </div>
           <div class="pt-2 border-t theme-border space-y-2">
-            <p class="theme-text-muted">Con la app <strong>cerrada</strong>, el servidor te avisa de los recordatorios programados (Web Push).</p>
+            <p class="theme-text-muted">Para que lleguen también con la app <strong>cerrada</strong>, actívalos en cada dispositivo.</p>
             <div class="flex items-center gap-2">
-              <button type="button" id="push-enable-btn" data-on-click='["enableBackgroundPush"]' class="flex-1 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition text-xs">📲 Activar avisos con la app cerrada</button>
-              <button type="button" data-on-click='["testBackgroundPush"]' class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold transition text-xs" title="Enviar un aviso de prueba desde el servidor" aria-label="Enviar un aviso de prueba desde el servidor">🧪 Probar</button>
+              <button type="button" id="push-enable-btn" data-on-click='["enableBackgroundPush"]' class="flex-1 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition text-xs">📲 Avisarme en este dispositivo</button>
+              <button type="button" data-on-click='["testBackgroundPush"]' class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold transition text-xs" title="Mandarme un aviso de prueba con la app cerrada" aria-label="Mandarme un aviso de prueba con la app cerrada">🧪 Probar</button>
             </div>
             <p id="push-status" class="text-[11px] theme-text-muted" role="status" aria-live="polite"></p>
+            <details id="push-proximos-box">
+              <summary class="cursor-pointer font-semibold" data-on-click='["cargarProximosAvisos"]'>🗓️ Próximos avisos</summary>
+              <ul id="push-proximos" class="mt-2 space-y-1.5" aria-live="polite"></ul>
+            </details>
           </div>
         </div>
 
@@ -1674,12 +1678,6 @@
                 </button>
               </div>
 
-              <div class="pt-1 border-t border-slate-800/80 flex items-center justify-between text-[10px]">
-                <span class="text-slate-400">¿Envío rápido sin credenciales?</span>
-                <button data-on-click='["openDirectGmailWeb"]' class="text-indigo-400 hover:text-indigo-300 font-semibold flex items-center gap-1">
-                  <span>🌐</span> Redactar en Gmail Web ↗
-                </button>
-              </div>
             </div>
           </div>
 
@@ -2012,22 +2010,19 @@
   </div>
 
   <!-- 8.1 MODAL: PROGRAMAR RECORDATORIO POR CORREO GOOGLE (GMAIL SMTP / WEB) -->
-  <div id="modal-schedule-email" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+  <div id="modal-schedule-email" role="dialog" aria-modal="true" aria-labelledby="schedule-email-heading" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
     <div class="theme-card border rounded-3xl max-w-md w-full p-6 shadow-2xl relative fade-enter text-left">
       <div class="flex items-start justify-between mb-4 pb-3 border-b theme-border">
         <div class="flex items-center gap-3">
           <div class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-indigo-600 to-blue-500 text-white flex items-center justify-center text-xl font-bold shadow-lg shadow-indigo-500/30">
-            📧
+            🔔
           </div>
           <div>
-            <h3 class="text-base font-display font-extrabold flex items-center gap-2">
-              <span>Recordatorio Google Mail</span>
-              <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">Humo Índigo</span>
-            </h3>
-            <p class="text-[11px] theme-text-muted">Aviso diferido por correo para tareas pendientes</p>
+            <h3 id="schedule-email-heading" class="text-base font-display font-extrabold">¿Cuándo te lo recuerdo?</h3>
+            <p class="text-[11px] theme-text-muted">Te aviso en tus dispositivos, aunque la app esté cerrada.</p>
           </div>
         </div>
-        <button data-on-click='["closeModal", "modal-schedule-email"]' class="w-8 h-8 rounded-full theme-card-subtle theme-text-muted hover:text-white flex items-center justify-center text-sm">✕</button>
+        <button data-on-click='["closeModal", "modal-schedule-email"]' aria-label="Cerrar" class="w-8 h-8 rounded-full theme-card-subtle theme-text-muted hover:text-white flex items-center justify-center text-sm">✕</button>
       </div>
 
       <div class="space-y-3.5 text-xs">
@@ -2035,60 +2030,56 @@
         <input type="hidden" id="schedule-email-project-id" />
         
         <div class="p-3 rounded-2xl bg-indigo-950/20 border border-indigo-500/30">
-          <span class="text-[10px] font-mono font-bold text-indigo-400 uppercase block mb-1">Tarea a Notificar</span>
+          <span class="text-[10px] font-bold text-indigo-400 uppercase block mb-1">Recordar</span>
           <p id="schedule-email-task-title" class="font-semibold text-sm text-white leading-snug"></p>
         </div>
 
         <div>
-          <label class="block font-semibold text-slate-300 mb-1.5">Atajos rápidos de tiempo:</label>
+          <span class="block font-semibold theme-text-muted mb-1.5">Elige un momento:</span>
           <div class="grid grid-cols-2 gap-2">
             <button type="button" data-on-click='["setScheduleEmailPreset", 15]' class="p-2.5 rounded-xl border border-slate-700 bg-slate-900/90 hover:bg-indigo-600/20 hover:border-indigo-500/50 text-slate-200 transition text-left">
               <span class="font-bold block text-xs">⏱️ En 15 minutos</span>
-              <span class="text-[10px] text-slate-400">Micro-pausa de café</span>
+              <span class="text-[10px] text-slate-400">Para no olvidarlo ahora</span>
             </button>
             <button type="button" data-on-click='["setScheduleEmailPreset", 60]' class="p-2.5 rounded-xl border border-slate-700 bg-slate-900/90 hover:bg-indigo-600/20 hover:border-indigo-500/50 text-slate-200 transition text-left">
               <span class="font-bold block text-xs">⏳ En 1 hora</span>
-              <span class="text-[10px] text-slate-400">Siguiente bloque</span>
+              <span class="text-[10px] text-slate-400">Al terminar lo de ahora</span>
             </button>
             <button type="button" data-on-click='["setScheduleEmailPreset", "tonight"]' class="p-2.5 rounded-xl border border-slate-700 bg-slate-900/90 hover:bg-indigo-600/20 hover:border-indigo-500/50 text-slate-200 transition text-left">
               <span class="font-bold block text-xs">🌙 Esta noche (8:00 PM)</span>
-              <span class="text-[10px] text-slate-400">Cierre del día</span>
+              <span class="text-[10px] text-slate-400">Antes de cerrar el día</span>
             </button>
             <button type="button" data-on-click='["setScheduleEmailPreset", "tomorrow_9am"]' class="p-2.5 rounded-xl border border-slate-700 bg-slate-900/90 hover:bg-indigo-600/20 hover:border-indigo-500/50 text-slate-200 transition text-left">
               <span class="font-bold block text-xs">🌅 Mañana (9:00 AM)</span>
-              <span class="text-[10px] text-slate-400">Arranque matutino</span>
+              <span class="text-[10px] text-slate-400">Para empezar el día</span>
             </button>
           </div>
         </div>
 
-        <div>
-          <label class="block font-semibold text-slate-300 mb-1">O selecciona fecha y hora exacta:</label>
-          <input type="datetime-local" id="schedule-email-dt" class="w-full px-3 py-2 rounded-xl bg-slate-950/80 border border-slate-700 font-mono text-xs text-white focus:ring-1 focus:ring-indigo-500 outline-none" />
-        </div>
+        <details>
+          <summary class="cursor-pointer font-semibold theme-text-muted">Otra hora…</summary>
+          <label for="schedule-email-dt" class="sr-only">Fecha y hora del aviso</label>
+          <input type="datetime-local" id="schedule-email-dt" data-on-change='["actualizarResumenAviso"]' data-on-input='["actualizarResumenAviso"]' class="mt-2 w-full px-3 py-2 rounded-xl bg-slate-950/80 border border-slate-700 text-xs text-white focus:ring-1 focus:ring-indigo-500 outline-none" />
+        </details>
+        <p id="schedule-email-resumen" class="text-sm font-semibold" role="status" aria-live="polite"></p>
 
-        <label class="flex items-center gap-2 cursor-pointer">
-          <input type="checkbox" id="schedule-push-toggle" checked class="rounded text-indigo-600 focus:ring-0">
-          <span class="font-semibold text-slate-200">📲 Avisarme también con notificación en mis dispositivos</span>
-        </label>
+        <input type="checkbox" id="schedule-push-toggle" checked class="hidden" aria-hidden="true" tabindex="-1">
 
-        <div>
-          <label class="block font-semibold text-slate-300 mb-1">Correo destinatario (opcional):</label>
+        <div id="schedule-email-correo" class="hidden">
+          <label for="schedule-email-recipient" class="block font-semibold theme-text-muted mb-1">Mandarlo también por correo (opcional):</label>
           <input type="email" id="schedule-email-recipient" placeholder="tu_correo@gmail.com" class="w-full px-3 py-2 rounded-xl bg-slate-950/80 border border-slate-700 text-xs text-white placeholder-slate-500 focus:ring-1 focus:ring-indigo-500 outline-none" />
         </div>
 
-        <div id="schedule-email-feedback" class="hidden p-2 rounded-xl text-[11px] font-mono"></div>
+        <div id="schedule-email-feedback" class="hidden p-2 rounded-xl text-[11px]" role="alert"></div>
       </div>
 
-      <div class="flex items-center justify-between gap-2 mt-5 pt-3 border-t theme-border">
-        <button data-on-click='["openDirectGmailWebFromModal"]' class="px-3 py-2 rounded-xl border border-slate-700 text-slate-300 hover:text-white text-xs font-semibold flex items-center gap-1 transition" title="Redactar inmediatamente en Gmail Web" aria-label="Redactar inmediatamente en Gmail Web">
-          <span>🌐</span> Abrir en Gmail Web
-        </button>
+      <div class="flex items-center justify-end gap-2 mt-5 pt-3 border-t theme-border">
         <div class="flex items-center gap-2">
           <button data-on-click='["closeModal", "modal-schedule-email"]' class="px-3 py-2 rounded-xl theme-card-subtle text-xs font-semibold theme-text-muted hover:text-white transition">
             Cancelar
           </button>
           <button data-on-click='["confirmScheduleEmail"]' class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs transition shadow-md shadow-indigo-600/30 flex items-center gap-1.5">
-            <span>⚡</span> Programar Aviso
+            Recuérdamelo
           </button>
         </div>
       </div>

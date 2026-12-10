@@ -84,6 +84,7 @@ class NexusHiveBrainApp {
     this.navigate(this.currentView);
     this.checkBackendConnection();
     this.initGoogleMailStatus();
+    this.revisarEstadoPush();
     this.initNotifications();
     this.initDesktopInstallPrompt();
     this.initAhorroBateria();
@@ -247,7 +248,7 @@ class NexusHiveBrainApp {
   // Un borrado que no llega al servidor (sin red) se guarda y se repite al sincronizar; si no,
   // el siguiente sync volvería a traer lo borrado.
   deleteOnServer(kind, id) {
-    const paths = { pensadero: `/pensadero/${id}`, task: `/tasks/${id}`, project: `/projects/${id}` };
+    const paths = { pensadero: `/pensadero/${id}`, task: `/tasks/${id}`, project: `/projects/${id}`, aviso: `/push/reminders/${id}` };
     if (!id || !paths[kind]) return;
     const enqueue = () => {
       if (!Array.isArray(this.state.pendingDeletes)) this.state.pendingDeletes = [];
@@ -271,7 +272,7 @@ class NexusHiveBrainApp {
   }
 
   async flushDeletionQueue() {
-    const paths = { pensadero: 'pensadero', task: 'tasks', project: 'projects' };
+    const paths = { pensadero: 'pensadero', task: 'tasks', project: 'projects', aviso: 'push/reminders' };
     for (const d of [...(this.state.pendingDeletes || [])]) {
       try {
         const r = await fetch(`${this.API_BASE}/${paths[d.kind]}/${d.id}`, { method: 'DELETE' });
@@ -436,22 +437,30 @@ class NexusHiveBrainApp {
     setTimeout(() => this.checkThoughtsForNotifications(true), 8000);
   }
 
+  // «Los avisos se ofrecen una vez y no insisten» (docs/PRODUCTO.md): cada pensamiento Fuego avisa una sola vez
+  // y lo de «sin clasificar» como mucho una vez al día. Sin el texto del pensamiento: se ve en la pantalla bloqueada.
   checkThoughtsForNotifications(initialCheck = false) {
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
 
     const items = this.state.pensadero || [];
-    const redUrgent = items.filter(p => p.category === 'humo_rojo' && !p.isResolved);
+    let avisados = [];
+    try { avisados = JSON.parse(localStorage.getItem('nexus_fuego_avisados') || '[]'); } catch (e) {}
+    const abiertos = items.filter(p => p.category === 'humo_rojo' && !p.isResolved);
+    const nuevos = abiertos.filter(p => !avisados.includes(p.id));
     const unclassified = items.filter(p => (!p.category || p.category === 'humo_general') && !p.isResolved);
+    const hoy = new Date().toDateString();
 
-    if (redUrgent.length > 0) {
-      this.sendSystemNotification(`🚨 Alerta Fuego: ${redUrgent.length} tarea(s) crítica(s)`, {
-        body: `Hay ${redUrgent.length} pensamiento(s) urgente(s) sin resolver: "${redUrgent[0].content.slice(0, 50)}..."`,
-        tag: 'sentinel-rojo',
-        requireInteraction: true
+    if (nuevos.length > 0) {
+      // Solo se guardan los que siguen abiertos: la lista no crece sin fin
+      localStorage.setItem('nexus_fuego_avisados', JSON.stringify(abiertos.map(p => p.id)));
+      this.sendSystemNotification(nuevos.length === 1 ? '🔴 Tienes algo urgente' : `🔴 Tienes ${nuevos.length} cosas urgentes`, {
+        body: 'Ábrelo cuando puedas. No te lo volveré a recordar.',
+        tag: 'sentinel-rojo'
       });
-    } else if (unclassified.length >= 3 && !initialCheck) {
-      this.sendSystemNotification(`✨ Pensadero: ${unclassified.length} ideas sin clasificar`, {
-        body: `Tienes ${unclassified.length} pensamientos en el Orbe listos para canalizar a tus proyectos.`,
+    } else if (unclassified.length >= 3 && !initialCheck && localStorage.getItem('nexus_aviso_sin_clasificar') !== hoy) {
+      localStorage.setItem('nexus_aviso_sin_clasificar', hoy);
+      this.sendSystemNotification(`✨ ${unclassified.length} ideas por ordenar`, {
+        body: 'Cuando tengas un rato, pásalas a sus proyectos.',
         tag: 'sentinel-unclassified'
       });
     }

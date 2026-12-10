@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nexus-orb-v3.42';
+const CACHE_NAME = 'nexus-orb-v3.43';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -64,7 +64,8 @@ const ASSETS_TO_CACHE = [
   './assets/nexus_core.jpg',
   './assets/icon-192.png',
   './assets/icon-512.png',
-  './assets/icon-maskable.png'
+  './assets/icon-maskable.png',
+  './assets/logo_icon_sin_bk.png'
 ];
 
 self.addEventListener('install', event => {
@@ -168,6 +169,7 @@ self.addEventListener('push', event => {
           body: data.body || 'Recordatorio de enfoque',
           icon: './assets/logo_icon_sin_bk.png',
           badge: './favicon.svg',
+          tag: data.tag || undefined, // el mismo aviso no se apila dos veces
           data: data.data || { url: './index.html' }
         })
       );
