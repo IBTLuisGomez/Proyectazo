@@ -10,7 +10,7 @@ defineAppMethods({
       { view: 'hacer', icon: '⚡', label: 'Tareas' },
       { view: 'notas', icon: '📝', label: 'Listas' },
       { view: 'hoy', icon: '💼', label: 'Proyectos' },
-      { view: 'freeform', icon: '🎨', label: 'Ideas' },
+      { view: 'freeform', icon: '🎨', label: 'Lienzo' },
       { view: 'bitacora', icon: '📜', label: 'Historial' },
       ...this.fichasDeModulos(),
       { view: 'baul', icon: '🔒', label: 'Baúl' },

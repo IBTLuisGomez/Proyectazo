@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#1e293b" id="theme-color-meta" />
   <script src="js/arranque.js"></script>
   <meta name="description" content="Hive Brain — Ecosistema Cognitivo TDAH: Sistema de gestión multiproyecto diseñado para TDAH con orbe 3D, Ruido Marrón y Modo Zen." />
-  <title>Hive Brain — Ecosistema Cognitivo TDAH</title>
+  <title>Nexus</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" href="assets/logo_icon_sin_bk.png" />
   <link rel="apple-touch-icon" href="assets/logo_icon_sin_bk.png" />
@@ -1043,8 +1043,8 @@
             🔮
           </div>
           <div class="text-left">
-            <h3 class="text-sm font-display font-bold text-white">Gadget del Pensadero</h3>
-            <p class="text-[10px] text-cyan-400 font-mono">Mantén presionado para hablar y vaciar al orbe</p>
+            <h3 class="text-sm font-display font-bold text-white">Soltar rápido</h3>
+            <p class="text-[10px] text-cyan-400 font-mono">Mantén pulsado para hablar o escribe. Yo lo clasifico.</p>
           </div>
         </div>
         <button data-on-click='["closeModal", "nexus-orbe-quick-gadget-modal"]' class="w-7 h-7 rounded-full theme-card-subtle theme-text-muted hover:text-white flex items-center justify-center text-xs">✕</button>
@@ -1077,44 +1077,6 @@
           </div>
         </div>
 
-        <!-- Selector de Humo Neón (Categoría Cognitiva) -->
-        <div>
-          <span class="block text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">Color de Humo en el Orbe</span>
-          <div class="grid grid-cols-3 sm:grid-cols-5 gap-1.5 text-xs">
-            <button type="button" data-on-click='["selectGadgetSmoke", "humo_general"]' class="gadget-smoke-btn p-2 rounded-xl border border-cyan-500/50 bg-cyan-500/20 text-cyan-300 ring-2 ring-cyan-400 flex flex-col items-center gap-0.5" data-smoke="humo_general">
-              <span>✨</span> <span class="text-[10px] font-bold">General</span>
-            </button>
-            <button type="button" data-on-click='["selectGadgetSmoke", "humo_blanco"]' class="gadget-smoke-btn p-2 rounded-xl border border-slate-700 bg-slate-900/60 hover:bg-slate-800 flex flex-col items-center gap-0.5" data-smoke="humo_blanco">
-              <span>⚪</span> <span class="text-[10px]">Soltar</span>
-            </button>
-            <button type="button" data-on-click='["selectGadgetSmoke", "humo_rojo"]' class="gadget-smoke-btn p-2 rounded-xl border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 flex flex-col items-center gap-0.5" data-smoke="humo_rojo">
-              <span>🔴</span> <span class="text-[10px]">Urgencia</span>
-            </button>
-            <button type="button" data-on-click='["selectGadgetSmoke", "humo_dorado"]' class="gadget-smoke-btn p-2 rounded-xl border border-amber-500/50 bg-amber-500/10 hover:bg-amber-500/20 flex flex-col items-center gap-0.5" data-smoke="humo_dorado">
-              <span>🟡</span> <span class="text-[10px] font-bold">Idea</span>
-            </button>
-            <button type="button" data-on-click='["selectGadgetSmoke", "humo_azul"]' class="gadget-smoke-btn p-2 rounded-xl border border-blue-500/40 bg-blue-500/10 hover:bg-blue-500/20 flex flex-col items-center gap-0.5" data-smoke="humo_azul">
-              <span>🔵</span> <span class="text-[10px]">Foco</span>
-            </button>
-            <button type="button" data-on-click='["selectGadgetSmoke", "humo_verde"]' class="gadget-smoke-btn p-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 flex flex-col items-center gap-0.5" data-smoke="humo_verde">
-              <span>🟢</span> <span class="text-[10px]">Salud</span>
-            </button>
-            <button type="button" data-on-click='["selectGadgetSmoke", "humo_purpura"]' class="gadget-smoke-btn p-2 rounded-xl border border-purple-500/40 bg-purple-500/10 hover:bg-purple-500/20 flex flex-col items-center gap-0.5" data-smoke="humo_purpura">
-              <span>🟣</span> <span class="text-[10px]">CRM</span>
-            </button>
-            <button type="button" data-on-click='["selectGadgetSmoke", "humo_naranja"]' class="gadget-smoke-btn p-2 rounded-xl border border-orange-500/40 bg-orange-500/10 hover:bg-orange-500/20 flex flex-col items-center gap-0.5" data-smoke="humo_naranja">
-              <span>🟠</span> <span class="text-[10px]">Dinero</span>
-            </button>
-            <button type="button" data-on-click='["selectGadgetSmoke", "humo_ceniza"]' class="gadget-smoke-btn p-2 rounded-xl border border-slate-700 bg-slate-800/40 hover:bg-slate-800 flex flex-col items-center gap-0.5" data-smoke="humo_ceniza">
-              <span>🔘</span> <span class="text-[10px]">Someday</span>
-            </button>
-            <button type="button" data-on-click='["selectGadgetSmoke", "humo_tarea"]' class="gadget-smoke-btn p-2 rounded-xl border border-indigo-500/40 bg-indigo-500/10 hover:bg-indigo-500/20 flex flex-col items-center gap-0.5" data-smoke="humo_tarea">
-              <span>☑️</span> <span class="text-[10px]">Tarea</span>
-            </button>
-          </div>
-          <input type="hidden" id="gadget-smoke-category" value="humo_general" />
-        </div>
-
         <!-- Banner de Feedback Dinámico -->
         <div id="gadget-feedback-banner" class="hidden p-2.5 rounded-xl bg-purple-500/15 border border-purple-500/30 text-purple-300 text-xs text-center font-mono"></div>
       </div>
@@ -1125,7 +1087,7 @@
           Cerrar
         </button>
         <button data-on-click='["submitGadgetDump"]' class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 via-indigo-600 to-cyan-500 hover:brightness-110 text-white font-display font-extrabold text-xs shadow-lg shadow-purple-500/30 active:scale-95 transition flex items-center justify-center gap-2">
-          <span>🔮</span> <span>Lanzar al Orbe de Cristal</span> <span>✨</span>
+          <span>Soltar</span>
         </button>
       </div>
     </div>
@@ -1202,7 +1164,7 @@
                 <span>🎙️</span> Dictar avance
               </button>
             </div>
-            <textarea id="checkout-achievement" rows="2" required placeholder="Ej: Definí el esquema inicial de datos..."
+            <textarea id="checkout-achievement" rows="2" required maxlength="2000" placeholder="Ej: Definí el esquema inicial de datos..."
               class="w-full px-3.5 py-2.5 rounded-xl theme-card-subtle border theme-border text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"></textarea>
           </div>
 
@@ -1216,7 +1178,7 @@
                 <span>🎙️</span> Dictar hilo
               </button>
             </div>
-            <input type="text" id="checkout-next-action" required placeholder="Ej: Crear el controlador REST para la entidad..."
+            <input type="text" id="checkout-next-action" required maxlength="2000" placeholder="Ej: Crear el controlador REST para la entidad..."
               class="w-full px-3.5 py-2.5 rounded-xl theme-card-subtle border theme-border text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
             <p class="text-[11px] theme-text-muted mt-1">La llave que tu yo del futuro jalará en 5 segundos sin pensar.</p>
           </div>
@@ -1359,91 +1321,97 @@
                 class="w-full text-center px-2 py-2.5 rounded-xl theme-card-subtle border theme-border text-lg" />
             </div>
             <div>
-              <label class="block text-xs font-bold mb-1">Nombre del Proyecto <span class="text-brand-500">*</span></label>
-              <input type="text" id="project-form-name" required placeholder="Ej: Rediseño de Plataforma Web"
+              <label class="block text-xs font-bold mb-1">Nombre <span class="text-brand-500">*</span></label>
+              <input type="text" id="project-form-name" required maxlength="120" placeholder="Ej: Rediseño de Plataforma Web"
                 class="w-full px-3.5 py-2.5 rounded-xl theme-card-subtle border theme-border text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
             </div>
           </div>
 
-          <div>
-            <label for="project-form-description" class="block text-xs font-bold mb-1">Descripción</label>
-            <textarea id="project-form-description" rows="3" maxlength="600" placeholder="¿De qué va este proyecto? Contexto para tu yo del futuro: para quién es, qué lo hace importante, enlaces…"
-              class="w-full px-3.5 py-2 rounded-xl theme-card-subtle border theme-border text-xs leading-relaxed focus:outline-none focus:ring-2 focus:ring-brand-500"></textarea>
-          </div>
+
+
+
 
           <div>
-            <label class="block text-xs font-bold mb-1">Color representativo</label>
-            <div class="flex items-center gap-2 flex-wrap" id="project-color-picker"></div>
-            <div class="flex items-center gap-2 mt-2">
-              <label for="project-form-color-custom" class="text-[11px] theme-text-muted">Otro color:</label>
-              <input type="color" id="project-form-color-custom" value="#10b981" data-on-input='["selectProjectColor", "$value"]'
-                class="w-9 h-7 rounded-lg border theme-border cursor-pointer bg-transparent p-0" title="Elegir cualquier color" />
-              <span id="project-form-color-hex" class="text-[11px] font-mono theme-text-muted">#10b981</span>
-            </div>
-            <input type="hidden" id="project-form-color" value="#10b981" />
-          </div>
-
-          <div>
-            <label class="block text-xs font-bold mb-1">Objetivo principal en 1 frase</label>
-            <input type="text" id="project-form-objective" placeholder="Ej: Lanzar versión Beta accesible para los primeros 20 clientes"
+            <label class="block text-xs font-bold mb-1">Primer paso (opcional)</label>
+            <input type="text" id="project-form-next-action" maxlength="200" placeholder="Ej: Armar el índice de contenidos del entregable"
               class="w-full px-3.5 py-2 rounded-xl theme-card-subtle border theme-border text-xs focus:outline-none focus:ring-2 focus:ring-brand-500" />
           </div>
-
-          <div>
-            <label class="block text-xs font-bold mb-1">Primera Próxima Acción (concreta)</label>
-            <input type="text" id="project-form-next-action" placeholder="Ej: Armar el índice de contenidos del entregable"
-              class="w-full px-3.5 py-2 rounded-xl theme-card-subtle border theme-border text-xs focus:outline-none focus:ring-2 focus:ring-brand-500" />
-          </div>
-
-          <div>
-            <label for="project-form-keywords" class="block text-xs font-bold mb-1">Palabras clave para enviar ideas aquí</label>
-            <input type="text" id="project-form-keywords" placeholder="Ej: landing, cliente, factura"
-              class="w-full px-3.5 py-2 rounded-xl theme-card-subtle border theme-border text-xs focus:outline-none focus:ring-2 focus:ring-brand-500" />
-            <p class="text-[11px] theme-text-muted mt-1">Separadas por comas. Si dices o escribes una, Nexus manda el pensamiento a este proyecto. El nombre ya cuenta.</p>
-          </div>
-
-          <div>
-            <label for="project-form-ambito" class="block text-xs font-bold mb-1">Contexto (filtra «Ahora»)</label>
-            <select id="project-form-ambito" class="w-full px-3 py-2 rounded-xl theme-card-subtle border theme-border text-xs font-semibold">
-              <option value="">🌐 Sin contexto</option>
-              <option value="trabajo">💼 Trabajo</option>
-              <option value="estudio">🎓 Estudio</option>
-              <option value="casa">🏠 Casa</option>
-              <option value="personal">🌿 Personal</option>
-            </select>
-          </div>
-
-          <div class="grid grid-cols-2 gap-3">
+          <!-- Lo demás es opcional: plegado para que crear un proyecto sean dos campos -->
+          <details id="project-form-mas" class="rounded-2xl border theme-border p-3">
+            <summary class="text-xs font-bold cursor-pointer select-none min-h-[32px] flex items-center">Más detalles (objetivo, descripción, color, estado…)</summary>
+            <div class="space-y-4 mt-3">
             <div>
-              <label class="block text-xs font-bold mb-1">Estado</label>
-              <select id="project-form-status" class="w-full px-3 py-2 rounded-xl theme-card-subtle border theme-border text-xs font-semibold">
-                <option value="en_ejecucion">🔥 En Ejecución (Foco Inmediato - Máx. 3)</option>
-                <option value="activo">⚡ Activo (En Radar - Ilimitados)</option>
-                <option value="pausado">🟡 En Incubadora (pausado sin culpa)</option>
-                <option value="idea">🔵 Chispa / Idea</option>
-                <option value="completado">🟣 Completado</option>
-              </select>
+              <label class="block text-xs font-bold mb-1">Objetivo en una frase</label>
+              <input type="text" id="project-form-objective" maxlength="200" placeholder="Ej: Lanzar versión Beta accesible para los primeros 20 clientes"
+                class="w-full px-3.5 py-2 rounded-xl theme-card-subtle border theme-border text-xs focus:outline-none focus:ring-2 focus:ring-brand-500" />
             </div>
             <div>
-              <label class="block text-xs font-bold mb-1">Nivel de Energía</label>
-              <select id="project-form-energy" class="w-full px-3 py-2 rounded-xl theme-card-subtle border theme-border text-xs font-semibold">
-                <option value="baja">⚡ Baja energía (Quick wins)</option>
-                <option value="media">💡 Energía media</option>
-                <option value="alta">🔥 Alta energía (Deep work)</option>
+              <label for="project-form-description" class="block text-xs font-bold mb-1">Descripción</label>
+              <textarea id="project-form-description" rows="3" maxlength="600" placeholder="¿De qué va este proyecto? Contexto para tu yo del futuro: para quién es, qué lo hace importante, enlaces…"
+                class="w-full px-3.5 py-2 rounded-xl theme-card-subtle border theme-border text-xs leading-relaxed focus:outline-none focus:ring-2 focus:ring-brand-500"></textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-bold mb-1">Color representativo</label>
+              <div class="flex items-center gap-2 flex-wrap" id="project-color-picker"></div>
+              <div class="flex items-center gap-2 mt-2">
+                <label for="project-form-color-custom" class="text-[11px] theme-text-muted">Otro color:</label>
+                <input type="color" id="project-form-color-custom" value="#10b981" data-on-input='["selectProjectColor", "$value"]'
+                  class="w-9 h-7 rounded-lg border theme-border cursor-pointer bg-transparent p-0" title="Elegir cualquier color" />
+                <span id="project-form-color-hex" class="text-[11px] font-mono theme-text-muted">#10b981</span>
+              </div>
+              <input type="hidden" id="project-form-color" value="#10b981" />
+            </div>
+            <div>
+              <label for="project-form-keywords" class="block text-xs font-bold mb-1">Palabras clave para enviar ideas aquí</label>
+              <input type="text" id="project-form-keywords" placeholder="Ej: landing, cliente, factura"
+                class="w-full px-3.5 py-2 rounded-xl theme-card-subtle border theme-border text-xs focus:outline-none focus:ring-2 focus:ring-brand-500" />
+              <p class="text-[11px] theme-text-muted mt-1">Separadas por comas. Si dices o escribes una, Nexus manda el pensamiento a este proyecto. El nombre ya cuenta.</p>
+            </div>
+
+            <div>
+              <label for="project-form-ambito" class="block text-xs font-bold mb-1">Contexto (filtra «Ahora»)</label>
+              <select id="project-form-ambito" class="w-full px-3 py-2 rounded-xl theme-card-subtle border theme-border text-xs font-semibold">
+                <option value="">🌐 Sin contexto</option>
+                <option value="trabajo">💼 Trabajo</option>
+                <option value="estudio">🎓 Estudio</option>
+                <option value="casa">🏠 Casa</option>
+                <option value="personal">🌿 Personal</option>
               </select>
             </div>
-          </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold mb-1">Estado</label>
+                <select id="project-form-status" class="w-full px-3 py-2 rounded-xl theme-card-subtle border theme-border text-xs font-semibold">
+                  <option value="en_ejecucion">🔥 En marcha (máx. 3)</option>
+                  <option value="activo">⚡ Activo</option>
+                  <option value="pausado">🟡 En pausa, sin culpa</option>
+                  <option value="idea">🔵 Idea</option>
+                  <option value="completado">🟣 Completado</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold mb-1">Energía que pide</label>
+                <select id="project-form-energy" class="w-full px-3 py-2 rounded-xl theme-card-subtle border theme-border text-xs font-semibold">
+                  <option value="baja">🪫 Baja</option>
+                  <option value="media">🔋 Media</option>
+                  <option value="alta">⚡ Alta</option>
+                </select>
+              </div>
+            </div>
+            </div>
+          </details>
 
           <div class="nexus-modal-footer bg-slate-950/40 flex items-center justify-between pt-3 -mx-4 -mb-4 px-4 pb-3">
-            <button type="button" id="btn-delete-project" data-on-click='["deleteCurrentProject"]' class="text-xs text-rose-400 hover:text-rose-500 font-semibold hidden">
-              Eliminar proyecto
+            <button type="button" id="btn-delete-project" data-on-click='["deleteCurrentProject"]' class="text-xs text-rose-400 hover:text-rose-500 font-semibold hidden" title="Se puede deshacer unos segundos">
+              Borrar proyecto
             </button>
             <div class="flex items-center gap-2 ml-auto">
               <button type="button" data-on-click='["closeModal", "modal-project"]' class="px-4 py-2 rounded-xl text-xs font-semibold theme-text-muted hover:brightness-110">
                 Cancelar
               </button>
               <button type="submit" class="px-5 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-xs font-bold shadow-md shadow-brand-500/20 active:scale-95 transition">
-                Guardar Proyecto
+                Guardar
               </button>
             </div>
           </div>
@@ -1458,17 +1426,12 @@
       <div class="w-12 h-12 rounded-full bg-amber-500/20 text-amber-500 flex items-center justify-center text-2xl mx-auto mb-3">
         ⚠️
       </div>
-      <h3 class="text-lg font-display font-extrabold">
-        ¡Límite de Foco TDAH (Máx 3)!
-      </h3>
-      <p class="text-xs theme-text-muted mt-2 leading-relaxed">
-        El Kanban tradicional permite acumular decenas de tarjetas en progreso hasta saturar tu mente. Hive Brain protege tu atención limitando la columna <strong>En Foco a 3 tareas simultáneas</strong>.
+      <h3 class="text-lg font-display font-extrabold">Ya tienes 3 tareas en foco</h3>
+      <p class="text-xs theme-text-muted mt-2 mb-4 leading-relaxed">
+        Para meter otra, termina una o déjala en «Siguiente» o «Más tarde». Tres a la vez es el máximo, sumando todos tus proyectos.
       </p>
-      <div class="p-3 my-4 rounded-xl bg-amber-500/10 border border-amber-500/20 text-left text-xs text-amber-500 dark:text-amber-300">
-        💡 <strong>Recomendación:</strong> Mueve una de las tareas actuales a "En Espera", regrésala a "Próximo Paso", o márcala como "Victoria" antes de agregar otra.
-      </div>
       <button data-on-click='["closeModal", "modal-wip-warning"]' class="w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-xs font-bold transition">
-        Entendido, proteger mi enfoque
+        Entendido
       </button>
     </div>
   </div>
@@ -2357,30 +2320,31 @@
           <input type="hidden" id="edit-task-id" />
 
           <div>
-            <label class="block text-xs font-bold mb-1">Proyecto Destino <span class="text-brand-500">*</span></label>
+            <label class="block text-xs font-bold mb-1">Proyecto <span class="text-brand-500">*</span></label>
             <select id="edit-task-project-id" class="w-full px-3 py-2 rounded-xl theme-card-subtle border theme-border text-xs font-semibold">
             </select>
           </div>
 
           <div>
             <label class="block text-xs font-bold mb-1">Título de la Tarea <span class="text-brand-500">*</span></label>
-            <input type="text" id="edit-task-title" required placeholder="Ej: Redactar especificaciones"
+            <input type="text" id="edit-task-title" required maxlength="200" placeholder="Ej: Redactar especificaciones"
               class="w-full px-3.5 py-2.5 rounded-xl theme-card-subtle border theme-border text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label class="block text-xs font-bold mb-1">Columna / Estado</label>
+              <label class="block text-xs font-bold mb-1">Dónde va</label>
               <select id="edit-task-column" class="w-full px-3 py-2 rounded-xl theme-card-subtle border theme-border text-xs font-semibold">
-                <option value="buzon">📥 Buzón (Ideas crudas)</option>
-                <option value="proximo">🎯 Próximo Paso</option>
-                <option value="enfoco">🔥 En Foco (Máx. 3)</option>
-                <option value="congelador">❄️ En Espera / Congelador</option>
-                <option value="victorias">🏆 Victoria (Completada)</option>
+                <option value="buzon">📥 Entrada</option>
+                <option value="proximo">🎯 Siguiente</option>
+                <option value="enfoco">⚡ En foco (máx. 3)</option>
+                <option value="esperando">⏳ Esperando</option>
+                <option value="congelador">❄️ Más tarde</option>
+                <option value="victorias">🏆 Hecho</option>
               </select>
             </div>
             <div>
-              <label class="block text-xs font-bold mb-1">Esfuerzo Estimado</label>
+              <label class="block text-xs font-bold mb-1">Tamaño</label>
               <select id="edit-task-effort" class="w-full px-3 py-2 rounded-xl theme-card-subtle border theme-border text-xs font-semibold">
                 <option value="XS">⚡ XS (~5-10 min)</option>
                 <option value="S">☕ S (~15-30 min)</option>
@@ -2398,7 +2362,7 @@
           <div>
             <label class="flex items-center gap-2 cursor-pointer text-xs font-semibold">
               <input type="checkbox" id="edit-task-is-bureaucratic" class="rounded accent-amber-500 w-4 h-4" />
-              <span>📑 Tarea Administrativa / Burocrática (Otorga doble dopamina al completarse)</span>
+              <span>📑 Es un trámite (cuenta doble al terminarlo)</span>
             </label>
           </div>
 
@@ -2417,14 +2381,14 @@
           </div>
 
           <div>
-            <label class="block text-xs font-bold mb-1">Notas / Contexto (Opcional)</label>
-            <textarea id="edit-task-notes" rows="2" placeholder="Notas, enlaces, detalles..."
+            <label class="block text-xs font-bold mb-1">Notas (opcional)</label>
+            <textarea id="edit-task-notes" rows="2" maxlength="5000" placeholder="Notas, enlaces, detalles..."
               class="w-full px-3.5 py-2 rounded-xl theme-card-subtle border theme-border text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
           </div>
 
           <div>
-            <label class="block text-xs font-bold mb-1">Snippet de Código / Comando (Opcional)</label>
-            <textarea id="edit-task-code" rows="2" placeholder="git commit -m '...'"
+            <label class="block text-xs font-bold mb-1">Código o comando (opcional)</label>
+            <textarea id="edit-task-code" rows="2" maxlength="20000" placeholder="git commit -m '...'"
               class="keep-dark w-full px-3.5 py-2 rounded-xl font-mono text-xs bg-slate-950 border theme-border text-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
           </div>
 
@@ -2459,29 +2423,30 @@
       <div class="nexus-modal-scroll-body">
         <form id="add-task-form" data-on-submit='["submitCreateTask", "$event"]' class="space-y-4">
           <div>
-            <label class="block text-xs font-bold mb-1">Proyecto Asignado <span class="text-brand-500">*</span></label>
+            <label class="block text-xs font-bold mb-1">Proyecto <span class="text-brand-500">*</span></label>
             <select id="add-task-project-id" required class="w-full px-3 py-2 rounded-xl theme-card-subtle border theme-border text-xs font-semibold">
             </select>
           </div>
 
           <div>
             <label class="block text-xs font-bold mb-1">Título de la Tarea <span class="text-brand-500">*</span></label>
-            <input type="text" id="add-task-title" required placeholder="Ej: Enviar reporte mensual o definir API"
+            <input type="text" id="add-task-title" required maxlength="200" placeholder="Ej: Enviar reporte mensual o definir API"
               class="w-full px-3.5 py-2.5 rounded-xl theme-card-subtle border theme-border text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label class="block text-xs font-bold mb-1">Columna / Estado</label>
+              <label class="block text-xs font-bold mb-1">Dónde va</label>
               <select id="add-task-column" class="w-full px-3 py-2 rounded-xl theme-card-subtle border theme-border text-xs font-semibold">
-                <option value="buzon">📥 Buzón (Ideas crudas)</option>
-                <option value="proximo" selected>🎯 Próximo Paso</option>
-                <option value="enfoco">🔥 En Foco (Máx. 3)</option>
-                <option value="congelador">❄️ En Espera / Congelador</option>
+                <option value="buzon">📥 Entrada</option>
+                <option value="proximo" selected>🎯 Siguiente</option>
+                <option value="enfoco">⚡ En foco (máx. 3)</option>
+                <option value="esperando">⏳ Esperando</option>
+                <option value="congelador">❄️ Más tarde</option>
               </select>
             </div>
             <div>
-              <label class="block text-xs font-bold mb-1">Esfuerzo Estimado</label>
+              <label class="block text-xs font-bold mb-1">Tamaño</label>
               <select id="add-task-effort" class="w-full px-3 py-2 rounded-xl theme-card-subtle border theme-border text-xs font-semibold">
                 <option value="XS">⚡ XS (~5-10 min)</option>
                 <option value="S" selected>☕ S (~15-30 min)</option>
@@ -2499,13 +2464,13 @@
           <div>
             <label class="flex items-center gap-2 cursor-pointer text-xs font-semibold">
               <input type="checkbox" id="add-task-is-bureaucratic" class="rounded accent-amber-500 w-4 h-4" />
-              <span>📑 Tarea Administrativa / Burocrática</span>
+              <span>📑 Es un trámite (cuenta doble al terminarlo)</span>
             </label>
           </div>
 
           <div>
-            <label class="block text-xs font-bold mb-1">Notas adicionales (Opcional)</label>
-            <textarea id="add-task-notes" rows="2" placeholder="Detalles, enlaces..."
+            <label class="block text-xs font-bold mb-1">Notas (opcional)</label>
+            <textarea id="add-task-notes" rows="2" maxlength="5000" placeholder="Detalles, enlaces..."
               class="w-full px-3.5 py-2 rounded-xl theme-card-subtle border theme-border text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
           </div>
 
@@ -2548,7 +2513,6 @@
   <script src="js/app/features/correo-push.js"></script>
   <script src="js/app/views/bitacora-radar.js"></script>
   <script src="js/app/features/crud.js"></script>
-  <script src="js/app/views/tareas.js"></script>
   <script src="js/app/features/temporizador.js"></script>
   <script src="js/baul-core.js"></script>
   <script src="js/app/features/baul-cifrado.js"></script>

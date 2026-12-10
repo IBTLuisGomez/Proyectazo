@@ -17,7 +17,7 @@ Una persona con TDAH que lleva varios proyectos a la vez. La app debe **quitar d
 |---|---|---|
 | **Soltar** | "Tengo algo en la cabeza" | Orbe, captura por voz/texto, pensamientos recientes y repaso rápido |
 | **Ahora** | "¿Qué hago ya?" | Una tarjeta con la siguiente acción, tiempo estimado, *Empezar*; "No sé por dónde empezar"; energía del día; "Para hoy" plegado |
-| **Repasar** | "¿Cómo voy?" | Fichas: Tareas · Listas · Proyectos · Ideas · Historial · Radar · Baúl · Ajustes, más una por cada módulo encendido |
+| **Repasar** | "¿Cómo voy?" | Fichas: Tareas · Listas · Proyectos · Lienzo · Historial · Radar · Baúl · Ajustes, más una por cada módulo encendido |
 
 ## Las categorías (4 + Luego)
 Las asigna el clasificador (local) o Nexus; el usuario solo corrige.
@@ -34,7 +34,10 @@ Las asigna el clasificador (local) o Nexus; el usuario solo corrige.
 Los datos se siguen guardando con las claves antiguas (`humo_*`); la agrupación se hace al mostrar (`categoriaVisible()` en `js/smoke-palette.js`). Así no hay migración ni cambios en el backend.
 
 ## Proyectos y micro-pasos
-- **Proyecto**: emoji, nombre, descripción (contexto para tu yo del futuro), objetivo en una frase, color (paleta o cualquiera), estado y energía. Se edita con «✏️ Editar» en el Kanban o en la tarjeta del proyecto.
+- **Proyecto**: para crearlo basta el nombre y, si se quiere, el primer paso (que se convierte en tarea). Emoji, descripción (contexto para tu yo del futuro), objetivo, color, estado, energía, palabras clave y contexto van plegados en «Más detalles». Se edita con «✏️ Editar» en el tablero o en la tarjeta del proyecto. Borrar un proyecto no pregunta: se borra y ofrece **Deshacer** unos segundos (el servidor se entera después).
+- **Ficha Tareas**: dos vistas. **Lista** (por defecto): En foco, Siguiente y, plegados, Esperando, Entrada y Más tarde; filtro por proyecto y búsqueda 🔍. **Tablero** de un proyecto (solo se ofrece con 2 proyectos o más de 10 tareas): columnas Entrada · Siguiente · En foco · Esperando · Hecho, y «Más tarde» al pedirlo. En el móvil se mueve con «⋯ → Mover a…». Un solo botón para ponerse: **▶ Empezar** (lleva a Ahora).
+- **Límite de foco**: 3 tareas en foco **en total**, sumando todos los proyectos. Lo aplican la app y el servidor (`server/store.py`).
+- **Lienzo**: pizarra para dibujar o pegar un boceto. Se guarda **solo en el dispositivo**; «Vincular a proyecto» crea una tarea que lo recuerda, sin el dibujo.
 - **Micro-pasos** (`task.steps`): una tarea grande se parte en pasos de 5–15 min **dentro de la misma tarjeta**. La tarjeta muestra el progreso y el siguiente paso; Ahora muestra «Solo esto ahora» con un botón grande. 🪄 sugiere pasos con Nexus (o una plantilla de 3 pasos sin IA). Máximo 12 pasos. Modelo en `js/pasos-core.js`.
 
 ## Listas y notas (tipo Keep)
@@ -64,9 +67,9 @@ Se encienden en **Repasar → Ajustes → 🧩 Módulos** y nacen apagados. Regl
 |---|---|
 | 🌱 **Hábitos** | Rutinas por días de la semana. Racha flexible: un día sin hacerlo no la rompe, dos seguidos sí. Se muestra lo hecho (racha y «esta semana: N veces») |
 | 🫂 **Personas** | Cada cuánto quieres hablar con alguien (semana, dos semanas, mes, tres meses) y su cumpleaños. Avisa de cumpleaños a 7 días y de «hace N días que no hablas con…» |
-| 💸 **Finanzas rápidas** | Gasto en dos toques («café 65», «gasté 200 en super»), también desde Soltar si empieza por gasté/pagué/compré. Totales de la semana y del mes por categoría. En gastos de 500 o más pregunta «¿dopamina rápida o necesidad?». Sin presupuestos ni números rojos |
+| 💸 **Finanzas rápidas** | Gasto en dos toques («café 65», «gasté 200 en super», «ayer uber 120»), también desde Soltar si empieza por gasté/pagué/compré, y desde el «💳 Gasto» de un pensamiento naranja (lo apunta o lo congela 72 h). Tocar un gasto lo edita (importe, concepto, categoría y día). Totales de la semana y del mes por categoría, con ‹ › para ver meses anteriores; la comparación con el mes pasado es a igualdad de días. En gastos altos (500 por defecto) pregunta «¿dopamina rápida o necesidad?» en la propia fila, y siempre se puede deshacer. Ajustes en la ficha: moneda, umbral de la pregunta y si Nexus puede ver los gastos. Sin presupuestos ni números rojos |
 
-Los datos se sincronizan entre dispositivos (gana la versión más reciente de cada ficha; las marcas de un hábito se mezclan día a día). Nexus solo recibe los nombres de hábitos y personas, nunca importes ni notas.
+Los datos se sincronizan entre dispositivos (gana la versión más reciente de cada ficha; las marcas de un hábito se mezclan día a día). Nexus recibe los nombres de hábitos y personas. Importes y conceptos de gastos solo si la persona activa «Nexus puede ver mis gastos» en Finanzas (apagado por defecto; sin permiso, Nexus puede apuntar un gasto pero no consultarlos). Nunca recibe notas.
 
 Detalle técnico: registro y mezcla en `js/modulos-core.js` (la misma regla en `server/store.py`, tabla `modulos`); cada módulo en `js/app/modulos/` con `ModulosCore.registrar({...})`; datos en `state.modulos`.
 
@@ -79,6 +82,13 @@ Al pie de **Ahora**. Todo esto se guarda en el dispositivo y no se sincroniza.
 - **Revisión semanal** (diez minutos, cinco pasos): lo hecho, pensamientos sin ordenar, proyectos quietos, lo que la incubadora mandó a «Más tarde» y el foco de la semana, que aparece en el resumen de cada mañana. Se ofrece una vez de viernes a domingo.
 
 Principio: los resúmenes cuentan lo hecho, nunca lo que falta; los avisos se ofrecen una vez y no insisten.
+
+## Historial, Radar y búsqueda
+- **Historial** (Repasar): una sola línea de tiempo con las sesiones cerradas de cada proyecto, las tareas terminadas y los «Cerrar el día», agrupada en Hoy · Ayer · Últimos 7 días · por mes. Arriba, un resumen de la semana que cuenta solo lo hecho. Se filtra por texto y por proyecto, se descarga en .md y se imprime solo la lista. Lo que está en el Baúl no aparece.
+- **Radar** (Proyectos → «📡 Todos»): proyectos agrupados por estado; el estado se elige directamente y se puede deshacer. Como mucho 3 en foco: si ya hay 3, la app pregunta cuál pasa a descansar. Sin rojo y sin grupos vacíos.
+- **Buscar en todo** (arriba de Repasar o Ctrl+Shift+K): proyectos (también objetivo y descripción), tareas (también notas y micro-pasos), Historial, pensamientos, listas y módulos encendidos. Una tarea encontrada se abre directamente. El Baúl nunca aparece.
+
+Detalle técnico: `HistorialCore` en `js/app/views/bitacora-radar.js`; `BuscarCore` en `js/app/features/buscar.js`.
 
 ## Funciones TDAH que se mantienen
 Límite de tareas en curso, modo Zen con temporizador y ruido marrón, Checkout/cierre de sesión, reactivar o hibernar proyectos sin culpa, deconstruir metas en micro-pasos, avisos push, Baúl con PIN.

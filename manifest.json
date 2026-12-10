@@ -1,7 +1,7 @@
 {
-  "name": "Hive Brain — Ecosistema Cognitivo TDAH",
-  "short_name": "Hive Brain",
-  "description": "Hive Brain: Sistema cognitivo de gestión multiproyecto diseñado para TDAH con orbe 3D, Ruido Marrón y Lienzo Creativo Freeform.",
+  "name": "Nexus",
+  "short_name": "Nexus",
+  "description": "Nexus: suelta lo que tienes en la cabeza en un segundo y ve solo la tarea que toca ahora. Pensado para personas con TDAH.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
@@ -26,18 +26,6 @@
       ]
     },
     {
-      "name": "📝 Listas de pendientes",
-      "short_name": "Listas",
-      "url": "./index.html#notas",
-      "description": "Tus listas con casillas y notas",
-      "icons": [
-        {
-          "src": "./assets/icon-192.png",
-          "sizes": "192x192"
-        }
-      ]
-    },
-    {
       "name": "🔴 Algo urgente",
       "short_name": "Urgente",
       "url": "./index.html?capturar=urgente",
@@ -50,10 +38,10 @@
       ]
     },
     {
-      "name": "🎙️ Nexus IA Directo",
-      "short_name": "Nexus IA",
-      "url": "./index.html#nexus-ai",
-      "description": "Acceso inmediato por voz y comandos a Nexus IA",
+      "name": "🎯 Ahora",
+      "short_name": "Ahora",
+      "url": "./index.html#ahora",
+      "description": "La única tarea que toca ahora, según tu energía",
       "icons": [
         {
           "src": "./assets/icon-192.png",
@@ -62,46 +50,10 @@
       ]
     },
     {
-      "name": "⚡ Widget Dual (IA + Orbe)",
-      "short_name": "Dual IA/Orbe",
-      "url": "./index.html#dual-widget",
-      "description": "Estación de acceso rápido dual: Nexus IA y Orbe 3D",
-      "icons": [
-        {
-          "src": "./assets/icon-192.png",
-          "sizes": "192x192"
-        }
-      ]
-    },
-    {
-      "name": "🔮 Vaciado al Orbe (Gadget)",
-      "short_name": "Vaciado Orbe",
-      "url": "./index.html#gadget",
-      "description": "Vaciado mental rápido al Orbe de Cristal Nexus",
-      "icons": [
-        {
-          "src": "./assets/icon-192.png",
-          "sizes": "192x192"
-        }
-      ]
-    },
-    {
-      "name": "🏠 Hoy & Foco",
-      "short_name": "Hoy",
-      "url": "./index.html#hoy",
-      "description": "Ver tareas del día y sugerencia de arranque",
-      "icons": [
-        {
-          "src": "./assets/icon-192.png",
-          "sizes": "192x192"
-        }
-      ]
-    },
-    {
-      "name": "🎨 Lienzo Freeform",
-      "short_name": "Freeform",
-      "url": "./index.html#freeform",
-      "description": "Dibujo libre, bocetos y notas adhesivas",
+      "name": "📝 Listas de pendientes",
+      "short_name": "Listas",
+      "url": "./index.html#notas",
+      "description": "Tus listas con casillas y notas",
       "icons": [
         {
           "src": "./assets/icon-192.png",

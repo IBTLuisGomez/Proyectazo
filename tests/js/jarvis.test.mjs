@@ -184,6 +184,7 @@ function appConModulos(encendidos = []) {
     modVivos: col => ModulosCore.vivos(docs[col]),
     modGuardar: (col, doc) => { docs[col] = [...docs[col].filter(d => d.id !== doc.id), doc]; return doc; },
     apuntarGasto: datos => { const g = FinanzasCore.crear(datos); if (g) docs.expenses.push(g); return g; },
+    gastosVisiblesParaNexus: () => app.permisoGastos !== false,
     docs
   });
   return app;
@@ -298,7 +299,7 @@ test('Fases 53-57: completar tareas y consultar Soltar, hábitos, personas y gas
   assert.match(run(app, 'ver_personas', {}).content, /Nadie pendiente/);
   const hace = new Date(Date.now() - 20 * 864e5).toISOString();
   app.docs.people.push({ ...PersonasCore.crear({ name: 'Ana', everyDays: 7 }), createdAt: hace });
-  assert.match(run(app, 'ver_personas', {}).content, /Hace 20 días que no hablas con Ana/);
+  assert.match(run(app, 'ver_personas', {}).content, /¿Le escribes a Ana\? Aún no hay ninguna charla apuntada/);
 
   run(app, 'apuntar_gasto', { cantidad: 65, concepto: 'café' });
   assert.match(run(app, 'ver_gastos', {}).content, /Semana: \$65\. Mes: \$65 \(\$[\d.,]+ al día\)\.[\s\S]*comida \$65 \(100%\)/);
@@ -311,8 +312,12 @@ test('Fase 58: el mes frente al anterior', () => {
   const ahora = new Date(2026, 11, 15).getTime();
   const g = (d, amount) => ({ ...FinanzasCore.crear({ amount, note: 'x' }), createdAt: new Date(d).toISOString() });
   const t = FinanzasCore.totales([g(new Date(2026, 11, 2), 300), g(new Date(2026, 10, 20), 100), g(new Date(2026, 9, 20), 999)], ahora);
-  assert.deepEqual([t.mes, t.mesAnterior], [300, 100]);
-  assert.equal(FinanzasCore.comparacion(t), '$200 más que el mes pasado ($100).');
+  assert.deepEqual([t.mes, t.mesAnterior, t.mesAnteriorHastaHoy], [300, 100, 0]);
+  // Se compara a igualdad de días: el 15 de diciembre frente al 1-15 de noviembre
+  assert.equal(FinanzasCore.comparacion(t), '$300 más que el mes pasado a estas alturas (cerró en $100).');
+  const t2 = FinanzasCore.totales([g(new Date(2026, 11, 2), 300), g(new Date(2026, 10, 5), 100), g(new Date(2026, 10, 25), 400)], ahora);
+  assert.deepEqual([t2.mesAnterior, t2.mesAnteriorHastaHoy], [500, 100]);
+  assert.equal(FinanzasCore.comparacion(t2), '$200 más que el mes pasado a estas alturas (cerró en $500).');
   assert.equal(FinanzasCore.comparacion({ mes: 50, mesAnterior: 0 }), '');
   assert.equal(FinanzasCore.comparacion({ mes: 50, mesAnterior: 80 }), '$30 menos que el mes pasado ($80).');
 });
@@ -333,7 +338,7 @@ test('Fase 60: la copia JSON guarda los datos y nada más', () => {
 
 test('Fases 63-68: mover tareas, resolver pensamientos, energía, crear hábitos y personas, quitar gasto', () => {
   const app = appConModulos(['habitos', 'personas', 'finanzas']);
-  app.moveTaskToColumn = (pid, tid, col) => { app.state.projects.find(p => p.id === pid).tasks.find(t => t.id === tid).column = col; };
+  app.moveTaskToColumn = (pid, tid, col) => { app.state.projects.find(p => p.id === pid).tasks.find(t => t.id === tid).column = col; return true; };
   assert.match(run(app, 'mover_tarea', { proyecto: null, tarea: 'paper', columna: 'enfoco' }).content, /En foco/);
   assert.equal(app.state.projects[0].tasks[0].column, 'enfoco');
   assert.equal(run(app, 'mover_tarea', { proyecto: null, tarea: 'paper', columna: 'victorias' }).is_error, true);
@@ -460,10 +465,15 @@ test('Fases 83-91: el día, proyectos, Ahora, tiempo libre, listas y quitar de m
 
   app.modBorrar = (col, id) => { app.docs[col].find(d => d.id === id).deleted = true; };
   app.docs.habits.push(HabitosCore.crear({ name: 'Agua' }));
-  app.docs.people.push(PersonasCore.crear({ name: 'Ana' }));
+  app.docs.people.push(PersonasCore.crear({ name: 'Ana' }), PersonasCore.crear({ name: 'Mariana' }), PersonasCore.crear({ name: 'Leo Ruiz' }));
   assert.match(run(app, 'quitar_habito', { habito: 'agua' }).content, /Hábito quitado: Agua/);
   assert.equal(run(app, 'quitar_habito', { habito: 'agua' }).is_error, true);
+  const leo = run(app, 'quitar_persona', { persona: 'leo' });
+  assert.equal(leo.is_error, true, 'quitar pide el nombre completo');
+  assert.match(leo.content, /¿Te refieres a Leo Ruiz\?/);
   assert.match(run(app, 'quitar_persona', { persona: 'ana' }).content, /Ana ya no está/);
+  assert.equal(run(app, 'quitar_persona', { persona: 'ana' }).is_error, true, 'nunca cae en Mariana');
+  assert.equal(app.docs.people.find(p => p.name === 'Mariana').deleted, undefined);
 });
 
 test('Fases 93-101: deshacer, listas enteras, personas, hábitos, gastos, foco, semana y etiquetas', () => {
@@ -562,7 +572,6 @@ test('Notas: Baúl, proyecto y pensamientos convertidos', () => {
   assert.equal(n.text, 'hola\nadiós');
 });
 
-
 test('conversación y memoria van por cuenta y se borran al cerrar sesión', () => {
   store.clear();
   store.set('nexus_jarvis_memoria', JSON.stringify(['dato antiguo']));
@@ -604,4 +613,21 @@ test('deshacer devuelve lo que Nexus quitó de una lista y de Personas', () => {
   assert.ok(!personas[0].deleted);
   assert.equal(NotasCore.pendientes(lista).length, 2);
   assert.equal(app.jarvisBotonDeshacer(), null);
+});
+
+test('Finanzas: sin permiso, Nexus apunta gastos pero no ve importes ni conceptos', () => {
+  const app = appConModulos(['finanzas']);
+  app.permisoGastos = false;
+  assert.equal(run(app, 'apuntar_gasto', { cantidad: 65, concepto: 'café secreto' }).content, 'Gasto apuntado.');
+  assert.equal(app.docs.expenses.length, 1);
+  for (const n of ['ver_gastos', 'gastos_de']) {
+    const r = run(app, n, { texto: 'café' });
+    assert.equal(r.is_error, true, n);
+    assert.match(r.content, /permiso/);
+  }
+  assert.match(app.jarvisContext(true), /no ver importes/);
+  app.borrarGasto = id => { app.docs.expenses = app.docs.expenses.filter(g => g.id !== id); };
+  assert.equal(run(app, 'quitar_ultimo_gasto', {}).content, 'Quitado el último gasto apuntado.');
+  app.permisoGastos = true;
+  assert.ok(!app.jarvisContext(true).includes('no ver importes'));
 });

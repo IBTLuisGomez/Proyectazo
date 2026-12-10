@@ -111,6 +111,22 @@
             android:theme="@style/Theme.NexusOrb.Dialog"
             android:windowSoftInputMode="stateVisible|adjustResize" />
 
+        <!-- «Compartir» desde otras apps: el texto va al Pensadero -->
+        <activity
+            android:name=".notas.CompartirActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:label="@string/compartir_etiqueta"
+            android:theme="@style/Theme.NexusOrb.Invisible">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".notas.NotasWidgetConfigActivity"
             android:exported="true"

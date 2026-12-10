@@ -201,7 +201,7 @@ TOOLS = [
         "description": "Añade a alguien a Personas. Solo si el módulo está encendido.",
         "input_schema": _obj({
             "nombre": {"type": "string"},
-            "cada_dias": {"type": ["number", "null"], "description": "Cada cuántos días quiere hablar con esa persona: 7, 14, 30 o 90; null = sin recordatorio."},
+            "cada_dias": {"type": ["number", "null"], "description": "Cada cuántos días quiere hablar con esa persona: 7, 14, 30, 90, 180 o 365; null = sin recordatorio."},
         }, ["nombre", "cada_dias"]),
     },
     {
@@ -372,7 +372,7 @@ TOOLS = [
     },
     {
         "name": "cada_cuanto_persona",
-        "description": "Cada cuántos días quiere hablar con alguien: 7, 14, 30, 90, o 0 para quitar el recordatorio.",
+        "description": "Cada cuántos días quiere hablar con alguien: 7, 14, 30, 90, 180, 365, o 0 para quitar el recordatorio.",
         "input_schema": _obj({"persona": {"type": "string"}, "dias": {"type": "number"}}, ["persona", "dias"]),
     },
     {

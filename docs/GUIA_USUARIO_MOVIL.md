@@ -1,15 +1,15 @@
-# 📱 Guía de Usuario — FocusFlow OS App Móvil (PWA & Android)
+# 📱 Guía de Usuario — Nexus App Móvil (PWA & Android)
 
-Bienvenido a la guía de uso de **FocusFlow OS** optimizada para dispositivos móviles (smartphones y tablets).
+Bienvenido a la guía de uso de **Nexus** optimizada para dispositivos móviles (smartphones y tablets).
 
 ---
 
 ## 1. Instalación en tu Pantalla de Inicio
 
-FocusFlow OS está construido como una **Progressive Web App (PWA)** de alto rendimiento con soporte offline integral.
+Nexus está construido como una **Progressive Web App (PWA)** de alto rendimiento con soporte offline integral.
 
 ### 1.1 En Android (Google Chrome / Brave / Edge)
-1. Abre el navegador y visita la URL de tu servidor (ej. `http://192.168.100.13:8000`).
+1. Abre el navegador y visita la URL de tu servidor (ej. `http://192.168.1.20:8000`).
 2. En la barra inferior de la app, pulsa el botón con destello **"📲 Instala Aquí"** o abre el menú de tres puntos de Chrome (`⋮`).
 3. Selecciona **"Instalar aplicación"** o **"Agregar a la pantalla principal"**.
 4. Se creará un acceso directo con el **isotipo oficial oscuro (`logo_dark.png`)** que abre la aplicación a **pantalla completa nativa** (sin barras de navegador ni URL).
@@ -19,6 +19,15 @@ FocusFlow OS está construido como una **Progressive Web App (PWA)** de alto ren
 2. Toca el botón **Compartir** (icono de cuadrado con flecha hacia arriba en la barra inferior de Safari).
 3. Desplázate hacia abajo y selecciona **"Agregar a pantalla de inicio"** (Add to Home Screen).
 4. Pulsa **"Agregar"**. La app se abrirá en modo standalone sin marcos de Safari.
+
+### 1.3 App Android (APK del proyecto)
+1. La primera vez la app pregunta **«¿Dónde está tu Nexus?»**. Escribe la dirección de tu servidor (por ejemplo `nexus.midominio.com` o `192.168.1.20:8000`; si no pones `http://` o `https://`, se añade `http://`).
+2. Si más adelante no encuentra el servidor, el mismo cuadro te deja **Reintentar** o escribir otra dirección. Lo que apuntes en los widgets mientras tanto se guarda y se envía después.
+3. El micrófono se pide la primera vez que mantienes pulsado el orbe para hablar, no al abrir la app.
+4. **Compartir → Soltar en Nexus**: desde cualquier app (navegador, WhatsApp, correo…) comparte un texto o un enlace y llega al Pensadero, aunque no tengas red.
+5. Las exportaciones (Markdown, `.ics`, imagen del lienzo) se guardan en **Descargas**.
+
+> Con `http://` la conexión no va cifrada: úsalo solo en tu Wi-Fi de casa. Fuera de casa usa la dirección `https://`.
 
 ---
 
@@ -49,16 +58,17 @@ La esfera central de cristal ocupa el 88% del ancho de la pantalla móvil para b
 Una vez instalada la PWA, puedes colocar botones de acceso rápido como widgets independientes:
 1. **Mantén presionado el icono de la app** en tu pantalla de inicio durante 1 segundo.
 2. En el menú emergente verás los accesos directos:
-   - 🎙️ **Nexus IA Directo**: Abre inmediatamente la consola de conversación y comandos por voz con la IA.
-   - ⚡ **Widget Dual (IA + Orbe)**: Abre la estación de mando dual que te da acceso simultáneo al Orbe 3D y al asistente Nexus IA.
-   - 🔮 **Vaciado al Orbe (Gadget)**: Abre la esfera de cristal aislada para desahogar pensamientos en 1 segundo.
+   - 💭 **Soltar**: captura rápida, escribe o dicta y listo.
+   - 🔴 **Urgente**: captura marcada como urgente.
+   - 🎯 **Ahora**: la única tarea que toca ahora.
+   - 📝 **Listas**: tus listas con casillas.
 3. **Arrastra el acceso directo a tu pantalla de inicio**: Mantén presionado cualquiera de los accesos y arrástralo a tu pantalla para crear un **Widget / Botón de 1 toque**.
 
 ### 3.2 Widgets de listas de pendientes (app Android)
 Estos son widgets de verdad (no accesos directos) y necesitan la **app Android** del proyecto (`android/`), no la PWA: Android no permite widgets a las apps instaladas desde el navegador, y en iPhone no hay app nativa.
 
 1. Abre la app al menos una vez e inicia sesión (así el widget recibe tus listas).
-2. Mantén pulsado un hueco de la pantalla de inicio → **Widgets** → **Nexus Orb**.
+2. Mantén pulsado un hueco de la pantalla de inicio → **Widgets** → **Nexus**.
 3. Elige:
    - **Lista de pendientes** (redimensionable): muestra una lista con sus casillas. Toca una casilla para marcarla, **＋** para añadir, el **título** para cambiar de lista y **↗** para abrirla en la app.
    - **Añadir pendiente** (barra de una fila): abre un cuadro para apuntar; escribe, pulsa Enter y sigue con el siguiente. Va a tu primera lista (si no hay ninguna, crea «Pendientes»).

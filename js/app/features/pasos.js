@@ -88,7 +88,7 @@ defineAppMethods({
     if (!steps.length) return '';
     const prog = PasosCore.progreso(steps);
     const sig = PasosCore.siguiente(steps);
-    const color = (this.state.projects || []).find(p => p.id === projectId)?.color || '#10b981';
+    const color = this.colorSeguro((this.state.projects || []).find(p => p.id === projectId)?.color);
     const barra = `<div class="paso-barra" role="progressbar" aria-valuemin="0" aria-valuemax="${prog.total}" aria-valuenow="${prog.hechos}" aria-label="Micro-pasos hechos"><span style="width:${prog.pct}%; background:${color};"></span></div>`;
 
     if (variant === 'hero') {
