@@ -4,7 +4,7 @@ La app es de una sola página y casi todo ocurre en el cliente: sin esto, un bot
 móvil no deja rastro. El navegador envía el mensaje del error y dónde ocurrió (archivo, línea, vista
 y versión); nunca el contenido de pensamientos, tareas o listas.
 
-Límites: textos recortados, 30 errores por usuario y hora, y solo se conservan los últimos 300.
+Límites: textos recortados, 30 errores por usuario y hora, y se conservan los últimos 300 de cada usuario.
 """
 from datetime import timedelta
 
@@ -35,8 +35,11 @@ class ClientLog:
         if recent >= MAX_PER_HOUR:
             return False
         self.db.execute("INSERT INTO client_errors(user_id, at, doc) VALUES (?, ?, ?)", (user_id, iso(now()), dumps(doc)))
-        self.db.execute("DELETE FROM client_errors WHERE id <= (SELECT MAX(id) FROM client_errors) - ?", (KEEP,))
-        self.log(f"[cliente] {doc['message']} ({doc.get('source', '?')}:{doc.get('line', '?')}, vista {doc.get('view', '?')})")
+        # El límite es por usuario: nadie puede vaciar con sus errores el registro de los demás
+        self.db.execute("DELETE FROM client_errors WHERE user_id = ? AND id NOT IN "
+                        "(SELECT id FROM client_errors WHERE user_id = ? ORDER BY id DESC LIMIT ?)", (user_id, user_id, KEEP))
+        linea = lambda v: " ".join(str(v).split())[:200]  # sin saltos de línea: no se pueden fingir líneas en el log
+        self.log(f"[cliente] {linea(doc['message'])} ({linea(doc.get('source', '?'))}:{doc.get('line', '?')}, vista {linea(doc.get('view', '?'))})")
         return True
 
     def recent(self, user_id, limit=50):

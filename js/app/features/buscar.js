@@ -29,7 +29,7 @@ const BuscarCore = (() => {
     }
     const mod = (id, col, icono, texto, extra) => {
       if (!activo(id)) return;
-      for (const d of (state.modulos && state.modulos[col]) || []) if (d && !d.deleted) poner(icono, texto(d), extra(d), ['navigate', `mod-${id}`]);
+      for (const d of (state.modulos && state.modulos[col]) || []) if (d && !d.deleted && !d.oculto) poner(icono, texto(d), extra(d), ['navigate', `mod-${id}`]);
     };
     const notasDe = d => Object.values(d.marks || {}).filter(m => m && !m.deleted && m.text).map(m => m.text);
     mod('habitos', 'habits', '🌱', d => d.name, () => 'Hábito');
@@ -196,7 +196,7 @@ defineAppMethods({
     return String(html`
       <section class="p-4 rounded-3xl theme-card border theme-border space-y-3">
         <div><h3 class="font-display font-bold text-base">📤 Llevarte tus datos</h3>
-        <p class="text-[11px] theme-text-muted mt-1">Para leer fuera de la app. El Baúl no se incluye. La copia completa está en Ajustes.</p></div>
+        <p class="text-[11px] theme-text-muted mt-1">Para leer fuera de la app. El Baúl no se incluye. La copia completa se puede volver a importar desde Ajustes.</p></div>
         <div class="flex gap-2 flex-wrap">${boton('exportarMarkdown', 'Proyectos y listas (.md)')}${boton('exportarHistorial', 'Historial (.md)')}${boton('exportarCopia', 'Copia completa (.json)')}${this.moduloActivo('finanzas') ? boton('exportarGastos', 'Gastos (.csv)') : ''}${this.moduloActivo('habitos') ? boton('exportarHabitos', 'Hábitos (.csv)') : ''}</div>
       </section>`);
   }
