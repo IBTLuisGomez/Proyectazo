@@ -293,7 +293,7 @@ test('Fases 53-57: completar tareas y consultar Soltar, hábitos, personas y gas
   assert.match(run(app, 'ver_personas', {}).content, /Nadie pendiente/);
   const hace = new Date(Date.now() - 20 * 864e5).toISOString();
   app.docs.people.push({ ...PersonasCore.crear({ name: 'Ana', everyDays: 7 }), createdAt: hace });
-  assert.match(run(app, 'ver_personas', {}).content, /Hace 20 días que no hablas con Ana/);
+  assert.match(run(app, 'ver_personas', {}).content, /¿Le escribes a Ana\? Aún no hay ninguna charla apuntada/);
 
   run(app, 'apuntar_gasto', { cantidad: 65, concepto: 'café' });
   assert.match(run(app, 'ver_gastos', {}).content, /Semana: \$65\. Mes: \$65 \(\$[\d.,]+ al día\)\.[\s\S]*comida \$65 \(100%\)/);
@@ -448,10 +448,15 @@ test('Fases 83-91: el día, proyectos, Ahora, tiempo libre, listas y quitar de m
 
   app.modBorrar = (col, id) => { app.docs[col].find(d => d.id === id).deleted = true; };
   app.docs.habits.push(HabitosCore.crear({ name: 'Agua' }));
-  app.docs.people.push(PersonasCore.crear({ name: 'Ana' }));
+  app.docs.people.push(PersonasCore.crear({ name: 'Ana' }), PersonasCore.crear({ name: 'Mariana' }), PersonasCore.crear({ name: 'Leo Ruiz' }));
   assert.match(run(app, 'quitar_habito', { habito: 'agua' }).content, /Hábito quitado: Agua/);
   assert.equal(run(app, 'quitar_habito', { habito: 'agua' }).is_error, true);
+  const leo = run(app, 'quitar_persona', { persona: 'leo' });
+  assert.equal(leo.is_error, true, 'quitar pide el nombre completo');
+  assert.match(leo.content, /¿Te refieres a Leo Ruiz\?/);
   assert.match(run(app, 'quitar_persona', { persona: 'ana' }).content, /Ana ya no está/);
+  assert.equal(run(app, 'quitar_persona', { persona: 'ana' }).is_error, true, 'nunca cae en Mariana');
+  assert.equal(app.docs.people.find(p => p.name === 'Mariana').deleted, undefined);
 });
 
 test('Fases 93-101: deshacer, listas enteras, personas, hábitos, gastos, foco, semana y etiquetas', () => {

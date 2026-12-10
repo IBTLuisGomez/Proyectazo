@@ -63,10 +63,10 @@ Se encienden en **Repasar → Ajustes → 🧩 Módulos** y nacen apagados. Regl
 | Módulo | Qué hace |
 |---|---|
 | 🌱 **Hábitos** | Rutinas por días de la semana. Racha flexible: un día sin hacerlo no la rompe, dos seguidos sí. Se muestra lo hecho (racha y «esta semana: N veces») |
-| 🫂 **Personas** | Cada cuánto quieres hablar con alguien (semana, dos semanas, mes, tres meses) y su cumpleaños. Avisa de cumpleaños a 7 días y de «hace N días que no hablas con…» |
+| 🫂 **Personas** | Cada cuánto quieres hablar con alguien (semana, dos semanas, mes, tres meses, seis meses, un año) y su cumpleaños (día y mes). Al añadir a alguien se puede decir cuándo hablasteis por última vez. Avisa de cumpleaños a 7 días (y con push el mismo día a las 9:00) y sugiere «¿Le escribes a…?» con «Ya hablamos» y «Más tarde» (3 días). Teléfono opcional para escribir por WhatsApp o llamar en un toque. Nexus pregunta si un nombre encaja con varias personas y solo quita a alguien con su nombre completo |
 | 💸 **Finanzas rápidas** | Gasto en dos toques («café 65», «gasté 200 en super»), también desde Soltar si empieza por gasté/pagué/compré. Totales de la semana y del mes por categoría. En gastos de 500 o más pregunta «¿dopamina rápida o necesidad?». Sin presupuestos ni números rojos |
 
-Los datos se sincronizan entre dispositivos (gana la versión más reciente de cada ficha; las marcas de un hábito se mezclan día a día). Nexus solo recibe los nombres de hábitos y personas, nunca importes ni notas.
+Los datos se sincronizan entre dispositivos (gana la versión más reciente de cada ficha; las marcas de un hábito se mezclan día a día). Nexus solo recibe en su contexto los nombres de hábitos y personas, nunca importes ni notas guardadas; lo que le dictas tú (por ejemplo, una nota sobre alguien) sí pasa por la IA si está en la nube.
 
 Detalle técnico: registro y mezcla en `js/modulos-core.js` (la misma regla en `server/store.py`, tabla `modulos`); cada módulo en `js/app/modulos/` con `ModulosCore.registrar({...})`; datos en `state.modulos`.
 

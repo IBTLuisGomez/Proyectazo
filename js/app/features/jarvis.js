@@ -470,14 +470,15 @@ defineAppMethods({
         case 'registrar_contacto': {
           if (!this.moduloActivo('personas')) return fail('El módulo Personas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
           const persona = PersonasCore.buscar(this.modVivos('people'), input.persona);
-          if (!persona) return fail(`No tengo a "${str(input.persona)}" en Personas. Están: ${this.modVivos('people').map(p => p.name).join(', ') || 'nadie'}`);
+          if (!persona) return fail(PersonasCore.noEncontrada(this.modVivos('people'), input.persona));
           this.modGuardar('people', PersonasCore.registrarContacto(persona));
+          if (this.restaurarPersona) this.showToast(`💬 Apuntado: hablaste con ${persona.name}`, () => this.restaurarPersona(persona), 'Deshacer');
           return ok(`Apuntado: hoy hablaste con ${persona.name}.`);
         }
         case 'anotar_persona': {
           if (!this.moduloActivo('personas')) return fail('El módulo Personas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
           const persona = PersonasCore.buscar(this.modVivos('people'), input.persona);
-          if (!persona) return fail(`No tengo a "${str(input.persona)}" en Personas.`);
+          if (!persona) return fail(PersonasCore.noEncontrada(this.modVivos('people'), input.persona));
           const nueva = PersonasCore.anotar(persona, str(input.nota, 300));
           if (!nueva) return fail('Falta la nota.');
           this.modGuardar('people', nueva);
@@ -538,8 +539,8 @@ defineAppMethods({
         }
         case 'anadir_persona': {
           if (!this.moduloActivo('personas')) return fail('El módulo Personas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
-          const ya = PersonasCore.buscar(this.modVivos('people'), input.nombre);
-          if (ya && ya.name.toLowerCase() === str(input.nombre).toLowerCase()) return ok(`${ya.name} ya está en Personas.`);
+          const ya = PersonasCore.repetida(this.modVivos('people'), str(input.nombre, 80));
+          if (ya) return ok(`${ya.name} ya está en Personas.`);
           const persona = PersonasCore.crear({ name: str(input.nombre, 80), everyDays: input.cada_dias || 0 });
           if (!persona) return fail('Falta el nombre.');
           this.modGuardar('people', persona);
@@ -702,8 +703,12 @@ defineAppMethods({
         case 'quitar_persona': {
           if (!this.moduloActivo('personas')) return fail('El módulo Personas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
           const persona = PersonasCore.buscar(this.modVivos('people'), input.persona);
-          if (!persona) return fail(`No tengo a "${str(input.persona)}" en Personas.`);
+          if (!persona) return fail(PersonasCore.noEncontrada(this.modVivos('people'), input.persona));
+          // Quitar pide el nombre tal cual: «Ana» nunca quita a «Ana García» por error
+          if (persona.name.trim().toLowerCase() !== str(input.persona).trim().toLowerCase()) return fail(`¿Te refieres a ${persona.name}? Para quitar a alguien dime su nombre completo.`);
           this.modBorrar('people', persona.id);
+          if (this.programarAvisosPersonas) this.programarAvisosPersonas();
+          if (this.restaurarPersona) this.showToast(`Quitado: ${persona.name}`, () => this.restaurarPersona(persona), 'Deshacer');
           return ok(`${persona.name} ya no está en Personas.`);
         }
         // Fases 93 a 101
@@ -731,7 +736,7 @@ defineAppMethods({
         case 'ultima_vez_persona': {
           if (!this.moduloActivo('personas')) return fail('El módulo Personas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
           const persona = PersonasCore.buscar(this.modVivos('people'), input.persona);
-          if (!persona) return fail(`No tengo a "${str(input.persona)}" en Personas.`);
+          if (!persona) return fail(PersonasCore.noEncontrada(this.modVivos('people'), input.persona));
           const dias = PersonasCore.diasSinContacto(persona, Date.now());
           return ok(persona.lastContactAt ? `Hace ${dias} ${dias === 1 ? 'día' : 'días'} que hablaste con ${persona.name}.` : `No hay ningún contacto apuntado con ${persona.name} (está en la lista desde hace ${dias} días).`);
         }
@@ -811,15 +816,16 @@ defineAppMethods({
         case 'cada_cuanto_persona': {
           if (!this.moduloActivo('personas')) return fail('El módulo Personas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
           const persona = PersonasCore.buscar(this.modVivos('people'), input.persona);
-          if (!persona) return fail(`No tengo a "${str(input.persona)}" en Personas.`);
+          if (!persona) return fail(PersonasCore.noEncontrada(this.modVivos('people'), input.persona));
           if (call.name === 'cumple_persona') {
             const birthday = PersonasCore.limpiarCumple(input.fecha);
             if (!birthday) return fail('Fecha no válida: usa MM-DD.');
             this.modGuardar('people', PersonasCore.editar(persona, { birthday }));
+            if (this.programarAvisosPersonas) this.programarAvisosPersonas();
             return ok(`Cumpleaños de ${persona.name}: ${birthday}.`);
           }
           const dias = Number(input.dias);
-          if (!PersonasCore.CADA.includes(dias)) return fail('Días no válidos: 7, 14, 30, 90 o 0.');
+          if (!PersonasCore.CADA.includes(dias)) return fail('Días no válidos: 7, 14, 30, 90, 180, 365 o 0.');
           this.modGuardar('people', PersonasCore.editar(persona, { everyDays: dias }));
           return ok(dias ? `Te recordaré hablar con ${persona.name} cada ${dias} días.` : `Sin recordatorio para ${persona.name}.`);
         }

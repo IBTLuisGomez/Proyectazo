@@ -128,10 +128,62 @@ test('personas: contacto pendiente y cumpleaños cercanos', () => {
   const s = PersonasCore.sugerencias([ana, luis, eva, sin], AHORA);
   assert.deepEqual(s.map(x => [x.id === eva.id ? 'eva' : 'ana', x.tipo]), [['eva', 'cumple'], ['ana', 'contacto']]);
   assert.match(s[0].texto, /Cumpleaños de Eva en 3 días/);
-  assert.match(s[1].texto, /Hace 45 días que no hablas con Ana/);
+  assert.match(s[1].texto, /¿Le escribes a Ana\? La última vez fue hace mes y medio/);
   const despues = PersonasCore.registrarContacto(ana, new Date(AHORA).toISOString());
   assert.equal(PersonasCore.tocaContactar(despues, AHORA), false);
   assert.equal(PersonasCore.buscar([ana, luis], 'lu').name, 'Luis');
+});
+
+test('personas: Nexus no se equivoca de persona y las fechas raras no se cuelan', () => {
+  const ana = PersonasCore.crear({ name: 'Ana' });
+  const mariana = PersonasCore.crear({ name: 'Mariana' });
+  const anaG = PersonasCore.crear({ name: 'Ana García' });
+  const juan = PersonasCore.crear({ name: 'Juan' });
+  assert.equal(PersonasCore.buscar([mariana], 'ana'), null, '«ana» no es Mariana');
+  assert.equal(PersonasCore.buscar([juan], 'Juanito'), null, '«Juanito» no es Juan');
+  assert.equal(PersonasCore.buscar([ana, anaG, mariana], 'ana').name, 'Ana', 'el nombre exacto gana');
+  assert.equal(PersonasCore.buscar([anaG, mariana], 'Ana').name, 'Ana García');
+  assert.equal(PersonasCore.buscar([anaG, PersonasCore.crear({ name: 'Ana López' })], 'ana'), null, 'dos que encajan: pregunta');
+  assert.match(PersonasCore.noEncontrada([anaG, PersonasCore.crear({ name: 'Ana López' })], 'ana'), /Ana García, Ana López\. ¿Cuál\?/);
+  assert.equal(PersonasCore.buscar([PersonasCore.crear({ name: 'José' })], 'jose').name, 'José', 'sin acentos también');
+  assert.ok(PersonasCore.repetida([ana], ' ANA '));
+  assert.equal(PersonasCore.repetida([ana], 'Ana', ana.id), null, 'editarse a sí misma no es repetir');
+
+  assert.equal(PersonasCore.limpiarCumple('02-31'), '');
+  assert.equal(PersonasCore.limpiarCumple('04-31'), '');
+  assert.equal(PersonasCore.limpiarCumple('02-29'), '02-29');
+  // 2027 no es bisiesto: el 29 de febrero se celebra el 28
+  assert.equal(PersonasCore.diasParaCumple({ birthday: '02-29' }, new Date(2027, 1, 28, 12).getTime()), 0);
+  assert.equal(PersonasCore.crear({ name: 'X', everyDays: 365 }).everyDays, 365);
+  assert.equal(PersonasCore.limpiarTelefono('+52 (55) 1234-5678'), '+525512345678');
+  assert.equal(PersonasCore.limpiarTelefono('llámame'), '');
+  assert.deepEqual(PersonasCore.enlaces({ phone: '+525512345678' }), { llamar: 'tel:+525512345678', whatsapp: 'https://wa.me/525512345678' });
+  assert.equal(PersonasCore.enlaces({ phone: '' }), null);
+});
+
+test('personas: «Más tarde», última vez al añadir y avisos de cumpleaños', () => {
+  const hace = n => new Date(AHORA - n * DIA).toISOString();
+  const ana = PersonasCore.crear({ name: 'Ana', everyDays: 30, lastContactAt: PersonasCore.contactoHace(200, AHORA) }, hace(1));
+  assert.equal(PersonasCore.tocaContactar(ana, AHORA), true, 'dijo «hace mucho» al añadirla: avisa ya');
+  assert.equal(PersonasCore.contactoHace('', AHORA), null);
+  const pospuesta = PersonasCore.posponer(ana, 3, AHORA);
+  assert.equal(PersonasCore.sugerencias([pospuesta], AHORA).length, 0);
+  assert.equal(PersonasCore.sugerencias([pospuesta], AHORA + 4 * DIA).length, 1, 'vuelve pasados los días');
+  assert.equal(PersonasCore.registrarContacto(pospuesta).snoozedUntil, null);
+  // El cumpleaños de hoy sale aunque se haya pospuesto
+  const hoy = PersonasCore.posponer(PersonasCore.crear({ name: 'Eva', birthday: '11-27' }), 3, AHORA);
+  assert.equal(PersonasCore.sugerencias([hoy], AHORA)[0].tipo, 'cumple');
+  assert.equal(PersonasCore.hace(10), '10 días');
+  assert.equal(PersonasCore.hace(400), 'más de un año');
+
+  const eva = PersonasCore.crear({ name: 'Eva', birthday: '11-30' });
+  const lejos = PersonasCore.crear({ name: 'Leo', birthday: '06-01' });
+  const avisos = PersonasCore.avisos([eva, lejos, { ...hoy, deleted: true }], AHORA);
+  assert.equal(avisos.length, 1);
+  assert.equal(avisos[0].taskId, `persona:${eva.id}:11-30`);
+  assert.equal(new Date(avisos[0].sendAt).getHours(), 9);
+  assert.equal(new Date(avisos[0].sendAt).getDate(), 30);
+  assert.equal(PersonasCore.avisos([PersonasCore.crear({ name: 'Hoy', birthday: '11-27' })], AHORA).length, 0, 'las 9:00 de hoy ya pasaron');
 });
 
 // ---------------- Finanzas ----------------
@@ -269,18 +321,26 @@ test('personas en la app: sugerencia en Ahora y «hablamos hoy»', () => {
   const app = fakeApp(['personas']);
   els['persona-nombre'] = new El('Ana');
   els['persona-cada'] = new El('7');
-  els['persona-cumple'] = new El('');
   els['persona-nota'] = new El('Le gusta el <té>');
   app.crearPersona({ preventDefault() {} });
   const [ana] = app.modVivos('people');
   // Se añadió hace 20 días y aún no hay contacto apuntado
   app.state.modulos.people[0] = { ...ana, createdAt: new Date(Date.now() - 20 * DIA).toISOString() };
-  assert.match(app.renderCandidatoModulos(), /Hace 20 días que no hablas con Ana/);
+  assert.match(app.renderCandidatoModulos(), /¿Le escribes a Ana\? Aún no hay ninguna charla apuntada/);
+  assert.match(app.renderCandidatoModulos(), /Más tarde/);
   const panel = new El();
   app.currentView = 'mod-personas';
   assert.equal(app.renderVistaModulo(panel), true);
   assert.match(panel.innerHTML, /Le gusta el &lt;té&gt;/);
   assert.ok(comprobarAcciones(app, panel.innerHTML) >= 3);
+  app.posponerPersona(ana.id);
+  assert.equal(app.renderCandidatoModulos(), '', '«Más tarde» la aparta unos días');
+  app.toasts.at(-1).cb();
+  assert.match(app.renderCandidatoModulos(), /Ana/, 'Deshacer la devuelve');
+  els['persona-nombre'] = new El('ana');
+  app.crearPersona({ preventDefault() {} });
+  assert.equal(app.modVivos('people').length, 1, 'no se duplica');
+  assert.match(app.toasts.at(-1).m, /Ya tienes a Ana/);
   app.registrarContactoPersona(ana.id);
   assert.equal(app.renderCandidatoModulos(), '');
   app.borrarPersona(ana.id);
