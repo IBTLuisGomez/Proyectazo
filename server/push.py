@@ -103,11 +103,14 @@ class Push:
     def count(self, user_id):
         return self.db.one("SELECT COUNT(*) AS n FROM push_subscriptions WHERE user_id = ?", (user_id,))["n"]
 
-    def send_to_user(self, user_id, title, body, url="./index.html"):
+    def send_to_user(self, user_id, title, body, url="./index.html", tag=None):
         """Envía a todos los dispositivos del usuario; borra las suscripciones caducadas (404/410)."""
         if not self.enabled:
             return 0
-        payload = json.dumps({"title": title, "body": body or "", "data": {"url": url or "./index.html"}}, ensure_ascii=False)
+        msg = {"title": title, "body": body or "", "data": {"url": url or "./index.html"}}
+        if tag:
+            msg["tag"] = str(tag)[:160]  # el mismo aviso no se apila dos veces en la bandeja
+        payload = json.dumps(msg, ensure_ascii=False)
         delivered = 0
         for sub in self.db.query("SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?", (user_id,)):
             try:
@@ -181,6 +184,24 @@ class Push:
         mark = (doc.get("marks") or {}).get(parts[2])
         return doc.get("deleted") is True or (isinstance(mark, dict) and mark.get("done") is True)
 
+    def _task_reminder_stale(self, reminder):
+        """True si el aviso es de una tarea o pensamiento ya hecho o borrado: no se avisa de lo resuelto."""
+        task_id = reminder["task_id"] or ""
+        if not task_id or task_id.startswith((HABIT_PREFIX, EVENT_PREFIX)):
+            return False
+        owner = reminder["user_id"]
+        if self.db.one("SELECT 1 FROM tombstones WHERE owner_id = ? AND kind IN ('task', 'pensadero') AND id = ?",
+                       (owner, task_id)):
+            return True
+        row = self.db.one("SELECT t.doc FROM tasks t JOIN projects p ON p.id = t.project_id "
+                          "WHERE t.id = ? AND p.owner_id = ?", (task_id, owner))
+        if row:
+            return json.loads(row["doc"]).get("column") == "victorias"
+        row = self.db.one("SELECT doc FROM pensadero WHERE id = ? AND owner_id = ?", (task_id, owner))
+        if row:
+            return json.loads(row["doc"]).get("isResolved") is True
+        return False  # aún no sincronizado: mejor avisar de más que de menos
+
     @staticmethod
     def _reminder_out(row):
         return {"id": row["id"], "title": row["title"], "taskId": row["task_id"] or "",
@@ -199,12 +220,12 @@ class Push:
         """Envía los recordatorios vencidos. Se marcan como enviados aunque no haya dispositivos, para no repetir."""
         due = self.db.query("SELECT * FROM push_reminders WHERE sent_at IS NULL AND send_at <= ?", (iso(now()),))
         for r in due:
-            if self._habit_reminder_stale(r):
+            if self._habit_reminder_stale(r) or self._task_reminder_stale(r):
                 self.db.execute("UPDATE push_reminders SET sent_at = ? WHERE id = ?", (iso(now()), r["id"]))
                 continue
             view = "ahora" if (r["task_id"] or "").startswith(HABIT_PREFIX) else "hacer"
             body = r["body"] if r["body"] and r["body"].strip() else "Es el momento de tu micro-paso."
-            self.send_to_user(r["user_id"], "⏰ " + r["title"], body, f"./index.html#{view}")
+            self.send_to_user(r["user_id"], "⏰ " + r["title"], body, f"./index.html#{view}", tag=r["task_id"] or None)
             self.db.execute("UPDATE push_reminders SET sent_at = ? WHERE id = ?", (iso(now()), r["id"]))
         return len(due)
 

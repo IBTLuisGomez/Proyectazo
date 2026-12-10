@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nexus-orb-v3.41';
+const CACHE_NAME = 'nexus-orb-v3.42';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -65,7 +65,8 @@ const ASSETS_TO_CACHE = [
   './assets/nexus_core.jpg',
   './assets/icon-192.png',
   './assets/icon-512.png',
-  './assets/icon-maskable.png'
+  './assets/icon-maskable.png',
+  './assets/logo_icon_sin_bk.png'
 ];
 
 self.addEventListener('install', event => {
@@ -133,10 +134,16 @@ self.addEventListener('notificationclick', event => {
   event.notification.close();
   const targetUrl = (event.notification.data && event.notification.data.url) ? event.notification.data.url : './index.html';
   event.waitUntil(
-    clients.matchAll({ type: 'window', includeUncontrolled: true }).then(windowClients => {
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async windowClients => {
+      // Con la app ya abierta, llevarla a la sección del aviso (antes solo se enfocaba)
       for (let client of windowClients) {
         if (client.url && 'focus' in client) {
-          return client.focus();
+          const focused = await client.focus();
+          if (targetUrl !== './index.html' && 'navigate' in (focused || client)) {
+            const destino = new URL(targetUrl, self.registration.scope).href;
+            if ((focused || client).url !== destino) return (focused || client).navigate(destino).catch(() => focused);
+          }
+          return focused;
         }
       }
       if (clients.openWindow) {
@@ -155,6 +162,7 @@ self.addEventListener('push', event => {
           body: data.body || 'Recordatorio de enfoque',
           icon: './assets/logo_icon_sin_bk.png',
           badge: './favicon.svg',
+          tag: data.tag || undefined, // el mismo aviso no se apila dos veces
           data: data.data || { url: './index.html' }
         })
       );

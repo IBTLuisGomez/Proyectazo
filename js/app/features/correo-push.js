@@ -7,27 +7,17 @@ defineAppMethods({
   // ==========================================
   // INTEGRACIÓN GOOGLE MAIL (GMAIL SMTP & RECORDATORIOS)
   // ==========================================
-  async fetchNexus(endpoint, options = {}) {
+  // Todo va por el servidor único: ya no se prueba el antiguo puerto 8081 por HTTP
+  fetchNexus(endpoint, options = {}) {
     const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
-    const primaryUrl = `${this.NEXUS_API_BASE}${cleanEndpoint}`;
-    const host = window.location.hostname || 'localhost';
-    const isSecure = window.location.protocol === 'https:';
-    // En HTTPS no intentar fallback HTTP inseguro ya que el navegador bloquea Mixed Content
-    const fallbackUrl = isSecure ? primaryUrl : `http://${host}:8081/api/nexus${cleanEndpoint}`;
+    return fetch(`${this.NEXUS_API_BASE}${cleanEndpoint}`, options);
+  },
 
-    try {
-      const res = await fetch(primaryUrl, options);
-      if (res.ok) return res;
-      if ((res.status === 404 || res.status >= 500) && !isSecure && primaryUrl !== fallbackUrl) {
-        return await fetch(fallbackUrl, options);
-      }
-      return res;
-    } catch (primaryErr) {
-      if (!isSecure && primaryUrl !== fallbackUrl) {
-        return await fetch(fallbackUrl, options);
-      }
-      throw primaryErr;
-    }
+  // El correo sale de la cuenta de Gmail del servidor: solo el dueño lo ve y lo usa
+  mostrarCorreo(disponible) {
+    this.correoDisponible = !!disponible;
+    document.getElementById('ajustes-correo')?.classList.toggle('hidden', !disponible);
+    document.getElementById('schedule-email-correo')?.classList.toggle('hidden', !(disponible && this.googleMailStatus?.configured));
   },
 
   async initGoogleMailStatus() {
@@ -37,6 +27,10 @@ defineAppMethods({
 
     try {
       const res = await this.fetchNexus('/mail/status', { method: 'GET' });
+      if (res.status === 403 || res.status === 401) {
+        this.mostrarCorreo(false);
+        return;
+      }
       if (res.ok) {
         const data = await res.json();
         this.googleMailStatus = data;
@@ -51,11 +45,13 @@ defineAppMethods({
         }
         if (userInp && !userInp.value && data.gmail_user) userInp.value = data.gmail_user;
         if (recipInp && !recipInp.value && data.default_recipient) recipInp.value = data.default_recipient;
+        this.mostrarCorreo(true);
         return;
       }
     } catch (e) {
       console.warn('No se pudo verificar estado de Google Mail:', e);
     }
+    this.mostrarCorreo(false);
 
     if (badge) {
       badge.textContent = '⚪ Desconectado';
@@ -175,15 +171,6 @@ defineAppMethods({
     }
   },
 
-  openDirectGmailWeb(taskTitle = '', body = '') {
-    const recipInp = document.getElementById('setting-gmail-recipient') || document.getElementById('setting-gmail-user');
-    const to = recipInp?.value || this.googleMailStatus?.default_recipient || '';
-    const su = taskTitle ? `[Nexus Tarea] ${taskTitle}` : 'Recordatorio Hive Brain';
-    const b = body || 'Micro-paso programado para romper la inercia cognitiva.\n\nAcceso a Hive Brain: http://localhost:8000';
-    const url = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(to)}&su=${encodeURIComponent(su)}&body=${encodeURIComponent(b)}`;
-    window.open(url, '_blank');
-  },
-
   openScheduleEmailModal(taskId, taskTitle = '', projectId = null) {
     let cleanTitle = taskTitle;
     if (!cleanTitle) {
@@ -218,9 +205,10 @@ defineAppMethods({
     const iso = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
     if (dtEl) dtEl.value = iso;
 
-    if (recipEl) {
-      recipEl.value = this.googleMailStatus?.default_recipient || this.googleMailStatus?.gmail_user || '';
-    }
+    // El correo es un extra: vacío por defecto y solo para el dueño con Gmail configurado
+    if (recipEl) recipEl.value = '';
+    this.mostrarCorreo(this.correoDisponible);
+    this.actualizarResumenAviso();
 
     this.openModal('modal-schedule-email');
   },
@@ -245,19 +233,27 @@ defineAppMethods({
       d.setHours(9, 0, 0, 0);
       dtEl.value = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
     }
+    this.actualizarResumenAviso();
   },
 
-  openDirectGmailWebFromModal() {
-    const titleEl = document.getElementById('schedule-email-task-title');
-    const recipEl = document.getElementById('schedule-email-recipient');
+  // «Mañana jueves a las 9:00»: la hora elegida en palabras, no en formato de máquina
+  textoCuandoAviso(ms) {
+    const d = new Date(ms);
+    if (isNaN(d)) return '';
+    const hoy = new Date();
+    const dias = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date(hoy).setHours(0, 0, 0, 0)) / 86400000);
+    const hora = d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+    if (dias === 0) return `hoy a las ${hora}`;
+    if (dias === 1) return `mañana ${d.toLocaleDateString('es-ES', { weekday: 'long' })} a las ${hora}`;
+    return `${d.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })} a las ${hora}`;
+  },
+
+  actualizarResumenAviso() {
     const dtEl = document.getElementById('schedule-email-dt');
-    const title = titleEl ? titleEl.textContent : 'Tarea Pendiente';
-    const to = recipEl ? recipEl.value.trim() : '';
-    const when = dtEl ? dtEl.value : '';
-    const body = `Hola,\n\nRecordatorio de tarea programada:\n"${title}"\nProgramada para: ${when}\n\nIngresar a Hive Brain:\nhttp://localhost:8000\n\nSaludos,\nNexus AI`;
-    const url = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(to)}&su=${encodeURIComponent('☑️ [Nexus Recordatorio] ' + title)}&body=${encodeURIComponent(body)}`;
-    window.open(url, '_blank');
-    this.closeModal('modal-schedule-email');
+    const out = document.getElementById('schedule-email-resumen');
+    if (!out) return;
+    const ms = dtEl && dtEl.value ? new Date(dtEl.value).getTime() : NaN;
+    out.textContent = isNaN(ms) ? '' : `🔔 Te aviso ${this.textoCuandoAviso(ms)}.`;
   },
 
   // --- WEB PUSH: AVISOS CON LA APP CERRADA ---
@@ -272,24 +268,97 @@ defineAppMethods({
     if (el) el.textContent = text;
   },
 
+  marcarBotonPush(activo) {
+    const btn = document.getElementById('push-enable-btn');
+    if (btn) btn.textContent = activo ? '✓ Avisos activados en este dispositivo' : '📲 Avisarme en este dispositivo';
+  },
+
+  // Al arrancar: el botón dice la verdad sobre este dispositivo
+  async revisarEstadoPush() {
+    try {
+      const registration = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
+      const subscription = registration && registration.pushManager ? await registration.pushManager.getSubscription() : null;
+      this.marcarBotonPush(!!subscription && localStorage.getItem('nexus_push_enabled') === 'true');
+    } catch (e) { /* sin service worker: el botón queda como «Avisarme» */ }
+  },
+
+  // Al cerrar sesión: este navegador deja de recibir los avisos de la cuenta (equipos compartidos).
+  // Se lee el token antes de que se borre la sesión y se manda a mano.
+  async darDeBajaPushDispositivo() {
+    const token = localStorage.getItem('nexus_session_token');
+    localStorage.removeItem('nexus_push_enabled');
+    this.marcarBotonPush(false);
+    if (!('serviceWorker' in navigator)) return;
+    try {
+      const registration = await navigator.serviceWorker.getRegistration();
+      const subscription = registration && await registration.pushManager.getSubscription();
+      if (!subscription) return;
+      if (token) {
+        await fetch(`${this.API_BASE}/push/unsubscribe`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+          body: JSON.stringify({ endpoint: subscription.endpoint })
+        }).catch(() => {});
+      }
+      await subscription.unsubscribe();
+    } catch (e) {
+      console.warn('No se pudo dar de baja el aviso de este dispositivo:', e);
+    }
+  },
+
+  // Lista «Próximos avisos» en Ajustes: qué va a sonar y quitarlo con un toque
+  async cargarProximosAvisos() {
+    const ul = document.getElementById('push-proximos');
+    if (!ul) return;
+    ul.textContent = 'Cargando…';
+    try {
+      const res = await fetch(`${this.API_BASE}/push/reminders`, { headers: { 'Accept': 'application/json' } });
+      if (!res.ok) throw new Error(String(res.status));
+      const avisos = await res.json();
+      // Los de hábitos y agenda se recalculan solos: aquí solo los que pusiste a mano o con fecha
+      const propios = avisos.filter(a => !/^(habito|evento):/.test(a.taskId || ''));
+      if (!propios.length) {
+        ul.innerHTML = '<li class="theme-text-muted">No tienes avisos programados.</li>';
+        return;
+      }
+      ul.innerHTML = propios.map(a => `
+        <li data-aviso-id="${Number(a.id)}" class="flex items-center justify-between gap-2">
+          <span class="min-w-0"><span class="block truncate">${this.escapeHtml(a.title)}</span>
+            <span class="text-[11px] theme-text-muted">${this.escapeHtml(this.textoCuandoAviso(a.sendAt))}</span></span>
+          <button type="button" data-on-click='["quitarAviso", ${Number(a.id)}]' class="min-h-[32px] px-2 rounded-lg text-rose-300 hover:bg-rose-500/10" aria-label="Quitar el aviso">Quitar</button>
+        </li>`).join('');
+    } catch (e) {
+      ul.innerHTML = '<li class="theme-text-muted">No pude cargar los avisos. Inténtalo con conexión.</li>';
+    }
+  },
+
+  // Por la cola de borrados: sin red se quita igual y el servidor se entera al sincronizar
+  quitarAviso(id) {
+    this.deleteOnServer('aviso', Number(id));
+    this.showToast('Aviso quitado.');
+    document.querySelector(`#push-proximos [data-aviso-id="${Number(id)}"]`)?.remove();
+    const ul = document.getElementById('push-proximos');
+    if (ul && !ul.children.length) ul.innerHTML = '<li class="theme-text-muted">No tienes avisos programados.</li>';
+  },
+
   async enableBackgroundPush() {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
-      this.setPushStatus('Este navegador no admite avisos con la app cerrada.');
+      this.setPushStatus('Este navegador no puede avisar con la app cerrada. Prueba instalando la app.');
       return;
     }
     if (!window.isSecureContext) {
-      this.setPushStatus('Necesita HTTPS (o localhost) para funcionar.');
+      this.setPushStatus('Los avisos con la app cerrada necesitan una conexión segura (https).');
       return;
     }
     try {
       const permission = await Notification.requestPermission();
       if (permission !== 'granted') {
-        this.setPushStatus('Permiso de notificaciones denegado. Actívalo en el navegador.');
+        this.setPushStatus('No diste permiso para avisos. Puedes darlo desde el candado de la barra de direcciones.');
         return;
       }
       const keyRes = await fetch(`${this.API_BASE}/push/public-key`, { headers: { 'Accept': 'application/json' } });
       if (!keyRes.ok) {
-        this.setPushStatus('El servidor no tiene Web Push disponible.');
+        this.setPushStatus('El servidor no tiene los avisos con la app cerrada disponibles.');
         return;
       }
       const { publicKey } = await keyRes.json();
@@ -308,14 +377,16 @@ defineAppMethods({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        this.setPushStatus(`No se pudo registrar: ${data.error || res.status}`);
+        this.setPushStatus('No pude activar los avisos en este dispositivo. Inténtalo de nuevo en un rato.');
         return;
       }
       localStorage.setItem('nexus_push_enabled', 'true');
-      this.setPushStatus(`✓ Activado. Dispositivos con avisos: ${data.devices}.`);
-      this.showToast('📲 Avisos con la app cerrada activados en este dispositivo.');
+      this.marcarBotonPush(true);
+      this.setPushStatus(data.devices > 1 ? `Te avisaré en ${data.devices} dispositivos.` : 'Te avisaré en este dispositivo.');
+      this.showToast('📲 Listo: te aviso aunque la app esté cerrada.');
     } catch (err) {
-      this.setPushStatus(`No se pudo activar: ${err.message}`);
+      console.warn('enableBackgroundPush', err);
+      this.setPushStatus('No pude activar los avisos en este dispositivo. Inténtalo de nuevo en un rato.');
     }
   },
 
@@ -326,9 +397,9 @@ defineAppMethods({
       if (!res.ok) {
         this.setPushStatus('El servidor no pudo enviar la prueba.');
       } else if (!data.delivered) {
-        this.setPushStatus('Ningún dispositivo recibió la prueba. Pulsa "Activar" primero.');
+        this.setPushStatus('No llegó a ningún dispositivo. Pulsa «Avisarme en este dispositivo» primero.');
       } else {
-        this.setPushStatus(`Prueba enviada a ${data.delivered} dispositivo(s).`);
+        this.setPushStatus(data.delivered > 1 ? `Prueba enviada a ${data.delivered} dispositivos.` : 'Prueba enviada. Debería aparecer en unos segundos.');
       }
     } catch (err) {
       this.setPushStatus('Sin conexión con el servidor.');
@@ -357,12 +428,13 @@ defineAppMethods({
     const taskId = idEl ? idEl.value : '';
     const title = titleEl ? titleEl.textContent : 'Tarea Pendiente';
     const scheduledTime = dtEl ? dtEl.value : '';
-    const recipient = recipEl ? recipEl.value.trim() : '';
+    const recipient = this.correoDisponible && recipEl ? recipEl.value.trim() : '';
     const wantsPush = !!document.getElementById('schedule-push-toggle')?.checked;
+    const sendAt = scheduledTime ? new Date(scheduledTime).getTime() : NaN;
 
-    if (!scheduledTime) {
+    if (!scheduledTime || isNaN(sendAt)) {
       if (fb) {
-        fb.textContent = '❌ Por favor selecciona la fecha y hora para el aviso.';
+        fb.textContent = 'Elige cuándo quieres el aviso.';
         fb.className = 'p-2 rounded-xl text-[11px] font-mono bg-rose-500/15 text-rose-300 border border-rose-500/30 block';
       }
       return;
@@ -370,7 +442,7 @@ defineAppMethods({
 
     if (!wantsPush && !recipient) {
       if (fb) {
-        fb.textContent = '❌ Elige al menos un canal: notificación o correo.';
+        fb.textContent = 'Elige al menos una forma de avisarte.';
         fb.className = 'p-2 rounded-xl text-[11px] font-mono bg-rose-500/15 text-rose-300 border border-rose-500/30 block';
       }
       return;
@@ -379,24 +451,24 @@ defineAppMethods({
     // Notificación push (independiente del correo: no necesita Gmail configurado)
     if (wantsPush) {
       try {
-        await this.scheduleBackgroundPush(taskId, title, scheduledTime);
+        await this.scheduleBackgroundPush(taskId, title, sendAt);
       } catch (err) {
         if (fb) {
-          fb.textContent = `❌ No se pudo programar la notificación: ${err.message}`;
+          fb.textContent = 'No pude programar el aviso. Revisa la conexión e inténtalo de nuevo.';
           fb.className = 'p-2 rounded-xl text-[11px] font-mono bg-rose-500/15 text-rose-300 border border-rose-500/30 block';
         }
         return;
       }
       if (!recipient) {
         this.closeModal('modal-schedule-email');
-        const hint = localStorage.getItem('nexus_push_enabled') ? '' : ' Actívalos en Ajustes → Notificaciones para recibirlo con la app cerrada.';
-        this.showToast(`📲 Aviso programado para ${new Date(scheduledTime).toLocaleString('es-ES')}.${hint}`);
+        const hint = localStorage.getItem('nexus_push_enabled') ? '' : ' Para recibirlo con la app cerrada, activa los avisos en Ajustes.';
+        this.showToast(`🔔 Te aviso ${this.textoCuandoAviso(sendAt)}.${hint}`);
         return;
       }
     }
 
     if (fb) {
-      fb.textContent = '⏳ Programando recordatorio en el microservicio...';
+      fb.textContent = 'Programando el correo…';
       fb.className = 'p-2 rounded-xl text-[11px] font-mono bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 block';
     }
 
@@ -407,7 +479,7 @@ defineAppMethods({
         body: JSON.stringify({
           taskId: taskId,
           taskTitle: title,
-          scheduledTime: scheduledTime,
+          scheduledTime: sendAt, // milisegundos: el servidor ya no confunde la hora local con UTC
           recipient: recipient
         })
       });
@@ -415,20 +487,20 @@ defineAppMethods({
       const data = await res.json();
       if (data.success) {
         this.closeModal('modal-schedule-email');
-        this.showToast(`📧 Recordatorio programado para ${new Date(scheduledTime).toLocaleString('es-ES')}.`);
+        this.showToast(`🔔 Te aviso ${this.textoCuandoAviso(sendAt)}, también por correo.`);
         if (this.shaderEngine) {
           this.shaderEngine.setSmokeState('humo_tarea');
           this.shaderEngine.pulseShockwave();
         }
       } else {
         if (fb) {
-          fb.textContent = `❌ ${data.error || 'No se pudo programar el aviso'}`;
+          fb.textContent = 'El aviso quedó programado, pero el correo no. Revisa la conexión de Gmail en Ajustes.';
           fb.className = 'p-2 rounded-xl text-[11px] font-mono bg-rose-500/15 text-rose-300 border border-rose-500/30 block';
         }
       }
     } catch (err) {
       if (fb) {
-        fb.textContent = `❌ Error conectando al servicio: ${err.message}`;
+        fb.textContent = 'El aviso quedó programado, pero el correo no. Inténtalo de nuevo en un rato.';
         fb.className = 'p-2 rounded-xl text-[11px] font-mono bg-rose-500/15 text-rose-300 border border-rose-500/30 block';
       }
     }

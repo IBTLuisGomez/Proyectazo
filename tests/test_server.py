@@ -233,6 +233,30 @@ def test_push_un_aviso_por_tarea_y_envio(api):
     assert api.call("DELETE", f"/api/push/reminders/{r['id']}")[0] == 204
 
 
+def test_push_no_avisa_de_lo_hecho_o_borrado(api):
+    api.login()
+    api.call("POST", "/api/push/subscribe", {"endpoint": "https://push.example/2", "keys": {"p256dh": "a", "auth": "b"}})
+    ts = "2026-01-01T00:00:00Z"
+    api.call("POST", "/api/sync", {
+        "pensadero": [{"id": "pzh", "content": "hecho", "isResolved": True, "updatedAt": ts},
+                      {"id": "pza", "content": "abierto", "updatedAt": ts}],
+        "projects": [{"id": "prx", "name": "P", "updatedAt": ts,
+                      "tasks": [{"id": "tkh", "title": "hecha", "column": "victorias", "updatedAt": ts},
+                                {"id": "tka", "title": "abierta", "updatedAt": ts},
+                                {"id": "tkb", "title": "borrada", "updatedAt": ts}]}]})
+    api.call("DELETE", "/api/tasks/tkb")
+    from datetime import datetime, timedelta, timezone
+    past = int((datetime.now(timezone.utc) - timedelta(minutes=1)).timestamp() * 1000)
+    for tid in ("pzh", "pza", "tkh", "tka", "tkb", "sin-sincronizar"):
+        assert api.call("POST", "/api/push/reminders", {"title": tid, "taskId": tid, "sendAt": past})[0] == 201
+    api.sender.sent.clear()
+    assert api.ctx.push.dispatch_due() == 6
+    enviados = sorted(m["title"] for _, m in api.sender.sent)
+    assert enviados == ["⏰ pza", "⏰ sin-sincronizar", "⏰ tka"]
+    assert all(m["tag"] == m["title"][2:] for _, m in api.sender.sent)  # el aviso de una tarea no se apila
+    assert api.call("GET", "/api/push/reminders")[1] == []
+
+
 def test_ia_exige_sesion_y_cors_con_lista_blanca(api):
     assert api.call("POST", "/api/nexus/jarvis", {"messages": []}, token=None)[0] == 401
     assert api.call("GET", "/api/nexus/health", token=None)[0] == 200
@@ -470,7 +494,7 @@ def test_avisos_de_habitos_se_sustituyen_y_no_salen_si_ya_esta_hecho(api):
 
     # Vencido pero confirmado desde otro dispositivo: no se envía
     enviados = []
-    api.ctx.push.send_to_user = lambda uid, title, body, url=None: enviados.append((title, url))
+    api.ctx.push.send_to_user = lambda uid, title, body, url=None, tag=None: enviados.append((title, url))
     mark = {"2026-11-29": {"done": True, "at": "2026-11-29T09:00:00Z"}}
     api.call("POST", url, {"prefix": "habito:", "reminders": [aviso(0, now_ms - 1000)]})
     api.ctx.push.dispatch_due()
