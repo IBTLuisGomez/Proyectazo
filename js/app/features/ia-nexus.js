@@ -663,7 +663,7 @@ defineAppMethods({
     }
 
     const rec = new SpeechRec();
-    rec.lang = 'es-ES';
+    rec.lang = typeof this.idiomaDictado === 'function' ? this.idiomaDictado() : 'es-ES';
     rec.continuous = false;
     rec.interimResults = false;
 

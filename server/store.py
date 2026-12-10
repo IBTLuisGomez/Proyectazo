@@ -64,6 +64,27 @@ def _is_newer(incoming, existing):
     return a > b
 
 
+# ---------------- Pensadero (Soltar): lo que se acepta del cliente ----------------
+# Las mismas claves que js/smoke-palette.js (SMOKE_PALETTE); cualquier otra se guarda como «Sin clasificar».
+PENSADERO_CATEGORIAS = {"humo_general", "humo_blanco", "humo_rojo", "humo_dorado", "humo_azul", "humo_verde",
+                        "humo_purpura", "humo_naranja", "humo_ceniza", "humo_tarea"}
+PENSADERO_TEXT_MAX = 10000
+_IMAGEN_RE = re.compile(r"^data:image/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$")
+
+
+def _pensadero_limpio(doc):
+    """Categoría conocida, texto acotado y bocetos solo como imagen data: (acaban en <img src>)."""
+    doc = _clean(doc)
+    if "category" in doc and doc["category"] is not None and doc["category"] not in PENSADERO_CATEGORIAS:
+        doc["category"] = "humo_general"
+    if isinstance(doc.get("content"), str) and len(doc["content"]) > PENSADERO_TEXT_MAX:
+        doc["content"] = doc["content"][:PENSADERO_TEXT_MAX]
+    if "drawingData" in doc and doc["drawingData"] is not None and not (
+            isinstance(doc["drawingData"], str) and _IMAGEN_RE.match(doc["drawingData"])):
+        doc.pop("drawingData")
+    return doc
+
+
 # ---------------- Notas: limpieza y mezcla (la misma regla que js/notas-core.js) ----------------
 NOTA_TEXT_MAX = 2000
 NOTA_ITEMS_MAX = 500
@@ -462,6 +483,9 @@ class Store:
         content = payload.get("content")
         if _blank(content):
             raise BadRequest("El pensamiento está vacío.")
+        if not isinstance(content, str) or len(content) > PENSADERO_TEXT_MAX:
+            raise BadRequest(f"El pensamiento es demasiado largo (máximo {PENSADERO_TEXT_MAX} caracteres).")
+        payload = _pensadero_limpio(payload)
         item_id = payload.get("id")
         if not _no_id(item_id):
             row = self._item_row("pensadero", item_id)
@@ -484,7 +508,7 @@ class Store:
         if not row or row["owner_id"] != owner:
             raise NotFound(f"Pensamiento no encontrado: {item_id}")
         doc = loads(row["doc"])
-        _copy_non_null(doc, _clean(data), ITEM_RESERVED)
+        _copy_non_null(doc, _pensadero_limpio(data), ITEM_RESERVED)
         doc["updatedAt"] = iso(now())
         normalize_dates(doc)
         self.db.execute("UPDATE pensadero SET doc = ? WHERE id = ?", (dumps(doc), item_id))
@@ -709,7 +733,7 @@ class Store:
         conn.execute("UPDATE tasks SET project_id = ?, doc = ? WHERE id = ?", (project_id, dumps(current), task_id))
 
     def _merge_pensadero(self, owner, incoming):
-        incoming = _clean(incoming)
+        incoming = _pensadero_limpio(incoming)
         if _blank(incoming.get("content")):
             return
         item_id = incoming.get("id")

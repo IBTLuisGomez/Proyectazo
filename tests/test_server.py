@@ -159,6 +159,17 @@ def test_pensadero_respeta_id_del_cliente(api):
     assert api.call("DELETE", "/api/pensadero/local-1")[0] == 204
 
 
+def test_pensadero_valida_categoria_longitud_y_boceto(api):
+    api.login()
+    status, item, _ = api.call("POST", "/api/pensadero", {"id": "v1", "content": "x", "category": "<b>rara</b>"})
+    assert status == 201 and item["category"] == "humo_general"
+    assert api.call("POST", "/api/pensadero", {"content": "a" * 10001})[0] == 400
+    malo = api.call("PUT", "/api/pensadero/v1", {"drawingData": 'x" onerror="alert(1)', "category": "humo_rojo"})[1]
+    assert "drawingData" not in malo and malo["category"] == "humo_rojo"
+    bueno = api.call("PUT", "/api/pensadero/v1", {"drawingData": "data:image/png;base64,iVBORw0KGgo="})[1]
+    assert bueno["drawingData"].startswith("data:image/png")
+
+
 def test_sync_gana_lo_mas_nuevo_y_conserva_campos(api):
     api.login()
     first = {"projects": [{"id": "p1", "name": "A", "updatedAt": "2026-01-01T10:00:00Z",
