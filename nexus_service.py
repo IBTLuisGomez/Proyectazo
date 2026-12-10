@@ -19,7 +19,7 @@ from email.mime.multipart import MIMEMultipart
 from enum import Enum
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from socketserver import ThreadingMixIn
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PrivateAttr
 from dotenv import load_dotenv
 
 import jarvis
@@ -88,6 +88,7 @@ class GoalDeconstruction(BaseModel):
     atomic_steps: list[str] = Field(description="Lista de micro-pasos secuenciales atómicos de 15 a 20 minutos máximo")
     estimated_total_minutes: int = Field(description="Tiempo estimado realista con buffer anti-optimismo TDAH (+30%)")
     anti_optimism_notes: str = Field(description="Consejo breve para evitar ceguera temporal")
+    _ia: bool = PrivateAttr(default=False)  # True solo si lo escribió el modelo (la app avisa cuando es plantilla)
 
 # 4. Esquema para Resumen de Reactivación de Proyectos (Anti-Abandono)
 class ReactivationBriefing(BaseModel):
@@ -96,6 +97,7 @@ class ReactivationBriefing(BaseModel):
     why_it_matters: str = Field(description="Por qué era importante y cuál es la motivación original")
     exact_next_step: str = Field(description="Cuál es el siguiente paso hiperespecífico inmediato sin pensar")
     encouraging_insight: str = Field(description="Mensaje empático sin culpa para romper parálisis de reactivación")
+    _ia: bool = PrivateAttr(default=False)
 
 # --- CLASIFICADOR LOCAL COMPARTIDO CON EL NAVEGADOR ---
 _RULES_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "js", "clasificador-reglas.js")
@@ -237,7 +239,9 @@ def deconstruct_goal_with_gemini(goal_text: str) -> GoalDeconstruction:
                     ),
                 )
                 if response and response.text:
-                    return GoalDeconstruction.model_validate_json(response.text)
+                    res = GoalDeconstruction.model_validate_json(response.text)
+                    res._ia = True
+                    return res
             except Exception:
                 pass
 
@@ -282,7 +286,9 @@ def generate_reactivation_briefing(project_name: str, context: str, logs: list) 
                     ),
                 )
                 if response and response.text:
-                    return ReactivationBriefing.model_validate_json(response.text)
+                    res = ReactivationBriefing.model_validate_json(response.text)
+                    res._ia = True
+                    return res
             except Exception:
                 pass
 
@@ -729,13 +735,8 @@ class NexusRequestHandler(BaseHTTPRequestHandler):
             self._send_cors_headers()
             self.send_header('Content-Type', 'application/json')
             self.end_headers()
-            status = {
-                "status": "UP",
-                "service": "Nexus Cognitive Assistant",
-                "gemini_active": gemini_client is not None,
-                "model": ai_models()[0],
-                "jarvis": jarvis.status()
-            }
+            # Público (sin sesión): solo si está vivo, sin proveedor ni modelo
+            status = {"status": "UP", "service": "Nexus"}
             self.wfile.write(json.dumps(status).encode('utf-8'))
         elif clean_path in ('/api/nexus/mail/status', '/nexus/mail/status', '/mail/status'):
             self.send_response(200)
@@ -802,7 +803,7 @@ class NexusRequestHandler(BaseHTTPRequestHandler):
             self._send_cors_headers()
             self.send_header('Content-Type', 'application/json')
             self.end_headers()
-            self.wfile.write(res.model_dump_json().encode('utf-8'))
+            self.wfile.write(json.dumps({**res.model_dump(), "ia": res._ia}, ensure_ascii=False).encode('utf-8'))
 
         elif clean_path in ('/api/nexus/reactivate', '/nexus/reactivate', '/reactivate'):
             p_name = payload.get('projectName', 'Proyecto')
@@ -813,7 +814,7 @@ class NexusRequestHandler(BaseHTTPRequestHandler):
             self._send_cors_headers()
             self.send_header('Content-Type', 'application/json')
             self.end_headers()
-            self.wfile.write(res.model_dump_json().encode('utf-8'))
+            self.wfile.write(json.dumps({**res.model_dump(), "ia": res._ia}, ensure_ascii=False).encode('utf-8'))
 
         elif clean_path in ('/api/nexus/mail/config', '/nexus/mail/config', '/mail/config'):
             status = mail_manager.save_config(payload)
@@ -871,8 +872,9 @@ class NexusRequestHandler(BaseHTTPRequestHandler):
 class ThreadingHTTPServer(ThreadingMixIn, HTTPServer):
     daemon_threads = True
 
-def run_server(port=8002):
-    server_address = ('', port)
+def run_server(port=8002, host="127.0.0.1"):
+    # Solo para desarrollo: sin sesión ni lista blanca de CORS. En producción todo pasa por server/app.py.
+    server_address = (host, port)
     httpd = ThreadingHTTPServer(server_address, NexusRequestHandler)
     print(f"[Nexus] Microservicio cognitivo multihilo escuchando en http://localhost:{port}")
     httpd.serve_forever()

@@ -24,7 +24,7 @@ defineAppMethods({
       <div class="py-10 flex flex-col items-center justify-center text-center space-y-3">
         <div class="w-10 h-10 border-3 border-amber-500 border-t-transparent rounded-full animate-spin"></div>
         <div>
-          <p class="font-bold text-sm text-amber-300">Desarmando la meta con Gemini...</p>
+          <p class="font-bold text-sm text-amber-300">Partiendo la meta en pasos pequeños…</p>
           <p class="text-[11px] theme-text-muted mt-1">Extrayendo Kickstart Action (&lt;10m) y micro-pasos de 15 a 20 minutos.</p>
         </div>
       </div>
@@ -72,13 +72,15 @@ defineAppMethods({
     const firstTwo = steps.slice(0, 2);
     const remaining = steps.slice(2);
     const pId = project ? project.id : (this.selectedKanbanProjectId || (this.state.projects[0] ? this.state.projects[0].id : ''));
+    const origen = data.ia ? 'Nexus' : 'Plantilla sin IA';
 
-    body.innerHTML = `
+    // html``: el texto viene de la IA o de la meta escrita; se escapa siempre
+    body.innerHTML = html`
       <div class="space-y-4">
         <!-- Header Meta -->
         <div class="p-3.5 rounded-2xl theme-card-subtle border theme-border flex items-center justify-between">
           <div>
-            <span class="text-[10px] font-mono text-amber-400 font-bold uppercase tracking-wider block">Meta Analizada</span>
+            <span class="text-[10px] font-mono text-amber-400 font-bold uppercase tracking-wider block">Meta · ${origen}</span>
             <h4 class="font-display font-bold text-sm text-white">${data.goal_title || 'Meta TDAH'}</h4>
           </div>
           <div class="text-right">
@@ -116,7 +118,7 @@ defineAppMethods({
           </div>
 
           <div class="space-y-1.5">
-            ${firstTwo.map((st, i) => `
+            ${firstTwo.map((st, i) => html`
               <div class="p-2.5 rounded-xl theme-card-subtle border theme-border flex items-start gap-2.5">
                 <span class="w-5 h-5 rounded-lg bg-slate-800 text-amber-400 font-mono text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">
                   ${i + 1}
@@ -124,11 +126,11 @@ defineAppMethods({
                 <span class="text-xs text-slate-200 leading-snug flex-1">${st}</span>
                 <span class="text-[10px] font-mono theme-text-muted shrink-0">15m</span>
               </div>
-            `).join('')}
+            `)}
 
-            ${remaining.length > 0 ? `
+            ${remaining.length > 0 ? html`
               <div id="ai-deconstruct-expanded-steps" class="hidden space-y-1.5 pt-1">
-                ${remaining.map((st, i) => `
+                ${remaining.map((st, i) => html`
                   <div class="p-2.5 rounded-xl theme-card-subtle border theme-border flex items-start gap-2.5">
                     <span class="w-5 h-5 rounded-lg bg-slate-800 text-slate-400 font-mono text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">
                       ${i + 3}
@@ -136,7 +138,7 @@ defineAppMethods({
                     <span class="text-xs text-slate-200 leading-snug flex-1">${st}</span>
                     <span class="text-[10px] font-mono theme-text-muted shrink-0">15m</span>
                   </div>
-                `).join('')}
+                `)}
               </div>
 
               <button id="ai-deconstruct-toggle-btn" data-on-click="${accion('toggleExpandedDeconstructSteps')}" class="w-full py-1.5 text-center text-xs font-semibold theme-text-muted hover:text-white transition">
@@ -249,12 +251,12 @@ defineAppMethods({
     const body = document.getElementById('gap-filling-body');
     if (!body) return;
 
-    body.innerHTML = `
+    body.innerHTML = html`
       <div class="space-y-4">
         <div class="p-4 rounded-2xl theme-card-subtle border theme-border">
           <div class="flex items-center gap-2 mb-1">
             <span class="text-xs font-mono font-bold uppercase text-blue-400">Tarea Seleccionada</span>
-            <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300">${p.emoji || '🎯'} ${this.escapeHtml(p.name)}</span>
+            <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300">${p.emoji || '🎯'} ${p.name}</span>
           </div>
           <h4 class="font-display font-bold text-base text-white">${task.title}</h4>
         </div>
@@ -266,7 +268,7 @@ defineAppMethods({
             <span class="text-sm font-bold text-slate-300">${rawMinutes} min</span>
           </div>
           <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30">
-            <span class="text-[10px] font-mono text-amber-300 uppercase block">+30% IA Realista</span>
+            <span class="text-[10px] font-mono text-amber-300 uppercase block">Con 30% de margen</span>
             <span class="text-sm font-bold text-amber-400">${antiOptimismMinutes} min</span>
           </div>
           <div class="p-3 rounded-xl bg-blue-500/10 border border-blue-500/30">
@@ -291,7 +293,7 @@ defineAppMethods({
         <div class="p-3.5 rounded-2xl theme-card-subtle border theme-border space-y-3">
           <div class="flex items-center justify-between">
             <label class="font-bold text-xs">Hueco sugerido en Google Calendar:</label>
-            <span class="text-[10px] font-mono text-emerald-400">Algoritmo Gap Filling</span>
+            <span class="text-[10px] font-mono text-emerald-400">Mañana a las 10:00</span>
           </div>
           <input type="datetime-local" id="gap-filling-datetime" value="${startIso}" class="w-full px-3 py-2 rounded-xl theme-card border theme-border font-mono text-xs focus:ring-2 focus:ring-blue-500 outline-none" />
           <p class="text-[10px] theme-text-muted">
@@ -358,7 +360,7 @@ defineAppMethods({
         <div class="w-10 h-10 border-3 border-purple-500 border-t-transparent rounded-full animate-spin"></div>
         <div>
           <p class="font-bold text-sm text-purple-300">Reconectando con tu motivación original sin culpa...</p>
-          <p class="text-[11px] theme-text-muted mt-1">Consultando a Gemini para restaurar tu contexto en segundos.</p>
+          <p class="text-[11px] theme-text-muted mt-1">Recuperando dónde lo dejaste.</p>
         </div>
       </div>
     `;
@@ -394,15 +396,15 @@ defineAppMethods({
       };
     }
 
-    body.innerHTML = `
+    body.innerHTML = html`
       <div class="space-y-4">
         <div class="p-4 rounded-2xl bg-purple-500/10 border border-purple-500/30">
           <div class="flex items-center justify-between mb-2">
             <span class="text-xs font-mono font-bold uppercase text-purple-300 flex items-center gap-1.5">
-              <span>${p.emoji || '🎯'}</span> ${this.escapeHtml(p.name)}
+              <span>${p.emoji || '🎯'}</span> ${p.name}
             </span>
             <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-900 border theme-border theme-text-muted">
-              ${daysInactive} días en pausa
+              ${daysInactive} días en pausa · ${data.ia ? 'Nexus' : 'Plantilla sin IA'}
             </span>
           </div>
           <p class="text-xs text-purple-200/90 italic">

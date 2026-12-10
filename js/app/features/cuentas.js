@@ -200,6 +200,7 @@ defineAppMethods({
     const r = await this._authFetch('/auth/cuenta/borrar', { password });
     if (!r.ok) return this.avisar((r.datos && r.datos.error) || 'No se pudo borrar la cuenta.');
     // También fuera de este equipo: nada de la cuenta se queda en el navegador
+    if (this.borrarDatosNexus) this.borrarDatosNexus();
     try {
       ['nexus_session_token', 'nexus_session_expires', 'nexus_session_user', 'nexus_baul_sal', 'nexus_baul_check'].forEach(k => localStorage.removeItem(k));
     } catch (e) {}

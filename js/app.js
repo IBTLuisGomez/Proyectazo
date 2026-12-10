@@ -1535,6 +1535,7 @@ class NexusHiveBrainApp {
     if (localStorage.getItem('nexus_session_token')) {
       fetch(`${this.API_BASE}/auth/logout`, { method: 'POST' }).catch(() => {});
     }
+    if (this.borrarDatosNexus) this.borrarDatosNexus(); // antes de olvidar el usuario: sus claves llevan su nombre
     this.clearLocalSession();
     localStorage.removeItem('nexus_session_user');
     this.baulUnlocked = false;

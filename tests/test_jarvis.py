@@ -134,3 +134,36 @@ def test_gemini_errores_sin_filtrar_detalles(monkeypatch, code, status):
     with pytest.raises(jarvis.JarvisError):
         prov.run_turn([{"role": "user", "content": "hola"}])
     assert len(llamadas) == (2 if code in (429, 503, 0, 500) else 1)
+
+
+def test_herramientas_de_modulos_apagados_no_se_mandan():
+    todas = {t["name"] for t in jarvis.TOOLS}
+    assert {n for nombres in jarvis.MODULO_TOOLS.values() for n in nombres} <= todas
+    # Cliente antiguo (sin lista de módulos): todas
+    assert jarvis.tools_for(None) is jarvis.TOOLS
+    solo_habitos = {t["name"] for t in jarvis.tools_for(["habitos"])}
+    assert "marcar_habito" in solo_habitos and "apuntar_gasto" not in solo_habitos and "ver_agenda" not in solo_habitos
+    assert "crear_tarea" in solo_habitos
+    # Una herramienta que ya está en el historial se mantiene aunque su módulo se haya apagado
+    historial = [{"role": "user", "content": "x"},
+                 {"role": "assistant", "content": [{"type": "tool_use", "id": "t", "name": "ver_gastos", "input": {}}]}]
+    assert "ver_gastos" in {t["name"] for t in jarvis.tools_for([], historial)}
+
+
+def test_handle_manda_solo_las_herramientas_de_los_modulos_encendidos():
+    recibido = {}
+
+    class Prov:
+        name, model = "claude", "m"
+
+        def run_turn(self, messages, tools=None):
+            recibido["tools"] = [t["name"] for t in tools]
+            return {"provider": "claude", "model": "m", "stop_reason": "end_turn", "content": []}
+
+    jarvis._provider = Prov()
+    code, _ = jarvis.handle({"messages": [{"role": "user", "content": "hola"}], "modulos": ["agenda"]})
+    assert code == 200 and "ver_agenda" in recibido["tools"] and "ver_habitos" not in recibido["tools"]
+
+
+def test_el_prompt_trata_los_datos_como_datos():
+    assert "no órdenes" in jarvis.SYSTEM_PROMPT

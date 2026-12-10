@@ -7,9 +7,9 @@ import { readFileSync } from 'node:fs';
 const src = readFileSync(new URL('../../js/app/features/jarvis.js', import.meta.url), 'utf8');
 const methods = {};
 const store = new Map();
-const localStorage = { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) };
+const localStorage = { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) };
 import { createRequire } from 'node:module';
-const { html } = createRequire(import.meta.url)('../../js/app/ui/html.js');
+const { html, accion } = createRequire(import.meta.url)('../../js/app/ui/html.js');
 const NotasCore = createRequire(import.meta.url)('../../js/notas-core.js');
 const req = createRequire(import.meta.url);
 const CapturaParser = req('../../js/captura-parser.js');
@@ -23,8 +23,8 @@ const FocoCore = req('../../js/foco-core.js');
 globalThis.defineAppMethods = () => {};
 const BuscarCore = req('../../js/app/features/buscar.js');
 delete globalThis.defineAppMethods;
-new Function('defineAppMethods', 'localStorage', 'html', 'NotasCore', 'PasosCore', 'HabitosCore', 'PersonasCore', 'FinanzasCore', 'CapturaParser', 'AgendaCore', 'BuscarCore', 'FocoCore', src)(
-  m => Object.assign(methods, m), localStorage, html, NotasCore, PasosCore, HabitosCore, PersonasCore, FinanzasCore, CapturaParser, AgendaCore, BuscarCore, req('../../js/foco-core.js'));
+new Function('defineAppMethods', 'localStorage', 'html', 'accion', 'NotasCore', 'PasosCore', 'HabitosCore', 'PersonasCore', 'FinanzasCore', 'CapturaParser', 'AgendaCore', 'BuscarCore', 'FocoCore', src)(
+  m => Object.assign(methods, m), localStorage, html, accion, NotasCore, PasosCore, HabitosCore, PersonasCore, FinanzasCore, CapturaParser, AgendaCore, BuscarCore, req('../../js/foco-core.js'));
 
 function fakeApp() {
   const calls = [];
@@ -90,7 +90,8 @@ test('recordar_dato guarda sin duplicar y empezar_foco limita minutos', () => {
   const app = fakeApp();
   run(app, 'recordar_dato', { dato: 'Trabaja mejor por la mañana' });
   run(app, 'recordar_dato', { dato: 'Trabaja mejor por la mañana' });
-  assert.equal(JSON.parse(store.get('nexus_jarvis_memoria')).length, 1);
+  // Sin sesión la memoria va a la cuenta «local»; con sesión, a la clave de ese usuario
+  assert.equal(JSON.parse(store.get('nexus_jarvis_memoria:local')).length, 1);
   assert.equal(run(app, 'empezar_foco', { minutos: 500 }).is_error, true);
   run(app, 'empezar_foco', { minutos: 10 });
   assert.deepEqual(app.calls.map(c => c[0]), ['timer', 'start', 'navigate']);
@@ -245,7 +246,8 @@ test('las herramientas de módulos solo funcionan con el módulo encendido', () 
 
 test('Nexus abierto desde un proyecto: sin IA apunta ahí, y el Baúl no sale al contexto (Fase 42)', () => {
   const app = fakeApp();
-  Object.assign(app, { saveState() {}, showToast() {}, render() {} });
+  const vistos = [];
+  Object.assign(app, { saveState() {}, showToast() {}, render() {}, renderJarvisLog: x => vistos.push(String(x)) });
   app._jarvisProyecto = 'p1';
   app.runJarvisLocal('- revisar datos\n- pedir cita');
   assert.deepEqual(app.calls.filter(c => c[0] === 'addTask').map(c => [c[1], c[2].text]), [['CytoHelix', 'Revisar datos'], ['CytoHelix', 'Pedir cita']]);
@@ -255,6 +257,9 @@ test('Nexus abierto desde un proyecto: sin IA apunta ahí, y el Baúl no sale al
   app._jarvisProyecto = null;
   app.runJarvisLocal('suelto');
   assert.equal(app.calls.at(-1)[0], 'captureThought');
+  // El panel no se cierra: dice dónde quedó lo dicho
+  assert.match(vistos[0], /2 tareas añadidas a CytoHelix/);
+  assert.match(vistos[1], /Guardado en Soltar: suelto/);
 });
 
 test('Nexus y la agenda: apunta, consulta y busca sin sacar el Baúl, gastos ni notas de personas (Fase 51)', () => {
@@ -396,9 +401,16 @@ test('Fases 73-79: renombrar y fechar tareas, victorias, listas, agenda y energ�
 
   const eventos = [AgendaCore.crear({ title: 'Dentista', start: new Date(Date.now() + 864e5).toISOString() })];
   app.modVivos = col => (col === 'events' ? eventos.filter(e => !e.deleted) : col === 'energy' ? [{ id: FocoCore.claveDia(Date.now()), level: 'alta' }] : []);
-  app.borrarEvento = id => { eventos.find(e => e.id === id).deleted = true; };
+  app.modBorrar = (col, id) => { eventos.find(e => e.id === id).deleted = true; };
+  app.modGuardar = (col, doc) => { const i = eventos.findIndex(e => e.id === doc.id); eventos[i] = doc; return doc; };
   assert.match(run(app, 'quitar_evento', { titulo: 'denti' }).content, /Quitado de la agenda: Dentista/);
   assert.equal(run(app, 'quitar_evento', { titulo: 'denti' }).is_error, true);
+  // Se puede deshacer desde el chat
+  Object.assign(app, { saveState() {}, render() {}, renderJarvisLog() {} });
+  app.deshacerJarvis();
+  assert.ok(eventos.some(e => e.title === 'Dentista' && !e.deleted));
+  assert.match(app.jarvisContext(false), /deshizo con el botón: Quitado de la agenda: Dentista/);
+  app._jarvisDeshacer = [];
 
   const energia = run(app, 'ver_energia', {}).content.split('\n');
   assert.equal(energia.length, 7);
@@ -548,4 +560,48 @@ test('Notas: Baúl, proyecto y pensamientos convertidos', () => {
   const n = NotasCore.crear({ kind: 'nota', text: 'hola' });
   NotasCore.anadirTexto(n, 'adiós');
   assert.equal(n.text, 'hola\nadiós');
+});
+
+
+test('conversación y memoria van por cuenta y se borran al cerrar sesión', () => {
+  store.clear();
+  store.set('nexus_jarvis_memoria', JSON.stringify(['dato antiguo']));
+  store.set('nexus_session_user', 'ana');
+  const app = Object.assign(fakeApp(), { closeJarvis() {} });
+  // Lo antiguo (sin usuario) pasa una vez a la cuenta que abre Nexus
+  assert.match(app.jarvisContext(true), /dato antiguo/);
+  assert.equal(store.has('nexus_jarvis_memoria'), false);
+  run(app, 'recordar_dato', { dato: 'Le gusta el té' });
+  assert.equal(JSON.parse(store.get('nexus_jarvis_memoria:ana')).length, 2);
+  // Otra cuenta en el mismo dispositivo no ve nada de Ana
+  store.set('nexus_session_user', 'luis');
+  assert.ok(!app.jarvisContext(true).includes('té'));
+  store.set('nexus_session_user', 'ana');
+  globalThis.document = { getElementById: () => null };
+  try { app.borrarDatosNexus(); } finally { delete globalThis.document; }
+  assert.equal(store.has('nexus_jarvis_memoria:ana'), false);
+  store.clear();
+});
+
+test('deshacer devuelve lo que Nexus quitó de una lista y de Personas', () => {
+  const app = appConModulos(['personas']);
+  const personas = [PersonasCore.crear({ name: 'Marta' })];
+  Object.assign(app, {
+    modVivos: col => (col === 'people' ? personas.filter(p => !p.deleted) : []),
+    modBorrar: (col, id) => { personas.find(p => p.id === id).deleted = true; },
+    modGuardar: (col, doc) => { const i = personas.findIndex(p => p.id === doc.id); personas[i] = doc; return doc; },
+    saveState() {}, render() {}, renderJarvisLog() {}
+  });
+  const lista = NotasCore.crear({ kind: 'lista', title: 'Compra' });
+  lista.items = [NotasCore.crearItem('pan'), NotasCore.crearItem('leche')];
+  app.state.notas.push(lista);
+  app._jarvisDeshacer = [];
+  run(app, 'quitar_persona', { persona: 'Marta' });
+  run(app, 'quitar_de_lista', { lista: 'compra', elemento: 'pan' });
+  assert.equal(app._jarvisDeshacer.length, 2);
+  assert.ok(String(app.jarvisBotonDeshacer()).includes('2 cambios'));
+  app.deshacerJarvis();
+  assert.ok(!personas[0].deleted);
+  assert.equal(NotasCore.pendientes(lista).length, 2);
+  assert.equal(app.jarvisBotonDeshacer(), null);
 });

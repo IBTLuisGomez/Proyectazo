@@ -61,13 +61,15 @@ def test_deconstruct_returns_steps(nexus):
     result = nexus.deconstruct_goal_with_gemini("Lanzar la landing del proyecto")
     assert result.atomic_steps
     assert result.estimated_total_minutes > 0
+    assert result._ia is False  # sin clave es plantilla, y la app lo dice
 
 
 def test_health_endpoint(server):
     with urllib.request.urlopen(f"{server}/health") as res:
         body = json.loads(res.read())
     assert body["status"] == "UP"
-    assert body["gemini_active"] is False
+    # Público: no dice qué proveedor ni qué modelo hay detrás
+    assert "model" not in body and "jarvis" not in body and "gemini_active" not in body
 
 
 def test_thought_endpoint(server):

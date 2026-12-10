@@ -431,8 +431,8 @@ defineAppMethods({
             <span>👁️</span> Solo 1 Cosa
           </button>
 
-          <!-- Desglose Atómico Gemini -->
-          <button data-on-click="${accion('openDeconstructModal', project.id)}" class="w-full justify-start px-3 py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 font-semibold text-xs transition flex items-center gap-1" title="Desglosar meta con Gemini en micro-pasos de 15m y Kickstart Action" aria-label="Desglosar meta con Gemini en micro-pasos de 15m y Kickstart Action">
+          <!-- Partir en pasos (Nexus) -->
+          <button data-on-click="${accion('openDeconstructModal', project.id)}" class="w-full justify-start px-3 py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 font-semibold text-xs transition flex items-center gap-1" title="Partir la meta en pasos pequeños y un primer paso de menos de 10 min" aria-label="Desglosar meta con Gemini en micro-pasos de 15m y Kickstart Action">
             <span>🪄</span> Desglosar
           </button>
 
