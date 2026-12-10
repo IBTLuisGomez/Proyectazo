@@ -129,18 +129,32 @@ self.addEventListener('fetch', event => {
 });
 
 // Soporte de Notificaciones del Sistema (PC y Móvil)
+// Al tocar un aviso se abre la vista que indica (p. ej. ./index.html#ahora), también si la app ya estaba abierta
 self.addEventListener('notificationclick', event => {
   event.notification.close();
   const targetUrl = (event.notification.data && event.notification.data.url) ? event.notification.data.url : './index.html';
+  let destino = null;
+  try {
+    destino = new URL(targetUrl, self.registration.scope);
+    if (destino.origin !== self.location.origin) destino = null;
+  } catch (e) {
+    destino = null;
+  }
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then(windowClients => {
-      for (let client of windowClients) {
+      for (const client of windowClients) {
         if (client.url && 'focus' in client) {
-          return client.focus();
+          return client.focus().then(enfocado => {
+            // Solo si el aviso pide una vista concreta: ir a ./index.html a secas recargaría la app
+            if (destino && (destino.hash || destino.search) && enfocado && 'navigate' in enfocado && enfocado.url !== destino.href) {
+              return enfocado.navigate(destino.href).catch(() => enfocado);
+            }
+            return enfocado;
+          });
         }
       }
       if (clients.openWindow) {
-        return clients.openWindow(targetUrl);
+        return clients.openWindow(destino ? destino.href : './index.html');
       }
     })
   );
@@ -151,7 +165,7 @@ self.addEventListener('push', event => {
     try {
       const data = event.data.json();
       event.waitUntil(
-        self.registration.showNotification(data.title || 'Nexus Orb', {
+        self.registration.showNotification(data.title || 'Nexus', {
           body: data.body || 'Recordatorio de enfoque',
           icon: './assets/logo_icon_sin_bk.png',
           badge: './favicon.svg',
@@ -160,7 +174,7 @@ self.addEventListener('push', event => {
       );
     } catch (e) {
       event.waitUntil(
-        self.registration.showNotification('Nexus Orb', {
+        self.registration.showNotification('Nexus', {
           body: event.data.text(),
           icon: './assets/logo_icon_sin_bk.png'
         })

@@ -9,16 +9,16 @@ android {
     defaultConfig {
         applicationId = "com.nexus.orb"
         minSdk = 24  // Android 7: tabletas antiguas (java.time con desugaring)
-        targetSdk = 34
-        versionCode = 5
-        versionName = "1.3.1"
+        targetSdk = 36  // Google Play lo exige desde el 31/08/2026
+        versionCode = 6
+        versionName = "1.4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true  // R8: recorta y ofusca el APK publicado
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -33,6 +33,7 @@ android {
     }
     buildFeatures {
         viewBinding = true
+        buildConfig = true  // NexusNative.getNativeVersion() usa VERSION_NAME
     }
 }
 
