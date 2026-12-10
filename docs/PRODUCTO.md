@@ -9,7 +9,7 @@ Una persona con TDAH que lleva varios proyectos a la vez. La app debe **quitar d
 1. **Una pantalla, una decisión.** Nunca listas largas como primera vista.
 2. **Sin culpa.** Nada de contadores rojos acumulados; posponer e hibernar son acciones normales.
 3. **Todo se puede deshacer.**
-4. **Local primero.** Funciona sin red; la IA en la nube es opcional y está apagada por defecto. El Baúl nunca sale del dispositivo.
+4. **Local primero.** Funciona sin red; la IA en la nube es opcional y está apagada por defecto. El Baúl se cifra en el dispositivo con una frase y solo viaja cifrado: ni el servidor puede leerlo.
 5. **Capturar en 1 segundo** desde cualquier sitio: orbe (mantener para hablar), Ctrl+Shift+Espacio, compartir en Android.
 
 ## Las 3 secciones
@@ -94,13 +94,18 @@ Principio: los resúmenes cuentan lo hecho, nunca lo que falta; los avisos se of
 Detalle técnico: `HistorialCore` en `js/app/views/bitacora-radar.js`; `BuscarCore` en `js/app/features/buscar.js`.
 
 ## Funciones TDAH que se mantienen
-Límite de tareas en curso, modo Zen con temporizador y ruido marrón, Checkout/cierre de sesión, reactivar o hibernar proyectos sin culpa, deconstruir metas en micro-pasos, avisos push, Baúl con PIN.
+Límite de tareas en curso, modo Zen con temporizador y ruido marrón, Checkout/cierre de sesión, reactivar o hibernar proyectos sin culpa, deconstruir metas en micro-pasos, avisos push, Baúl cifrado con frase.
 
 ## Nexus (asistente)
 Se abre con el botón 🤖/🎙️ flotante, desde Ajustes o desde el aviso del resumen diario. Se habla o se escribe en lenguaje normal.
 
-- **Qué puede hacer** (herramientas, se ejecutan en el navegador sobre tus datos): soltar un pensamiento, crear una tarea en un proyecto, programar un aviso, ver tareas, añadir a una lista (la crea si no existe), ver las listas y marcar pendientes, partir una tarea en micro-pasos y marcarlos, marcar un hábito, apuntar un gasto y anotar que hablaste con alguien (estos tres solo con su módulo encendido), recordar un dato sobre ti, arrancar un foco, abrir una sección. No puede borrar nada, salvo quitar un evento de la agenda (con Deshacer).
-- **Memoria**: los datos que le pides recordar y la conversación se guardan en este dispositivo (no en el servidor). 🧹 empieza una conversación nueva; la memoria se conserva.
+- **Qué puede hacer** (herramientas, se ejecutan en el navegador sobre tus datos): soltar un pensamiento, crear, mover, renombrar, fechar, aplazar y completar tareas, programar un aviso, crear y ordenar listas (añadir, marcar, quitar elementos, archivar, fijar), partir una tarea en micro-pasos y marcarlos, arrancar o pausar un foco, poner la energía, recordar un dato sobre ti, abrir una sección y consultar lo de hoy, la semana y las victorias. Con su módulo encendido, también hábitos, personas, gastos y agenda; las herramientas de un módulo apagado ni se le ofrecen a la IA.
+- **Quitar y deshacer**: Nexus puede quitar elementos de una lista, un hábito, una persona, un evento o el último gasto, y marcar o vaciar una lista entera, pero solo si se lo pides. Tras cada turno que quita o cambia algo en bloque aparece **↩️ Deshacer** en el chat; Nexus se entera de que lo deshiciste. No borra proyectos, tareas ni pensamientos.
+- **Lo que sabe de ti** (🧠 en el panel): ver y olvidar cada dato que le pediste recordar.
+- **Memoria y conversación**: se guardan en este dispositivo (no en el servidor) y son de la cuenta que entró: otra cuenta en el mismo equipo no las ve, y «Cerrar y borrar de este equipo» las borra. 🧹 empieza una conversación nueva; la memoria se conserva.
+- **Qué recibe la IA**: el contexto (proyectos, listas, lo de hoy, nombres de hábitos y personas, tu memoria) y lo que devuelvan las herramientas que use. Los importes de gastos, solo con el permiso de Finanzas. El Baúl nunca sale del dispositivo.
+- **Partir en pasos y Reactivar** (botones de un proyecto): con IA dicen «Nexus»; sin IA muestran una plantilla y lo indican («Plantilla sin IA»).
 - **Proveedor de IA**: `NEXUS_AI_PROVIDER` en `.env` (`claude` o `local`). Sin clave de IA funciona en modo local: lo que digas se guarda en Soltar con el intérprete de siempre (entiende "para <proyecto>: …" y fechas).
 - **Resumen del día**: una vez al día, a partir de las 6:00, al abrir la app: lo que vence hoy, lo urgente, la primera tarea propuesta y un proyecto quieto. Se calcula en el dispositivo, sin IA.
-- **Voz**: dictado con 🎙️; 🔈/🔊 activa la lectura de respuestas en voz alta.
+- **Voz**: 🎙️ dicta y envía solo al terminar de hablar; 🔈/🔊 activa la lectura de respuestas en voz alta. Escape cierra el panel.
+- **Panel vacío**: tres frases tocables según la hora («¿Qué tengo hoy?», «Apunta: …»). Sin IA, el panel sigue abierto y confirma dónde quedó lo dicho.

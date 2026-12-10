@@ -138,6 +138,11 @@ def _pensadero_limpio(doc):
 # ---------------- Notas: limpieza y mezcla (la misma regla que js/notas-core.js) ----------------
 NOTA_TEXT_MAX = 2000
 NOTA_ITEMS_MAX = 500
+NOTAS_POR_CUENTA_MAX = 5000  # notas y listas vivas por cuenta (las borradas no cuentan)
+NOTA_COLORES = ("ninguno", "coral", "naranja", "arena", "menta", "cielo", "azul", "lavanda", "rosa")  # js/notas-core.js
+# Lo único que se guarda de una nota: el resto de campos que mande un cliente se descarta.
+NOTA_CAMPOS = ("id", "kind", "title", "text", "color", "pinned", "archived", "deleted", "items", "labels",
+               "projectId", "inBaul", "baulSellado", "baulSal", "createdAt", "updatedAt", "metaAt", "lastActivity")
 EPOCH = parse_dt("1970-01-01T00:00:00Z")
 
 
@@ -169,10 +174,14 @@ def clean_nota(incoming):
     """Valida y normaliza una nota que llega del cliente. Lanza BadRequest si no es una nota."""
     if not isinstance(incoming, dict):
         raise BadRequest("Nota no válida.")
-    doc = normalize_dates(_clean(incoming))
-    doc.pop("ownerId", None)
+    doc = normalize_dates({k: v for k, v in incoming.items() if k in NOTA_CAMPOS})
     stamp = iso(now())
     doc["id"] = str(doc["id"]) if not _no_id(doc.get("id")) else short_id("n")
+    doc["color"] = doc.get("color") if doc.get("color") in NOTA_COLORES else "ninguno"
+    if "projectId" in doc and not (doc["projectId"] is None or isinstance(doc["projectId"], str)):
+        doc["projectId"] = None
+    if "inBaul" in doc:
+        doc["inBaul"] = doc["inBaul"] is True
     doc["title"] = str(doc.get("title") or "")[:300]
     doc["text"] = str(doc.get("text") or "")[:20000]
     doc["kind"] = "nota" if doc.get("kind") == "nota" else "lista"
@@ -190,6 +199,7 @@ def clean_nota(incoming):
                 "updatedAt": iso(parse_dt(raw.get("updatedAt"))) or doc["updatedAt"]}
         if raw.get("deleted") is True:
             item["deleted"] = True
+            item["text"] = ""  # lo borrado no guarda su texto (como NotasCore.marcarBorrado)
         items.append(item)
     doc["items"] = [] if doc["deleted"] else items
     if "labels" in doc:  # un dispositivo con la app antigua no las manda: no se tocan
@@ -218,6 +228,9 @@ def merge_nota(existing, incoming):
         elif _stamp(item.get("updatedAt")) > _stamp(current.get("updatedAt")):
             by_id[item["id"]] = item
     out["items"] = [] if out["deleted"] else [by_id[i] for i in order][:NOTA_ITEMS_MAX]
+    for item in out["items"]:
+        if item.get("deleted") and item.get("text"):
+            item["text"] = ""  # notas guardadas antes de esta regla
     out["id"] = existing["id"]
     created = [c for c in (existing.get("createdAt"), incoming.get("createdAt")) if c]
     out["createdAt"] = min(created, key=_stamp) if created else None
@@ -647,14 +660,28 @@ class Store:
         docs.sort(key=lambda d: bool(d.get("pinned")), reverse=True)
         return docs
 
-    def save_nota(self, owner, incoming):
-        """Crea la nota o la mezcla con la guardada (ver merge_nota). De otra cuenta: se guarda con id nuevo."""
+    def _count_notas(self, conn, owner):
+        return conn.execute("SELECT COUNT(*) FROM notas WHERE owner_id = ? AND NOT COALESCE(json_extract(doc, '$.deleted'), 0)",
+                            (owner,)).fetchone()[0]
+
+    def save_nota(self, owner, incoming, strict=True):
+        """Crea la nota o la mezcla con la guardada (ver merge_nota). De otra cuenta: se guarda con id nuevo.
+
+        Con strict=False (sincronizado) una nota nueva por encima del tope se ignora en vez de fallar."""
         incoming = clean_nota(incoming)
+        if incoming.get("projectId"):
+            project = self._project_row(incoming["projectId"])
+            if not project or project["owner_id"] != owner:
+                incoming["projectId"] = None
         with self.db.transaction() as conn:
             row = conn.execute("SELECT owner_id, doc FROM notas WHERE id = ?", (incoming["id"],)).fetchone()
             if row and row["owner_id"] != owner:
                 incoming["id"] = short_id("n")
                 row = None
+            if row is None and not incoming["deleted"] and self._count_notas(conn, owner) >= NOTAS_POR_CUENTA_MAX:
+                if strict:
+                    raise BadRequest(f"Has llegado al máximo de {NOTAS_POR_CUENTA_MAX} listas y notas. Borra o archiva alguna.")
+                return None
             doc = merge_nota(loads(row["doc"]), incoming) if row else incoming
             conn.execute("INSERT INTO notas(id, owner_id, doc) VALUES (?, ?, ?) "
                          "ON CONFLICT(id) DO UPDATE SET doc = excluded.doc", (doc["id"], owner, dumps(doc)))
@@ -701,6 +728,7 @@ class Store:
                     item["text"] = str(body["text"]).strip()[:NOTA_TEXT_MAX]
                 if body.get("deleted") is True:
                     item["deleted"] = True
+                    item["text"] = ""
                 item["updatedAt"] = stamp
                 doc["updatedAt"] = _latest(doc.get("updatedAt"), stamp)
                 self._write_nota(owner, doc)
@@ -772,7 +800,7 @@ class Store:
                 self._merge_pensadero(owner, item)
         for nota in incoming.get("notas") or []:
             if isinstance(nota, dict) and not _no_id(nota.get("id")):
-                self.save_nota(owner, nota)
+                self.save_nota(owner, nota, strict=False)
         self.save_modulos(owner, incoming.get("modulos"))
         return self.pull(owner)
 

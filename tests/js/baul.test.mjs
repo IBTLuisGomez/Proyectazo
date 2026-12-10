@@ -42,7 +42,10 @@ function appDePrueba() {
       notas: []
     },
     borrados: [], guardados: 0, currentView: 'baul',
-    saveState() { this.guardados++; }, render() {}, deleteOnServer(kind, id) { this.borrados.push([kind, id]); }
+    saveState() { this.guardados++; }, render() {}, deleteOnServer(kind, id) { this.borrados.push([kind, id]); },
+    avisos: [], toasts: [], n: 0,
+    uid() { return `nuevo${++this.n}`; }, avisar(t) { this.avisos.push(t); },
+    showToast(texto, accion, etiqueta) { this.toasts.push({ texto, accion, etiqueta }); }
   });
   return app;
 }
@@ -87,4 +90,73 @@ test('Baúl cifrado: las escrituras directas al servidor de algo del Baúl se bl
   assert.equal(app.escrituraDelBaul('/pensadero/a', '{}'), true);
   assert.equal(app.escrituraDelBaul('/pensadero/b', '{}'), false);
   assert.equal(app.escrituraDelBaul('/sync', '{}'), false);
+});
+
+test('Baúl cifrado: borrar avisa al servidor (no vuelve con la sincronización) y se puede deshacer', async () => {
+  const app = appDePrueba();
+  await app.desbloquearBaul('frase larga del baul');
+  app.borrados = [];
+  app.deleteBaulThought('a');
+  assert.deepEqual(app.borrados, [['pensadero', 'a']]);
+  assert.equal(app.state.pensadero.some(x => x.id === 'a'), false);
+  const { accion, etiqueta } = app.toasts.at(-1);
+  assert.equal(etiqueta, 'Deshacer');
+  accion();
+  const vuelto = app.state.pensadero.find(x => x.content === 'mi secreto');
+  assert.ok(vuelto && vuelto.inBaul && vuelto.id !== 'a'); // id nuevo: el viejo quedó borrado en el servidor
+  await app.resellarBaul();
+  assert.ok(!JSON.stringify(app.state, (k, v) => app.reemplazoBaul(k, v)).includes('mi secreto'));
+});
+
+test('Baúl cifrado: sacar del Baúl se puede deshacer y vuelve cifrado', async () => {
+  const app = appDePrueba();
+  await app.desbloquearBaul('frase larga del baul');
+  app.unbaulProject('p');
+  assert.equal(app.state.projects[0].inBaul, false);
+  await app.toasts.at(-1).accion();
+  assert.equal(app.state.projects[0].inBaul, true);
+  assert.ok(!JSON.stringify(app.state, (k, v) => app.reemplazoBaul(k, v)).includes('Proyecto oculto'));
+});
+
+test('Baúl cifrado: tras 5 frases fallidas hay que esperar, sin bloquear del todo', async () => {
+  const app = appDePrueba();
+  await app.desbloquearBaul('frase larga del baul');
+  await app.bloquearBaulSeguro();
+  for (let i = 0; i < 4; i++) assert.equal(await app.intentarFraseBaul('frase equivocada ' + i), false);
+  assert.equal(app.baulEsperaRestante(), 0);
+  await app.intentarFraseBaul('frase equivocada 5');
+  assert.ok(app.baulEsperaRestante() > 0 && app.baulEsperaRestante() <= 5);
+  assert.equal(app.baulEsperaRestante(Date.now() + 6000), 0);
+  assert.equal(await app.intentarFraseBaul('frase larga del baul'), true);
+  assert.equal(app.baulEsperaRestante(), 0);
+});
+
+test('Baúl cifrado: se cierra solo por inactividad o al quedar oculto', async () => {
+  const app = appDePrueba();
+  assert.equal(app.baulDebeCerrarse(), false); // cerrado: nada que hacer
+  await app.desbloquearBaul('frase larga del baul');
+  const ahora = Date.now();
+  app._baulUltimaActividad = ahora;
+  assert.equal(app.baulMinutosCierre(), 5);
+  assert.equal(app.baulDebeCerrarse(ahora + 4 * 60000), false);
+  assert.equal(app.baulDebeCerrarse(ahora + 5 * 60000), true);
+  app.state.settings = { baulCierreMin: 1 };
+  assert.equal(app.baulDebeCerrarse(ahora + 61000), true);
+  app.state.settings = { baulCierreMin: 15 };
+  app._baulOcultoDesde = ahora;
+  assert.equal(app.baulDebeCerrarse(ahora + 30000), false);
+  assert.equal(app.baulDebeCerrarse(ahora + 60000), true);
+});
+
+test('Baúl cifrado: cuenta lo que no se pudo abrir con la frase actual', async () => {
+  const app = appDePrueba();
+  await app.desbloquearBaul('frase larga del baul');
+  const otro = appDePrueba();
+  otro.state.pensadero = [{ id: 'z', content: 'de otra frase', inBaul: true }];
+  otro.state.projects = [];
+  await otro.desbloquearBaul('una frase completamente distinta');
+  await otro.bloquearBaulSeguro();
+  app.state.pensadero.push(otro.state.pensadero[0]);
+  await app.abrirBaulEnMemoria();
+  assert.equal(app.baulNoAbiertos, 1);
 });

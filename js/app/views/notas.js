@@ -43,7 +43,7 @@ defineAppMethods({
 
   refrescarNotas() {
     if (this.currentView === 'notas') this.renderNotasGrid();
-    if (this.currentView === 'baul' && this.baulUnlocked && this.baulTab === 'listas' && !this.notaAbiertaId) this.render();
+    if (this.currentView === 'baul' && this.baulUnlocked && this.baulTab === 'notas' && !this.notaAbiertaId) this.render();
     // Repintar el editor (p. ej. tras sincronizar) sin quitar el foco al campo en el que se escribe
     if (this.notaAbiertaId) {
       if (typeof HBFoco !== 'undefined') HBFoco.preservar(() => this.renderNotaEditor());
@@ -87,20 +87,19 @@ defineAppMethods({
             <h1 class="text-2xl sm:text-3xl font-display font-extrabold text-white mt-1">📝 Listas y notas</h1>
             <p class="text-xs text-slate-400 mt-1">Compras, recados y pendientes sueltos. Marca la casilla y listo.</p>
           </div>
-          <div class="flex gap-2">${ficha('activas', 'Activas')}${ficha('archivo', '📦 Archivo')}</div>
+          ${archivo || this.listaNotas().some(n => n && !n.deleted && !n.inBaul && n.archived) ? html`<div class="flex gap-2">${ficha('activas', 'Activas')}${ficha('archivo', '📦 Archivo')}</div>` : ''}
         </div>
 
         <div class="flex flex-col sm:flex-row gap-2 ${archivo ? 'hidden' : ''}">
           <input id="notas-nueva-titulo" type="text" maxlength="300" autocomplete="off" placeholder="Nueva lista… (escribe el nombre y pulsa Enter)"
             data-on-enter="${accion('crearNotaDesdeBarra', 'lista')}"
             class="flex-1 min-h-[44px] px-4 rounded-2xl theme-card border text-sm outline-none focus:border-cyan-500">
-          <div class="flex gap-2">
-            <button type="button" data-on-click="${accion('crearNotaDesdeBarra', 'lista')}"
-              class="flex-1 min-h-[44px] px-4 rounded-2xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-sm font-bold transition">☑ Lista</button>
-            <button type="button" data-on-click="${accion('crearNotaDesdeBarra', 'nota')}"
-              class="flex-1 min-h-[44px] px-4 rounded-2xl theme-card border text-sm font-semibold hover:border-cyan-500 transition">📝 Nota</button>
-          </div>
+          <button type="button" data-on-click="${accion('crearNotaDesdeBarra', 'lista')}"
+            class="min-h-[44px] px-5 rounded-2xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-sm font-bold transition">＋ Nueva lista</button>
         </div>
+        <p class="-mt-2 text-xs text-slate-400 ${archivo ? 'hidden' : ''}">o
+          <button type="button" data-on-click="${accion('crearNotaDesdeBarra', 'nota')}"
+            class="min-h-[32px] underline underline-offset-2 hover:text-slate-200">una nota de texto</button></p>
 
         <input id="notas-buscar" type="search" autocomplete="off" placeholder="Buscar en listas y notas" value="${this.notasBusqueda || ''}"
           data-on-input="${accion('setNotasBusqueda', '$value')}" aria-label="Buscar en listas y notas"
@@ -136,14 +135,21 @@ defineAppMethods({
     const notas = NotasCore.visibles(this.listaNotas(), { archivo, busqueda: this.notasBusqueda || '', etiqueta });
     if (!notas.length) {
       const mensaje = this.notasBusqueda ? 'Nada coincide con la búsqueda.'
-        : archivo ? 'El archivo está vacío.' : 'Aún no hay listas. Crea la primera arriba.';
-      grid.innerHTML = html`<p class="text-center text-sm text-slate-400 py-10">${mensaje}</p>`;
+        : archivo ? 'El archivo está vacío.' : 'Aún no hay listas. Empieza con una de estas o escribe el nombre arriba.';
+      const atajo = (titulo, texto) => html`<button type="button" data-on-click="${accion('crearListaRapida', titulo)}"
+        class="min-h-[44px] px-4 rounded-2xl theme-card border text-sm font-semibold hover:border-cyan-500 transition">${texto}</button>`;
+      const vacio = !this.notasBusqueda && !archivo && !etiqueta;
+      grid.innerHTML = html`<div class="text-center py-10 space-y-4">
+        <p class="text-sm text-slate-400">${mensaje}</p>
+        ${vacio ? html`<div class="flex justify-center gap-2">${atajo('Compra', '🛒 Compra')}${atajo('Recados', '📋 Recados')}</div>` : ''}
+        ${vacio && window.NexusNative ? html`<p class="text-xs text-slate-400">Consejo: añade el widget «Lista de pendientes» a tu pantalla de inicio para marcar sin abrir la app.</p>` : ''}
+      </div>`;
       return;
     }
     const columnas = lista => html`<div class="columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-3">${lista.map(n => this.renderNotaCard(n))}</div>`;
     const fijadas = notas.filter(n => n.pinned);
     const otras = notas.filter(n => !n.pinned);
-    const titulo = texto => html`<h2 class="text-[11px] font-mono font-bold uppercase tracking-wider text-slate-400 mb-2">${texto}</h2>`;
+    const titulo = texto => html`<h2 class="text-xs font-mono font-bold uppercase tracking-wider text-slate-400 mb-2">${texto}</h2>`;
     grid.innerHTML = html`
       ${fijadas.length ? html`<section class="mb-5">${titulo('📌 Fijadas')}${columnas(fijadas)}</section>` : ''}
       ${otras.length ? html`<section>${fijadas.length ? titulo('Otras') : ''}${columnas(otras)}</section>` : ''}`;
@@ -160,28 +166,42 @@ defineAppMethods({
         <span class="text-sm leading-snug break-words min-w-0">${item.text}</span>
       </label>`);
     const resto = pendientes.length - MAX;
-    const boton = (metodo, icono, etiqueta) => html`<button type="button" data-on-click="${accion(metodo, nota.id, '$event')}" title="${etiqueta}" aria-label="${etiqueta}"
-      class="h-9 w-9 rounded-full flex items-center justify-center text-sm opacity-70 hover:opacity-100 hover:bg-slate-500/20 transition">${icono}</button>`;
+    const titulo = nota.title || (nota.kind === 'lista' ? 'Lista sin título' : '');
 
+    // Solo las casillas: fijar, archivar, borrar y el resto están en el editor (menos botones a la vista)
     return html`
-      <article data-on-click="${accion('abrirNota', nota.id)}" style="${this.estiloNota(nota)}"
-        class="break-inside-avoid mb-3 p-4 rounded-2xl theme-card border cursor-pointer hover:shadow-lg transition ${this.claseNota(nota)}">
+      <article data-on-click="${accion('abrirNota', nota.id)}" data-on-keydown="${accion('teclaTarjetaNota', nota.id, '$event')}"
+        tabindex="0" role="button" aria-label="Abrir ${titulo || 'nota'}" style="${this.estiloNota(nota)}"
+        class="break-inside-avoid mb-3 p-4 rounded-2xl theme-card border cursor-pointer hover:shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400 transition ${this.claseNota(nota)}">
         <div class="flex items-start gap-2">
-          <h3 class="flex-1 min-w-0 font-display font-bold text-base break-words">${nota.title || (nota.kind === 'lista' ? 'Lista sin título' : '')}</h3>
-          ${boton('editarNota', '✏️', 'Editar: color, proyecto y etiquetas')}
-          ${boton('fijarNota', nota.pinned ? '📌' : '📍', nota.pinned ? 'Dejar de fijar' : 'Fijar arriba')}
+          <h3 class="flex-1 min-w-0 font-display font-bold text-base break-words">${titulo}</h3>
+          ${nota.pinned ? html`<span class="text-sm shrink-0" title="Fijada" aria-label="Fijada">📌</span>` : ''}
         </div>
         ${nota.text ? html`<p class="mt-1 text-sm whitespace-pre-wrap break-words max-h-48 overflow-hidden">${nota.text}</p>` : ''}
         ${filas.length ? html`<div class="mt-2">${filas}</div>` : ''}
-        ${resto > 0 ? html`<p class="mt-1 text-xs text-slate-400">y ${resto} más…</p>` : ''}
+        ${resto > 0 ? html`<button type="button" class="mt-1 min-h-[32px] text-xs text-slate-400 underline underline-offset-2 hover:text-slate-200">y ${resto} más… ver todos</button>` : ''}
         ${hechos.length ? html`<p class="mt-2 text-xs text-slate-400">✓ ${hechos.length} ${hechos.length === 1 ? 'completado' : 'completados'}</p>` : ''}
         ${this.nombreProyecto(nota.projectId) ? html`<p class="mt-2 text-[11px] font-semibold text-slate-400 break-words">${this.nombreProyecto(nota.projectId)}</p>` : ''}
         ${NotasCore.etiquetas(nota).length ? html`<p class="mt-2 text-[11px] text-slate-400 break-words">${NotasCore.etiquetas(nota).map(e => `#${e}`).join(' ')}</p>` : ''}
-        <div class="mt-2 -mb-2 -mx-1 flex items-center justify-end gap-1">
-          ${boton('archivarNota', nota.archived ? '📤' : '📦', nota.archived ? 'Sacar del archivo' : 'Archivar')}
-          ${boton('borrarNota', '🗑️', 'Borrar')}
-        </div>
       </article>`;
+  },
+
+  // Enter o Espacio sobre la tarjeta (no sobre una casilla de dentro) la abre
+  teclaTarjetaNota(id, ev) {
+    if (!ev || !(ev.target instanceof Element) || ev.target.tagName !== 'ARTICLE') return;
+    if (ev.key !== 'Enter' && ev.key !== ' ') return;
+    ev.preventDefault();
+    this.abrirNota(id);
+  },
+
+  // Atajos del estado vacío: «Compra», «Recados»
+  crearListaRapida(titulo) {
+    const nota = NotasCore.crear({ kind: 'lista', title: String(titulo || '').slice(0, 300) });
+    this.listaNotas().push(nota);
+    this._notaRecienCreada = nota.id;
+    this.notaCambiada(nota, { meta: true });
+    this.renderNotasGrid();
+    this.abrirNota(nota.id);
   },
 
   setNotasVista(vista) {
@@ -255,6 +275,12 @@ defineAppMethods({
     document.getElementById('nota-editor')?.remove();
     const nota = id ? this.buscarNota(id) : null;
     // Como en Keep: una nota que se abre y se cierra vacía no se guarda
+    // Los pendientes que se dejaron vacíos (Enter sin escribir) no se guardan
+    const vacios = nota ? NotasCore.itemsVivos(nota).filter(i => !String(i.text || '').trim()) : [];
+    if (vacios.length) {
+      vacios.forEach(i => NotasCore.marcarBorrado(i));
+      this.notaCambiada(nota);
+    }
     if (nota && this._notaRecienCreada === id && NotasCore.estaVacia(nota)) {
       Object.assign(nota, { deleted: true, items: [] });
       this.notaCambiada(nota, { meta: true });
@@ -315,19 +341,24 @@ defineAppMethods({
     const completa = this._notaPantallaCompleta === true;
     overlay.classList.toggle('sm:p-4', !completa);
     const esLista = nota.kind === 'lista';
+    const mas = this._notaMasAbierto === true;
     const pendientes = NotasCore.pendientes(nota);
     const hechos = NotasCore.hechos(nota);
     const fila = item => html`
       <div class="flex items-center gap-2.5 py-0.5">
         <input type="checkbox" ${item.done ? raw('checked') : ''} aria-label="Completar" class="h-5 w-5 shrink-0 accent-cyan-500"
           data-on-change="${accion('marcarItemNota', id, item.id, '$checked')}">
-        <input type="text" value="${item.text}" maxlength="2000" aria-label="Texto del pendiente"
-          data-on-change="${accion('setItemNotaTexto', id, item.id, '$value')}" data-on-enter="${accion('enfocarNuevoItemNota')}"
+        <input id="nota-item-${item.id}" type="text" value="${item.text}" maxlength="2000" aria-label="Texto del pendiente" enterkeyhint="next"
+          data-on-input="${accion('escribirItemNota', id, item.id, '$value')}"
+          data-on-change="${accion('setItemNotaTexto', id, item.id, '$value')}" data-on-keydown="${accion('teclaItemNota', id, item.id, '$event')}"
           class="flex-1 min-w-0 min-h-[40px] bg-transparent text-sm outline-none border-b border-transparent focus:border-cyan-500 ${item.done ? 'line-through opacity-60' : ''}">
         <button type="button" data-on-click="${accion('borrarItemNota', id, item.id)}" aria-label="Quitar pendiente" title="Quitar"
           class="h-9 w-9 shrink-0 rounded-full opacity-60 hover:opacity-100 hover:bg-slate-500/20 transition">✕</button>
       </div>`;
-    const colores = Object.entries(NotasCore.COLORES).map(([clave, color]) => html`
+    const actual = NotasCore.COLORES[nota.color] ? nota.color : 'ninguno';
+    // Los del selector y, si la nota trae uno antiguo, también ese (para que se vea cuál tiene)
+    const claves = NotasCore.COLORES_SELECTOR.includes(actual) ? NotasCore.COLORES_SELECTOR : [...NotasCore.COLORES_SELECTOR, actual];
+    const colores = claves.map(clave => [clave, NotasCore.COLORES[clave]]).map(([clave, color]) => html`
       <button type="button" data-on-click="${accion('setNotaColor', id, clave)}" title="${color.nombre}" aria-label="Color ${color.nombre}" aria-pressed="${String((nota.color || 'ninguno') === clave)}"
         style="${color.rgb ? `background-color: rgba(${color.rgb}, 0.85);` : ''}"
         class="nota-swatch ${color.rgb ? '' : 'nota-swatch-ninguno'} h-7 w-7 shrink-0 rounded-full border-2 text-xs ${(nota.color || 'ninguno') === clave ? 'border-cyan-400 scale-110' : 'border-slate-500/40'}">${color.rgb ? '' : '⦸'}</button>`);
@@ -361,8 +392,12 @@ defineAppMethods({
               <details class="mt-2" ${this._notaHechosAbiertos ? raw('open') : ''} data-on-click="${accion('recordarHechosNota', '$event')}">
                 <summary class="cursor-pointer text-xs font-semibold text-slate-400 py-2">✓ ${hechos.length} ${hechos.length === 1 ? 'completado' : 'completados'}</summary>
                 ${hechos.map(fila)}
-                <button type="button" data-on-click="${accion('borrarHechosNota', id)}"
-                  class="mt-1 min-h-[36px] px-3 rounded-xl text-xs font-semibold text-slate-400 hover:bg-slate-500/20 transition">Quitar los completados</button>
+                <div class="mt-1 flex flex-wrap gap-1">
+                  <button type="button" data-on-click="${accion('desmarcarTodoNota', id)}"
+                    class="min-h-[36px] px-3 rounded-xl text-xs font-semibold text-cyan-300 hover:bg-slate-500/20 transition">↺ Desmarcar todo</button>
+                  <button type="button" data-on-click="${accion('borrarHechosNota', id)}"
+                    class="min-h-[36px] px-3 rounded-xl text-xs font-semibold text-slate-400 hover:bg-slate-500/20 transition">Quitar los completados</button>
+                </div>
               </details>` : ''}
           ` : html`
             <textarea id="nota-editor-texto" rows="8" maxlength="20000" placeholder="Escribe una nota…"
@@ -371,6 +406,7 @@ defineAppMethods({
         </div>
 
         <div id="nota-editor-ajustes" class="px-4 pt-2 pb-4 border-t theme-border space-y-2">
+          ${mas ? html`
           <input type="text" value="${NotasCore.etiquetas(nota).join(', ')}" maxlength="180" autocomplete="off" placeholder="# Etiquetas, separadas por comas"
             aria-label="Etiquetas" data-on-change="${accion('setNotaEtiquetas', id, '$value')}"
             class="w-full min-h-[40px] bg-transparent text-xs outline-none border-b border-slate-500/30 focus:border-cyan-500">
@@ -386,6 +422,10 @@ defineAppMethods({
             ${nota.inBaul ? '' : accionPie('archivarNota', nota.archived ? '📤 Sacar del archivo' : '📦 Archivar')}
             ${accionPie('notaAlBaul', nota.inBaul ? '📤 Sacar del Baúl' : '🔒 Al Baúl')}
             ${accionPie('borrarNota', '🗑️ Borrar')}
+          </div>` : ''}
+          <div class="flex items-center gap-1">
+            <button type="button" data-on-click="${accion('alternarNotaMas')}" aria-expanded="${String(mas)}"
+              class="min-h-[40px] px-3 rounded-xl text-xs font-semibold opacity-80 hover:opacity-100 hover:bg-slate-500/20 transition">${mas ? '▴ Menos opciones' : '▾ Más opciones'}</button>
             <button type="button" data-on-click="${accion('cerrarNota')}"
               class="ml-auto min-h-[40px] px-5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-sm font-bold transition">Listo</button>
           </div>
@@ -396,6 +436,7 @@ defineAppMethods({
   // Lápiz de la tarjeta: abre el editor y lleva a la vista el color, el proyecto y las etiquetas
   editarNota(id, ev) {
     this.detenerClic(ev);
+    this._notaMasAbierto = true;
     this.abrirNota(id);
     setTimeout(() => document.getElementById('nota-editor-ajustes')?.scrollIntoView({ block: 'nearest' }), 60);
   },
@@ -414,6 +455,11 @@ defineAppMethods({
       this._notaIgnorarPop = true;
       history.back();
     }
+    this.renderNotaEditor();
+  },
+
+  alternarNotaMas() {
+    this._notaMasAbierto = !this._notaMasAbierto;
     this.renderNotaEditor();
   },
 
@@ -576,19 +622,92 @@ defineAppMethods({
     if (this.currentView === 'notas') this.renderNotasGrid();
   },
 
-  // Quita (con marca de borrado) y ofrece deshacer
+  // Mientras se escribe: guarda sin repintar (si se cierra la app justo después, no se pierde).
+  // Vaciarlo no lo quita aquí: eso lo decide setItemNotaTexto al salir del campo.
+  escribirItemNota(id, itemId, texto) {
+    const par = this.itemDeNota(id, itemId);
+    const limpio = String(texto || '').trim().slice(0, 2000);
+    if (!par || !limpio || limpio === par.item.text) return;
+    par.item.text = limpio;
+    par.item.updatedAt = new Date().toISOString();
+    this.notaCambiada(par.nota, { alEscribir: true });
+  },
+
+  enfocarItemNota(itemId, alFinal = true) {
+    setTimeout(() => {
+      const campo = /** @type {HTMLInputElement|null} */ (document.getElementById(`nota-item-${itemId}`));
+      if (!campo) return;
+      campo.focus();
+      if (alFinal) campo.setSelectionRange(campo.value.length, campo.value.length);
+    }, 0);
+  },
+
+  // Enter crea un pendiente justo debajo; Retroceso en uno vacío lo quita y sube al anterior
+  teclaItemNota(id, itemId, ev) {
+    if (!ev || ev.isComposing) return;
+    const campo = ev.target instanceof HTMLInputElement ? ev.target : null;
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      const par = this.itemDeNota(id, itemId);
+      if (!par) return;
+      if (campo) this.escribirItemNota(id, itemId, campo.value);
+      // Nace vacío; si se deja vacío, se quita al cerrar el editor
+      const nuevo = NotasCore.insertarItemDespues(par.nota, itemId, '');
+      this.notaCambiada(par.nota);
+      this.refrescarNotas();
+      this.enfocarItemNota(nuevo.id);
+      return;
+    }
+    if (ev.key === 'Backspace' && campo && campo.value === '' && campo.selectionStart === 0) {
+      ev.preventDefault();
+      const par = this.itemDeNota(id, itemId);
+      if (!par) return;
+      const vivos = NotasCore.pendientes(par.nota);
+      const i = vivos.findIndex(x => x.id === itemId);
+      const anterior = i > 0 ? vivos[i - 1] : null;
+      NotasCore.marcarBorrado(par.item);
+      this.notaCambiada(par.nota);
+      this.refrescarNotas();
+      if (anterior) this.enfocarItemNota(anterior.id);
+      else this.enfocarNuevoItemNota();
+    }
+  },
+
+  desmarcarTodoNota(id) {
+    const nota = this.buscarNota(id);
+    if (!nota) return;
+    const cambiados = NotasCore.desmarcarTodo(nota);
+    if (!cambiados.length) return;
+    this.notaCambiada(nota);
+    this.refrescarNotas();
+    this.showToast(`↺ ${cambiados.length} desmarcados.`, () => {
+      const actual = this.buscarNota(id);
+      if (!actual) return;
+      const ids = new Set(cambiados.map(i => i.id));
+      const cuando = new Date().toISOString();
+      (actual.items || []).forEach(i => {
+        if (ids.has(i.id) && !i.deleted) {
+          i.done = true;
+          i.updatedAt = cuando;
+        }
+      });
+      this.notaCambiada(actual);
+      this.refrescarNotas();
+    }, 'Deshacer');
+  },
+
+  // Quita (con marca de borrado, sin el texto) y ofrece deshacer: el texto solo se guarda en memoria para el Deshacer
   quitarItemsNota(nota, items, mensaje) {
     const now = new Date().toISOString();
-    items.forEach(item => {
-      item.deleted = true;
-      item.updatedAt = now;
-    });
+    const textos = new Map(items.map(item => [item.id, item.text]));
+    items.forEach(item => NotasCore.marcarBorrado(item, now));
     this.notaCambiada(nota);
     this.refrescarNotas();
     this.showToast(mensaje, () => {
       const cuando = new Date().toISOString();
       items.forEach(item => {
         delete item.deleted;
+        item.text = textos.get(item.id) || item.text;
         item.updatedAt = cuando;
       });
       const actual = this.buscarNota(nota.id);

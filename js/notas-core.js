@@ -20,6 +20,8 @@ const NotasCore = (() => {
     lavanda: { nombre: 'Lavanda', rgb: '139, 92, 246' },
     rosa: { nombre: 'Rosa', rgb: '236, 72, 153' }
   };
+  // Los que ofrece el selector. Los demás siguen pintándose en las notas que ya los tienen.
+  const COLORES_SELECTOR = ['ninguno', 'coral', 'arena', 'menta', 'cielo', 'lavanda'];
 
   function tiempo(value) {
     if (!value) return 0;
@@ -62,7 +64,8 @@ const NotasCore = (() => {
       // Map conserva la posición de la primera vez: el orden lo pone la versión que gana
       if (!actual || tiempo(item.updatedAt) > tiempo(actual.updatedAt)) porId.set(item.id, item);
     }
-    out.items = out.deleted ? [] : [...porId.values()];
+    // Lo borrado no conserva su texto (también en notas guardadas antes de esta regla)
+    out.items = out.deleted ? [] : [...porId.values()].map(i => (i.deleted && i.text ? { ...i, text: '' } : i));
     out.id = local.id;
     const creadas = [local.createdAt, remota.createdAt].filter(Boolean);
     out.createdAt = creadas.sort((a, b) => tiempo(a) - tiempo(b))[0] || null;
@@ -84,6 +87,35 @@ const NotasCore = (() => {
       }
     }
     return out;
+  }
+
+  // Quitar un elemento deja solo la marca, sin su texto: lo borrado no se guarda ni viaja al sincronizar.
+  // La misma regla está en server/store.py (clean_nota).
+  function marcarBorrado(item, now = ahora()) {
+    item.deleted = true;
+    item.text = '';
+    item.updatedAt = now;
+    return item;
+  }
+
+  // Desmarca todos los completados (reutilizar la lista de la compra). Devuelve los que cambió.
+  function desmarcarTodo(n, now = ahora()) {
+    const cambiados = hechos(n);
+    cambiados.forEach(i => {
+      i.done = false;
+      i.updatedAt = now;
+    });
+    return cambiados;
+  }
+
+  // Inserta un elemento justo después de otro (o al final si no está)
+  function insertarItemDespues(n, despuesDeId, text, now = ahora()) {
+    const item = crearItem(String(text || '').slice(0, 2000), now);
+    const lista = [...(n.items || [])];
+    const i = lista.findIndex(x => x.id === despuesDeId);
+    lista.splice(i >= 0 ? i + 1 : lista.length, 0, item);
+    n.items = lista;
+    return item;
   }
 
   const itemsVivos = n => (n.items || []).filter(i => i && !i.deleted);
@@ -143,10 +175,7 @@ const NotasCore = (() => {
     const lineas = itemsVivos(n).map(i => i.text).filter(Boolean);
     n.text = [n.text, ...lineas].filter(Boolean).join('\n');
     (n.items || []).forEach(i => {
-      if (!i.deleted) {
-        i.deleted = true;
-        i.updatedAt = now;
-      }
+      if (!i.deleted) marcarBorrado(i, now);
     });
     n.kind = 'nota';
   }
@@ -199,7 +228,7 @@ const NotasCore = (() => {
   }
 
   return {
-    COLORES, tiempo, uid, crear, crearItem, mezclar, mezclarListas, itemsVivos, pendientes, hechos,
+    COLORES, COLORES_SELECTOR, marcarBorrado, desmarcarTodo, insertarItemDespues, tiempo, uid, crear, crearItem, mezclar, mezclarListas, itemsVivos, pendientes, hechos,
     limpiarEtiquetas, etiquetas, todasEtiquetas, estaVacia, ordenar, visibles, aLista, aTexto, aplicarOperacion,
     desdePensamiento, anadirTexto
   };

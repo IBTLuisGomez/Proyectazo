@@ -186,9 +186,11 @@ defineAppMethods({
       await this.quitarAvisosDeEsteEquipo();
       try { await this._authFetch('/auth/logout', {}); } catch (e) {}
     }
+    if (this.borrarDatosNexus) this.borrarDatosNexus(); // el chat abierto no debe verlo quien entre después
     this.clearLocalSession();
     localStorage.removeItem('nexus_session_user');
     this.baulUnlocked = false;
+    if (typeof this.bloquearBaulSeguro === 'function') { try { await this.bloquearBaulSeguro(); } catch (e) {} }
     if (borrar) {
       await this.borrarDatosDeEsteEquipo();
       if (usuario && typeof NexusIDB !== 'undefined' && NexusIDB.available()) { try { await NexusIDB.remove(CUENTA_LOCAL.APARTADO + usuario); } catch (e) {} }

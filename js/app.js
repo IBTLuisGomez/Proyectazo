@@ -929,6 +929,7 @@ class NexusHiveBrainApp {
     // Contraste del tema claro (no hace nada en los oscuros)
     setTimeout(() => this.initContrastGuard(), 400);
     this.instalarGuardiaBaul();
+    this.instalarCierreBaul();
 
     // Texto compartido desde otra app o acceso directo de captura
     setTimeout(() => this.handleLaunchIntent(), 300);
@@ -1290,6 +1291,7 @@ class NexusHiveBrainApp {
     this._sessionExpiredShown = true;
     this.clearLocalSession();
     this.baulUnlocked = false;
+    this.bloquearBaulSeguro();
     this.showLogin();
     this.showToast('🔐 Tu sesión expiró o no es válida. Inicia sesión de nuevo.');
   }
@@ -1555,6 +1557,13 @@ class NexusHiveBrainApp {
     this.showToast('🔐 Frase del Baúl cambiada. Todo está cifrado con la nueva.');
   }
 
+  setBaulCierre(minutos) {
+    if (!this.state.settings) this.state.settings = {};
+    this.state.settings.baulCierreMin = Number(minutos) || 5;
+    this.saveState();
+    this.showToast(`🔒 El Baúl se cerrará tras ${this.baulMinutosCierre()} min sin usarlo.`);
+  }
+
   async _cerrarBaulSiFuera() {
     if (this.currentView !== 'baul') await this.bloquearBaulSeguro();
   }
@@ -1562,6 +1571,8 @@ class NexusHiveBrainApp {
   refreshSecuritySettings() {
     const userInp = /** @type {HTMLInputElement|null} */ (document.getElementById('settings-auth-user'));
     if (userInp) userInp.value = localStorage.getItem('nexus_session_user') || '';
+    const cierre = /** @type {HTMLSelectElement|null} */ (document.getElementById('settings-baul-cierre'));
+    if (cierre) cierre.value = String(this.baulMinutosCierre());
   }
 
   refreshPinSettings() {
@@ -1609,28 +1620,45 @@ class NexusHiveBrainApp {
       if (error) return fallo(error);
       if (!rep || rep.value !== frase) return fallo('Las dos frases no coinciden.');
     }
+    const espera = this.baulEsperaRestante();
+    if (espera) return fallo(`Demasiados intentos. Espera ${espera} s y vuelve a probar.`);
     const boton = document.getElementById('baul-unlock-boton');
     if (boton) boton.textContent = 'Abriendo…';
-    const ok = await this.desbloquearBaul(frase);
+    const ok = await this.intentarFraseBaul(frase);
     if (boton) boton.textContent = primera ? 'Crear y abrir' : 'Abrir';
     if (!ok) {
       if (inp) inp.value = '';
       if ('vibrate' in navigator && this.state?.settings?.vibration) {
         try { navigator.vibrate([40, 60, 40]); } catch (e) {}
       }
-      return fallo('Frase incorrecta.');
+      const tras = this.baulEsperaRestante();
+      return fallo(tras ? `Frase incorrecta. Espera ${tras} s antes de volver a probar.` : 'Frase incorrecta.');
     }
     this.baulUnlocked = true;
+    this._baulUltimaActividad = Date.now();
+    this.baulBusqueda = '';
     this.closeModal('modal-baul-unlock');
-    this.showToast(primera ? '🔐 Baúl creado y cifrado.' : '🔓 Baúl abierto.');
+    this.showToast(primera ? '🔐 Baúl creado. Todo lo que guardes aquí se cifra con tu frase.' : '🔓 Baúl abierto.');
     this.navigate('baul');
   }
 
-  async lockBaul() {
+  async lockBaul({ automatico = false } = {}) {
+    const estabaDentro = this.currentView === 'baul';
     this.baulUnlocked = false;
+    // Una nota del Baúl abierta en el editor se cierra antes de cifrar
+    const nota = this.notaAbiertaId && typeof this.buscarNota === 'function' ? this.buscarNota(this.notaAbiertaId) : null;
+    if (nota && nota.inBaul) this.cerrarNota();
     await this.bloquearBaulSeguro();
-    this.showToast('🔒 Baúl cerrado y cifrado.');
-    this.navigate('ahora');
+    this.showToast(automatico ? '🔒 El Baúl se cerró solo para protegerlo.' : '🔒 Baúl cerrado.');
+    if (estabaDentro) this.navigate('repasar');
+  }
+
+  buscarEnBaul(texto) {
+    this.baulBusqueda = String(texto || '');
+    const container = this.viewTarget();
+    if (container) this.renderViewBaul(container);
+    const inp = /** @type {HTMLInputElement|null} */ (document.getElementById('baul-buscar'));
+    if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
   }
 
   setBaulTab(tab) {
@@ -1639,48 +1667,19 @@ class NexusHiveBrainApp {
     if (container) this.renderViewBaul(container);
   }
 
+  // Lo que se escribe en el campo del Baúl se guarda como nota privada (las notas tienen editor, listas y búsqueda)
   saveBaulThought() {
-    const inp = document.getElementById('baul-thought-input');
+    const inp = /** @type {HTMLInputElement|null} */ (document.getElementById('baul-thought-input'));
     if (!inp || !inp.value.trim()) return;
-    const text = inp.value.trim();
+    const nota = NotasCore.crear({ kind: 'nota', text: inp.value.trim() });
     inp.value = '';
-
-    const newItem = {
-      id: this.uid(),
-      content: text,
-      category: 'humo_dorado',
-      cognitiveWeight: 'medio',
-      inBaul: true,
-      createdAt: new Date().toISOString(),
-      isPinned: false
-    };
-
-    if (!this.state.pensadero) this.state.pensadero = [];
-    this.state.pensadero.unshift(newItem);
-    this.saveState();
-    this.showToast('🔒 Pensamiento guardado en el Baúl.');
-    const container = this.viewTarget();
-    if (container) this.renderViewBaul(container);
-  }
-
-  async deleteBaulThought(id) {
-    if (!(await this.confirmar({ titulo: '¿Borrar este pensamiento del Baúl?', mensaje: 'No se puede deshacer.', aceptar: 'Borrar', peligro: true }))) return;
-    this.state.pensadero = (this.state.pensadero || []).filter(x => x.id !== id);
-    this.saveState();
-    this.showToast('Nota eliminada del Baúl.');
-    const container = this.viewTarget();
-    if (container) this.renderViewBaul(container);
-  }
-
-  unbaulThought(id) {
-    const item = (this.state.pensadero || []).find(x => x.id === id);
-    if (item) {
-      item.inBaul = false;
-      this.saveState();
-      this.showToast('📤 Pensamiento desclasificado al Pensadero público.');
-      const container = this.viewTarget();
-      if (container) this.renderViewBaul(container);
-    }
+    nota.inBaul = true;
+    this.state.notas = this.state.notas || [];
+    this.state.notas.push(nota);
+    this.notaCambiada(nota, { meta: true });
+    this.showToast('🔒 Guardado en el Baúl.');
+    this._refrescarBaul();
+    setTimeout(() => document.getElementById('baul-thought-input')?.focus(), 30);
   }
 
   async sendThoughtToBaul(id) {
@@ -1689,7 +1688,7 @@ class NexusHiveBrainApp {
     item.inBaul = true;
     await this._guardarEnBaulYCerrar();
     this.render();
-    this.showToast('🔒 Pensamiento guardado cifrado en el Baúl.');
+    this.showToast('🔒 Guardado cifrado en el Baúl.');
   }
 
   // Cifra lo recién movido al Baúl y, si no se está dentro del Baúl, lo vuelve a cerrar
@@ -1701,41 +1700,24 @@ class NexusHiveBrainApp {
   }
 
   async createBaulProjectPrompt() {
-    const name = await this.pedirTexto({ titulo: 'Nuevo proyecto en el Baúl', placeholder: 'Nombre', aceptar: 'Siguiente' });
+    const name = await this.pedirTexto({ titulo: 'Nuevo proyecto privado', placeholder: 'Nombre', aceptar: 'Crear' });
     if (!name || !name.trim()) return;
-    const objective = (await this.pedirTexto({ titulo: 'Objetivo (opcional)', placeholder: '¿Para qué es?', aceptar: 'Crear' })) || '';
-
-    const newP = {
+    if (!this.state.projects) this.state.projects = [];
+    this.state.projects.push({
       id: this.uid(),
       name: name.trim(),
       emoji: '🔒',
       color: '#d97706',
       status: 'activo',
       energy: 'alta',
-      objective: objective.trim(),
-      nextAction: 'Definir primera tarea secreta',
+      objective: '',
       inBaul: true,
       createdAt: new Date().toISOString(),
       tasks: []
-    };
-
-    if (!this.state.projects) this.state.projects = [];
-    this.state.projects.push(newP);
+    });
+    this.baulTab = 'proyectos';
     this.saveState();
-    this.showToast(`🔒 Proyecto "${name.trim()}" creado en el Baúl.`);
-    const container = this.viewTarget();
-    if (container) this.renderViewBaul(container);
-  }
-
-  unbaulProject(id) {
-    const p = (this.state.projects || []).find(x => x.id === id);
-    if (p) {
-      p.inBaul = false;
-      this.saveState();
-      this.showToast('📤 Proyecto desclasificado a proyectos públicos.');
-      const container = this.viewTarget();
-      if (container) this.renderViewBaul(container);
-    }
+    this._refrescarBaul();
   }
 
   async sendProjectToBaul(id) {
@@ -1744,7 +1726,7 @@ class NexusHiveBrainApp {
     p.inBaul = true;
     await this._guardarEnBaulYCerrar();
     this.render();
-    this.showToast(`🔒 Proyecto "${p.name}" guardado cifrado en el Baúl.`);
+    this.showToast(`🔒 "${p.name}" guardado cifrado en el Baúl.`);
   }
 
   async addBaulProjectTaskPrompt(projectId) {
@@ -1752,43 +1734,21 @@ class NexusHiveBrainApp {
     if (!p) return;
     const title = await this.pedirTexto({ titulo: 'Nueva tarea', aceptar: 'Añadir' });
     if (!title || !title.trim()) return;
-
     if (!p.tasks) p.tasks = [];
-    p.tasks.push({
-      id: this.uid(),
-      title: title.trim(),
-      column: 'buzon',
-      createdAt: new Date().toISOString()
-    });
+    p.tasks.push({ id: this.uid(), title: title.trim(), column: 'buzon', createdAt: new Date().toISOString() });
     this.saveState();
-    const container = this.viewTarget();
-    if (container) this.renderViewBaul(container);
+    this._refrescarBaul();
   }
 
   toggleBaulTaskDone(projectId, taskId, isDone) {
     const p = (this.state.projects || []).find(x => x.id === projectId);
-    if (!p || !p.tasks) return;
-    const t = p.tasks.find(x => x.id === taskId);
-    if (t) {
-      t.column = isDone ? 'victorias' : 'buzon';
-      t.updatedAt = new Date().toISOString();
-      this.saveState();
-      if (isDone) this.triggerDopamineReward();
-      const container = this.viewTarget();
-      if (container) this.renderViewBaul(container);
-    }
-  }
-
-  // Listas y notas guardadas en el Baúl (se mandan desde el editor de la nota: «🔒 Al Baúl»)
-  renderBaulNotas(notas) {
-    return `
-      <div class="space-y-3">
-        <p class="text-xs theme-text-muted">Para guardar aquí una lista o nota, ábrela en Listas y pulsa «🔒 Al Baúl». No aparecen en Listas, la búsqueda, Nexus ni los widgets.</p>
-        <button data-on-click="${accion('crearNotaEnBaul', 'lista')}" class="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs transition">+ Lista secreta</button>
-        <button data-on-click="${accion('crearNotaEnBaul', 'nota')}" class="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs transition">+ Nota secreta</button>
-        ${notas.length ? `<div class="columns-1 sm:columns-2 gap-3">${notas.map(n => this.renderNotaCard(n)).join('')}</div>`
-          : `<div class="p-8 text-center rounded-2xl border border-dashed theme-border theme-card-subtle theme-text-muted"><span class="text-3xl block mb-2">☑</span><p class="font-semibold text-sm">No hay listas ni notas en el Baúl.</p></div>`}
-      </div>`;
+    const t = p && (p.tasks || []).find(x => x.id === taskId);
+    if (!t) return;
+    t.column = isDone ? 'victorias' : 'buzon';
+    t.updatedAt = new Date().toISOString();
+    this.saveState();
+    if (isDone) this.triggerDopamineReward();
+    this._refrescarBaul();
   }
 
   crearNotaEnBaul(kind) {
@@ -1801,166 +1761,117 @@ class NexusHiveBrainApp {
     this.abrirNota(nota.id);
   }
 
+  // ¿Coincide un elemento del Baúl con lo buscado? (solo en memoria, con el Baúl abierto)
+  _baulCoincide(textos) {
+    const q = (this.baulBusqueda || '').trim().toLowerCase();
+    if (!q) return true;
+    return textos.some(t => String(t || '').toLowerCase().includes(q));
+  }
+
   renderViewBaul(container) {
     if (!this.baulUnlocked || !this.baulAbierto()) {
       this.baulUnlocked = false;
       this.openBaul();
       return;
     }
+    const esc = t => this.escapeHtml(String(t ?? ''));
+    const todosPensamientos = (this.state.pensadero || []).filter(x => x && x.inBaul);
+    const todosProyectos = (this.state.projects || []).filter(p => p && p.inBaul);
+    const todasNotas = NotasCore.visibles(this.state.notas || [], { baul: true });
+    const total = todosPensamientos.length + todosProyectos.length + todasNotas.length;
 
-    if (!this.baulTab) this.baulTab = 'pensamientos';
+    const pensamientos = todosPensamientos.filter(x => this._baulCoincide([x.content]));
+    const notas = todasNotas.filter(n => this._baulCoincide([n.title, n.text, ...(n.items || []).map(i => i && i.text)]));
+    const proyectos = todosProyectos.filter(p => this._baulCoincide([p.name, p.objective, ...(p.tasks || []).map(t => t && t.title)]));
 
-    const baulThoughts = (this.state.pensadero || []).filter(x => x.inBaul);
-    const baulProjects = (this.state.projects || []).filter(p => p.inBaul);
-    const baulNotas = NotasCore.visibles(this.state.notas || [], { baul: true });
+    if (this.baulTab !== 'proyectos' || !todosProyectos.length) this.baulTab = 'notas';
+    const boton = 'min-h-[44px] px-3.5 rounded-xl text-xs font-semibold border theme-border theme-card-subtle hover:border-amber-400/60 transition';
+    const icono = 'min-h-[44px] min-w-[44px] rounded-xl theme-card-subtle border theme-border text-sm transition';
+    const pestaña = (tab, texto) => `<button data-on-click="${accion('setBaulTab', tab)}" class="min-h-[40px] px-4 rounded-xl text-xs font-bold transition ${this.baulTab === tab ? 'bg-amber-500/20 border border-amber-500/40' : 'theme-text-muted theme-card-subtle'}" aria-pressed="${this.baulTab === tab}">${texto}</button>`;
+
+    const tarjetaPensamiento = item => `
+      <div class="break-inside-avoid mb-3 p-3.5 rounded-2xl theme-card border theme-border space-y-2">
+        <p class="text-sm leading-relaxed whitespace-pre-wrap break-words">${esc(item.content)}</p>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] theme-text-muted">${item.createdAt ? esc(new Date(item.createdAt).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })) : ''}</span>
+          <div class="flex gap-1.5">
+            <button data-on-click="${accion('unbaulThought', item.id)}" class="${boton}" title="Sacar del Baúl (queda sin cifrar, en Soltar)">📤 Sacar</button>
+            <button data-on-click="${accion('deleteBaulThought', item.id)}" class="${icono} text-rose-400" title="Borrar" aria-label="Borrar">🗑️</button>
+          </div>
+        </div>
+      </div>`;
+
+    const vistaNotas = () => {
+      const hay = notas.length + pensamientos.length;
+      if (!hay) {
+        return `<div class="p-8 text-center rounded-2xl border border-dashed theme-border theme-card-subtle theme-text-muted">
+          <span class="text-3xl block mb-2">🔒</span>
+          <p class="font-semibold text-sm">${this.baulBusqueda ? 'Nada coincide con la búsqueda.' : 'Aquí nada se ve sin tu frase.'}</p>
+          ${this.baulBusqueda ? '' : '<p class="text-xs mt-1">Escribe arriba lo que quieras guardar. También puedes mandar notas, ideas y proyectos con «🔒 Al Baúl».</p>'}
+        </div>`;
+      }
+      return `<div class="columns-1 sm:columns-2 gap-3">${notas.map(n => this.renderNotaCard(n)).join('')}${pensamientos.map(tarjetaPensamiento).join('')}</div>`;
+    };
+
+    const vistaProyectos = () => proyectos.length === 0
+      ? `<p class="p-6 text-center text-sm theme-text-muted">Nada coincide con la búsqueda.</p>`
+      : proyectos.map(p => `
+        <div class="p-4 rounded-3xl theme-card border theme-border space-y-3">
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <span class="text-2xl">${esc(p.emoji || '💼')}</span>
+              <div class="min-w-0">
+                <h3 class="font-display font-bold text-base break-words">${esc(p.name)}</h3>
+                ${p.objective ? `<p class="text-xs theme-text-muted mt-0.5">${esc(p.objective)}</p>` : ''}
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button data-on-click="${accion('unbaulProject', p.id)}" class="${boton}" title="Sacar del Baúl (queda sin cifrar, en Proyectos)">📤 Sacar</button>
+              <button data-on-click="${accion('deleteProject', p.id)}" class="${icono} text-rose-400" title="Borrar proyecto" aria-label="Borrar proyecto">🗑️</button>
+            </div>
+          </div>
+          <div class="space-y-1.5">
+            ${(p.tasks || []).map(t => `
+              <div class="flex items-center justify-between gap-2 pl-2 rounded-xl theme-card-subtle border theme-border text-sm">
+                <label class="flex items-center gap-2.5 py-2 flex-1 min-w-0 cursor-pointer">
+                  <input type="checkbox" ${t.column === 'victorias' ? 'checked' : ''} data-on-change="${accion('toggleBaulTaskDone', p.id, t.id, '$checked')}" class="h-[18px] w-[18px] shrink-0 accent-amber-500" />
+                  <span class="break-words ${t.column === 'victorias' ? 'line-through theme-text-muted' : ''}">${esc(t.title)}</span>
+                </label>
+                <button data-on-click="${accion('deleteTaskWithUndo', p.id, t.id)}" class="min-h-[40px] min-w-[40px] theme-text-muted hover:text-rose-400" title="Quitar tarea" aria-label="Quitar tarea">✕</button>
+              </div>`).join('')}
+            <button data-on-click="${accion('addBaulProjectTaskPrompt', p.id)}" class="${boton} w-full">+ Tarea</button>
+          </div>
+        </div>`).join('');
 
     container.innerHTML = `
       <div class="max-w-4xl mx-auto space-y-4 py-2">
-
-        <!-- Encabezado del Baúl -->
-        <div class="p-4 sm:p-5 rounded-3xl theme-card border border-amber-500/40 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div class="flex items-center gap-3">
-            <div class="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-2xl shrink-0 shadow-lg shadow-amber-500/20">
-              🔒
-            </div>
-            <div>
-              <div class="flex items-center gap-2">
-                <h1 class="text-xl sm:text-2xl font-display font-extrabold">Baúl Confidencial</h1>
-                <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">Desbloqueado</span>
-              </div>
-              <p class="text-xs theme-text-muted mt-0.5">Cifrado con tu frase: solo se puede leer aquí, con el Baúl abierto.</p>
-            </div>
+        <div class="flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <h1 class="text-xl sm:text-2xl font-display font-extrabold">🔒 Baúl</h1>
+            <p class="text-xs theme-text-muted mt-0.5">Cifrado con tu frase. Se cierra solo tras ${this.baulMinutosCierre()} min sin usarlo.</p>
           </div>
-
-          <div class="flex items-center gap-2 shrink-0">
-            <button data-on-click="${accion('lockBaul')}" class="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs shadow-md transition flex items-center gap-1.5 active:scale-95">
-              <span>🔒</span> <span>Bloquear y Salir</span>
-            </button>
-          </div>
+          <button data-on-click="${accion('lockBaul')}" class="min-h-[44px] px-4 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-sm shrink-0 transition active:scale-95">Cerrar</button>
         </div>
 
-        <!-- Navegación interna del Baúl (Pestañas) -->
-        <div class="flex items-center gap-2 border-b theme-border pb-2">
-          <button data-on-click="${accion('setBaulTab', 'pensamientos')}" class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${this.baulTab === 'pensamientos' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow' : 'theme-text-muted hover:opacity-100 theme-card-subtle'}">
-            <span>📝</span> <span>Notas & Pensamientos Secretos (${baulThoughts.length})</span>
-          </button>
-          <button data-on-click="${accion('setBaulTab', 'proyectos')}" class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${this.baulTab === 'proyectos' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow' : 'theme-text-muted hover:opacity-100 theme-card-subtle'}">
-            <span>💼</span> <span>Proyectos Confidenciales (${baulProjects.length})</span>
-          </button>
-          <button data-on-click="${accion('setBaulTab', 'listas')}" class="px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${this.baulTab === 'listas' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow' : 'theme-text-muted hover:opacity-100 theme-card-subtle'}">
-            <span>☑</span> <span>Listas y notas (${baulNotas.length})</span>
-          </button>
+        ${this.baulNoAbiertos ? `<p class="text-xs rounded-xl px-3 py-2 border border-amber-500/40 bg-amber-500/10" role="alert">No se pudieron abrir ${this.baulNoAbiertos} elemento(s). Si cambiaste la frase en otro dispositivo, cierra el Baúl y ábrelo con la nueva.</p>` : ''}
+
+        <div class="flex gap-2">
+          <input type="text" id="baul-thought-input" placeholder="Escribe algo privado…" aria-label="Escribe algo privado"
+            data-on-enter="${accion('saveBaulThought')}"
+            class="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl theme-card-subtle border theme-border text-sm focus:outline-none focus:border-amber-400" />
+          <button data-on-click="${accion('saveBaulThought')}" class="min-h-[44px] px-4 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-sm shrink-0 transition">Guardar</button>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button data-on-click="${accion('crearNotaEnBaul', 'lista')}" class="${boton}">+ Lista</button>
+          <button data-on-click="${accion('createBaulProjectPrompt')}" class="${boton}">+ Proyecto</button>
+          ${total > 10 ? `<input type="search" id="baul-buscar" value="${esc(this.baulBusqueda || '')}" placeholder="Buscar en el Baúl" aria-label="Buscar en el Baúl"
+            data-on-input="${accion('buscarEnBaul', '$value')}"
+            class="flex-1 min-w-[10rem] min-h-[44px] px-3 rounded-xl theme-card-subtle border theme-border text-sm focus:outline-none focus:border-amber-400" />` : ''}
         </div>
 
-        <!-- TAB 1: PENSAMIENTOS DEL BAÚL -->
-        ${this.baulTab === 'listas' ? this.renderBaulNotas(baulNotas) : this.baulTab === 'pensamientos' ? `
-          <div class="space-y-3">
-            <!-- Captura directa al Baúl -->
-            <div class="p-3 rounded-2xl theme-card border border-amber-500/30 shadow-md flex gap-2">
-              <input type="text" id="baul-thought-input" placeholder="Escribe un pensamiento confidencial o nota secreta..." 
-                data-on-enter="${accion('saveBaulThought')}"
-                class="flex-1 px-3 py-2 rounded-xl theme-card-subtle border theme-border text-xs sm:text-sm  focus:outline-none focus:border-amber-400" />
-              <button data-on-click="${accion('saveBaulThought')}" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs shrink-0 transition flex items-center gap-1">
-                <span>🔒</span> <span>Guardar en Baúl</span>
-              </button>
-            </div>
+        ${todosProyectos.length ? `<div class="flex gap-2" role="tablist">${pestaña('notas', `Notas y listas (${notas.length + pensamientos.length})`)}${pestaña('proyectos', `Proyectos (${proyectos.length})`)}</div>` : ''}
 
-            <!-- Lista de Notas del Baúl -->
-            <div class="space-y-2.5">
-              ${baulThoughts.length === 0 ? `
-                <div class="p-8 text-center rounded-2xl border border-dashed theme-border theme-card-subtle theme-text-muted">
-                  <span class="text-3xl block mb-2">🔒</span>
-                  <p class="font-semibold text-sm">Tu baúl de notas está vacío.</p>
-                  <p class="text-xs mt-1 theme-text-muted">Todo lo que guardes aquí estará protegido por tu código y oculto del resto de la app.</p>
-                </div>
-              ` : baulThoughts.map(item => `
-                <div class="p-3.5 rounded-2xl theme-card border border-amber-500/20 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-amber-500/40 transition">
-                  <div class="flex-1 min-w-0">
-                    <div class="flex items-center gap-2 mb-1">
-                      <span class="text-[9px] font-mono px-2 py-0.2 rounded-full bg-amber-500/20 text-amber-300 font-bold border border-amber-500/30">🔒 Confidencial</span>
-                      <span class="text-[10px] font-mono theme-text-muted">${new Date(item.createdAt).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
-                    </div>
-                    <p class="text-sm font-semibold leading-relaxed">${this.escapeHtml(item.content)}</p>
-                  </div>
-
-                  <div class="flex items-center gap-1.5 shrink-0 justify-end">
-                    <button data-on-click="${accion('unbaulThought', item.id)}" class="px-2.5 py-1.5 rounded-xl theme-card-subtle hover:bg-slate-500/20 border theme-border text-xs font-semibold transition" title="Mover a Soltar público" aria-label="Mover a Soltar público">
-                      📤 Desclasificar
-                    </button>
-                    <button data-on-click="${accion('deleteBaulThought', item.id)}" class="p-1.5 rounded-xl theme-card-subtle hover:bg-slate-500/20 text-rose-400 border theme-border text-xs transition" title="Eliminar permanentemente" aria-label="Eliminar permanentemente">
-                      🗑️
-                    </button>
-                  </div>
-                </div>
-              `).join('')}
-            </div>
-          </div>
-        ` : `
-          <!-- TAB 2: PROYECTOS CONFIDENCIALES DEL BAÚL -->
-          <div class="space-y-3">
-            <div class="flex items-center justify-between">
-              <span class="text-xs theme-text-muted">Proyectos privados que no aparecen en el inicio ni en el radar público.</span>
-              <button data-on-click="${accion('createBaulProjectPrompt')}" class="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs transition flex items-center gap-1">
-                <span>+</span> Nuevo Proyecto Secreto
-              </button>
-            </div>
-
-            <div class="space-y-3">
-              ${baulProjects.length === 0 ? `
-                <div class="p-8 text-center rounded-2xl border border-dashed theme-border theme-card-subtle theme-text-muted">
-                  <span class="text-3xl block mb-2">💼</span>
-                  <p class="font-semibold text-sm">No hay proyectos en el Baúl.</p>
-                  <p class="text-xs mt-1 theme-text-muted">Crea proyectos privados con sus propias metas y tareas protegidas por código.</p>
-                </div>
-              ` : baulProjects.map(p => `
-                <div class="p-4 rounded-3xl theme-card border border-amber-500/30 shadow-md space-y-3">
-                  <div class="flex items-start justify-between gap-3">
-                    <div class="flex items-center gap-3">
-                      <span class="text-2xl">${p.emoji || '💼'}</span>
-                      <div>
-                        <h3 class="font-display font-bold text-base">${this.escapeHtml(p.name)}</h3>
-                        <p class="text-xs text-amber-200/80 mt-0.5">${this.escapeHtml(p.objective || 'Sin objetivo definido')}</p>
-                      </div>
-                    </div>
-
-                    <div class="flex items-center gap-1.5 shrink-0">
-                      <button data-on-click="${accion('unbaulProject', p.id)}" class="px-2.5 py-1 rounded-xl theme-card-subtle hover:bg-slate-500/20 text-xs font-semibold border theme-border transition" title="Mover a proyectos públicos" aria-label="Mover a proyectos públicos">
-                        📤 Desclasificar
-                      </button>
-                      <button data-on-click="${accion('deleteProject', p.id)}" class="p-1 rounded-xl theme-card-subtle hover:bg-slate-500/20 text-rose-400 text-xs border theme-border transition" title="Eliminar proyecto" aria-label="Eliminar proyecto">
-                        🗑️
-                      </button>
-                    </div>
-                  </div>
-
-                  <!-- Tareas del Proyecto Secreto -->
-                  <div class="theme-card-subtle/70 border theme-border rounded-2xl p-3 space-y-2">
-                    <div class="flex items-center justify-between text-xs">
-                      <span class="font-mono font-bold">Tareas Secretas (${(p.tasks || []).length})</span>
-                      <button data-on-click="${accion('addBaulProjectTaskPrompt', p.id)}" class="text-amber-400 hover:text-amber-300 font-bold text-[11px]">
-                        + Agregar Tarea
-                      </button>
-                    </div>
-                    <div class="space-y-1.5 pt-1">
-                      ${(p.tasks || []).length === 0 ? `
-                        <p class="text-xs theme-text-muted italic">Sin tareas aún en este proyecto privado.</p>
-                      ` : (p.tasks || []).map(t => `
-                        <div class="flex items-center justify-between gap-2 p-2 rounded-xl theme-card/80 border theme-border text-xs">
-                          <div class="flex items-center gap-2">
-                            <input type="checkbox" ${t.column === 'victorias' ? 'checked' : ''} data-on-change="${accion('toggleBaulTaskDone', p.id, t.id, '$checked')}" class="rounded theme-card-subtle theme-border text-amber-500" />
-                            <span class="${t.column === 'victorias' ? 'line-through theme-text-muted' : 'text-slate-200 font-medium'}">${this.escapeHtml(t.title)}</span>
-                          </div>
-                          <button data-on-click="${accion('deleteTaskWithUndo', p.id, t.id)}" class="theme-text-muted hover:text-rose-400 text-[10px]">✕</button>
-                        </div>
-                      `).join('')}
-                    </div>
-                  </div>
-                </div>
-              `).join('')}
-            </div>
-          </div>
-        `}
-
+        ${this.baulTab === 'proyectos' ? `<div class="space-y-3">${vistaProyectos()}</div>` : vistaNotas()}
       </div>
     `;
   }
@@ -2422,7 +2333,7 @@ class NexusHiveBrainApp {
         hacer: '🗂️ Repasar · Tareas',
         mas: '🗂️ Repasar · Ajustes',
         notas: '📝 Listas y notas',
-        baul: '🔒 Baúl Confidencial',
+        baul: '🔒 Baúl',
         hoy: '💼 Proyectos',
         freeform: '🎨 Lienzo Freeform',
         bitacora: '📜 Bitácora',
