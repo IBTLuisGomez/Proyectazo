@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Hive Brain</string>
+    <string name="app_name">Nexus</string>
 
     <!-- Widgets de listas de pendientes -->
     <string name="widget_lista_nombre">Lista de pendientes</string>
@@ -8,7 +8,7 @@
     <string name="widget_anadir_descripcion">Una barra para apuntar un pendiente al momento.</string>
     <string name="widget_anadir_hint">Añadir pendiente…</string>
     <string name="widget_anadir">Añadir pendiente</string>
-    <string name="widget_abrir_app">Abrir mis listas en Hive Brain</string>
+    <string name="widget_abrir_app">Abrir mis listas en Nexus</string>
     <string name="widget_cambiar_lista">Cambiar de lista</string>
     <string name="widget_marcar">Marcar como hecho</string>
     <string name="widget_desmarcar">Volver a pendiente</string>
@@ -30,7 +30,7 @@
     <string name="widget_soltar_nombre">Soltar un pensamiento</string>
     <string name="widget_soltar_descripcion">Saca algo de la cabeza en un toque; llega al Pensadero para ordenarlo después.</string>
     <string name="widget_soltar_hint">💭 Soltar un pensamiento…</string>
-    <string name="widget_abrir_nexus">Abrir Hive Brain</string>
+    <string name="widget_abrir_nexus">Abrir Nexus</string>
     <string name="soltar_titulo">Soltar un pensamiento</string>
     <string name="soltar_hint">¿Qué tienes en la cabeza?</string>
     <string name="soltar_boton">Soltar</string>
@@ -41,12 +41,32 @@
     <string name="config_aceptar">Colocar</string>
     <string name="widget_ahora_nombre">Ahora</string>
     <string name="widget_ahora_descripcion">La única tarea que toca ahora, según tu energía. Tócalo para empezar.</string>
-    <string name="widget_ahora_abrir">Abrir Ahora en Hive Brain</string>
-    <string name="widget_ahora_sin_datos">Abre Hive Brain una vez para ver aquí qué toca.</string>
+    <string name="widget_ahora_abrir">Abrir Ahora en Nexus</string>
+    <string name="widget_ahora_sin_datos">Abre Nexus una vez para ver aquí qué toca.</string>
     <string name="widget_ahora_sin_tareas">Nada propuesto. Toca para elegir.</string>
     <string name="widget_ahora_detalle">~%1$d min · %2$s</string>
     <string name="widget_ahora_energia_baja">energía baja</string>
     <string name="widget_ahora_energia_media">energía media</string>
     <string name="widget_ahora_energia_alta">energía alta</string>
     <string name="widget_ahora_antiguo">Propuesta de las %1$s: abre la app para ponerla al día</string>
+
+    <!-- Conexión con el servidor (MainActivity) -->
+    <string name="servidor_titulo">¿Dónde está tu Nexus?</string>
+    <string name="servidor_bienvenida">Escribe la dirección de tu servidor Nexus. Te la da quien lo instaló o la ves en tu PC al abrir Nexus (por ejemplo https://nexus.midominio.com o 192.168.1.20:8000).</string>
+    <string name="servidor_error">No encuentro tu Nexus en %1$s.
+
+Comprueba que tienes conexión (y que estás en la misma Wi-Fi, si el servidor está en casa). Lo que apuntes en los widgets se guarda y se enviará después.</string>
+    <string name="servidor_http_aviso">Ojo: con http:// la conexión no va cifrada. Úsalo solo en tu Wi-Fi de casa.</string>
+    <string name="servidor_conectar">Conectar</string>
+    <string name="servidor_reintentar">Reintentar</string>
+    <string name="servidor_invalido">Esa dirección no parece válida. Prueba algo como 192.168.1.20:8000</string>
+
+    <!-- Compartir desde otra app -->
+    <string name="compartir_etiqueta">Soltar en Nexus</string>
+    <string name="compartir_hecho">✓ Soltado en Nexus. Lo verás en el Pensadero.</string>
+    <string name="compartir_vacio">No había texto que guardar.</string>
+
+    <!-- Descargas desde la app -->
+    <string name="descarga_hecha">✓ Guardado en Descargas: %1$s</string>
+    <string name="descarga_fallo">No se pudo guardar el archivo.</string>
 </resources>

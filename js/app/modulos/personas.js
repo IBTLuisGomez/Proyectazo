@@ -2,12 +2,17 @@
 // Módulo Personas (Fase 23). Arriba la lógica sin DOM (PersonasCore); abajo la ficha de Repasar.
 // Para no perder de vista a la gente importante: cada cuánto quieres hablar con alguien y su
 // cumpleaños. Nunca una lista de «deudas»: como mucho, una sugerencia en «Ahora».
-// Documento (colección «people»): { id, name, birthday: 'MM-DD' | '', everyDays: 0|7|14|30|90,
-//   lastContactAt, note, marks: { idNota: { text, at, deleted? } }, createdAt, updatedAt, deleted? }
+// Documento (colección «people»): { id, name, birthday: 'MM-DD' | '', everyDays: 0|7|14|30|90|180|365,
+//   lastContactAt, snoozedUntil, phone, note, marks: { idNota: { text, at, deleted? } }, createdAt, updatedAt, deleted? }
 const PersonasCore = (() => {
   const DIA = 24 * 60 * 60000;
-  const CADA = [0, 7, 14, 30, 90];
+  const CADA = [0, 7, 14, 30, 90, 180, 365];
+  const NOMBRES_CADA = { 0: 'Sin recordatorio', 7: 'Cada semana', 14: 'Cada dos semanas', 30: 'Cada mes', 90: 'Cada tres meses', 180: 'Cada seis meses', 365: 'Una vez al año' };
   const AVISO_CUMPLE_DIAS = 7;
+  const POSPONER_DIAS = 3;
+  const HORA_AVISO_CUMPLE = 9;
+  const PREFIJO_AVISO = 'persona:';
+  const DIAS_MES = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
   const nuevoId = () => 'pe' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
@@ -17,13 +22,21 @@ const PersonasCore = (() => {
     return Number.isFinite(t) ? t : 0;
   }
 
-  // Acepta 'MM-DD' o 'AAAA-MM-DD' (lo que da un <input type="date">) y devuelve 'MM-DD' o ''
+  // Acepta 'MM-DD' o 'AAAA-MM-DD' y devuelve 'MM-DD' o ''. El 29 de febrero vale; el 31 de abril, no.
   function limpiarCumple(value) {
     const m = /^(?:\d{4}-)?(\d{2})-(\d{2})$/.exec(String(value || '').trim());
     if (!m) return '';
     const mes = Number(m[1]);
     const dia = Number(m[2]);
-    return mes >= 1 && mes <= 12 && dia >= 1 && dia <= 31 ? `${m[1]}-${m[2]}` : '';
+    return mes >= 1 && mes <= 12 && dia >= 1 && dia <= DIAS_MES[mes - 1] ? `${m[1]}-${m[2]}` : '';
+  }
+
+  // Teléfono para «Escribir»: solo dígitos, con «+» opcional delante. Vacío si no parece un número.
+  function limpiarTelefono(value) {
+    const s = String(value || '').trim();
+    const digitos = s.replace(/\D/g, '');
+    if (digitos.length < 7 || digitos.length > 15 || /[^\d\s()+.-]/.test(s)) return '';
+    return (s.startsWith('+') ? '+' : '') + digitos;
   }
 
   function crear(datos = {}, ahoraIso = new Date().toISOString()) {
@@ -32,7 +45,8 @@ const PersonasCore = (() => {
     const cada = Number(datos.everyDays);
     return {
       id: datos.id || nuevoId(), name, birthday: limpiarCumple(datos.birthday), everyDays: CADA.includes(cada) ? cada : 0,
-      lastContactAt: datos.lastContactAt || null, note: String(datos.note || '').trim().slice(0, 300), createdAt: ahoraIso, updatedAt: ahoraIso
+      lastContactAt: datos.lastContactAt || null, snoozedUntil: datos.snoozedUntil || null, phone: limpiarTelefono(datos.phone),
+      note: String(datos.note || '').trim().slice(0, 300), createdAt: ahoraIso, updatedAt: ahoraIso
     };
   }
 
@@ -40,6 +54,13 @@ const PersonasCore = (() => {
   function editar(persona, datos = {}, ahoraIso = new Date().toISOString()) {
     const nueva = crear({ ...persona, ...datos }, ahoraIso);
     return nueva && { ...persona, ...nueva, createdAt: persona.createdAt };
+  }
+
+  // «¿Cuándo hablasteis por última vez?» al añadir: días atrás → fecha ISO (vacío o no válido = no se sabe)
+  function contactoHace(dias, ahoraMs = Date.now()) {
+    if (dias === '' || dias === null || dias === undefined) return null;
+    const n = Number(dias);
+    return Number.isFinite(n) && n >= 0 && n <= 3650 ? new Date(ahoraMs - n * DIA).toISOString() : null;
   }
 
   // Las notas van en `marks`, que ya se mezcla una a una entre dispositivos (modulos-core.js y store.py)
@@ -64,34 +85,58 @@ const PersonasCore = (() => {
     return desde ? Math.max(0, Math.floor((ahoraMs - desde) / DIA)) : 0;
   }
 
-  const tocaContactar = (persona, ahoraMs) => persona.everyDays > 0 && diasSinContacto(persona, ahoraMs) >= persona.everyDays;
+  // «3 días», «2 semanas», «mes y medio», «5 meses», «más de un año»: sin contar al día lo que pesa
+  function hace(dias) {
+    if (dias <= 1) return dias === 1 ? 'un día' : 'hoy';
+    if (dias < 14) return `${dias} días`;
+    if (dias < 30) return `${Math.round(dias / 7)} semanas`;
+    if (dias < 45) return 'un mes';
+    if (dias < 60) return 'mes y medio';
+    if (dias < 365) return `${Math.round(dias / 30)} meses`;
+    return 'más de un año';
+  }
 
-  // Días que faltan para el próximo cumpleaños (0 = hoy), o null si no se sabe
+  const pospuesta = (persona, ahoraMs) => tiempo(persona.snoozedUntil) > ahoraMs;
+  const tocaContactar = (persona, ahoraMs) => persona.everyDays > 0 && !pospuesta(persona, ahoraMs) && diasSinContacto(persona, ahoraMs) >= persona.everyDays;
+
+  // Días que faltan para el próximo cumpleaños (0 = hoy), o null si no se sabe.
+  // El 29 de febrero, en años no bisiestos, se celebra el 28.
   function diasParaCumple(persona, ahoraMs) {
     if (!persona.birthday) return null;
     const [mes, dia] = persona.birthday.split('-').map(Number);
     const hoy = new Date(ahoraMs);
     hoy.setHours(0, 0, 0, 0);
-    let proximo = new Date(hoy.getFullYear(), mes - 1, dia);
-    if (proximo.getTime() < hoy.getTime()) proximo = new Date(hoy.getFullYear() + 1, mes - 1, dia);
+    const fecha = anio => {
+      const d = new Date(anio, mes - 1, dia);
+      return d.getMonth() === mes - 1 ? d : new Date(anio, mes - 1, dia - 1);
+    };
+    let proximo = fecha(hoy.getFullYear());
+    if (proximo.getTime() < hoy.getTime()) proximo = fecha(hoy.getFullYear() + 1);
     return Math.round((proximo.getTime() - hoy.getTime()) / DIA);
   }
 
+  // Hablar con alguien también quita lo pospuesto
   function registrarContacto(persona, ahoraIso = new Date().toISOString()) {
-    return { ...persona, lastContactAt: ahoraIso, updatedAt: ahoraIso };
+    return { ...persona, lastContactAt: ahoraIso, snoozedUntil: null, updatedAt: ahoraIso };
   }
 
-  // Sugerencias, lo más cercano primero: cumpleaños de esta semana y gente con la que toca hablar
+  function posponer(persona, dias = POSPONER_DIAS, ahoraMs = Date.now()) {
+    return { ...persona, snoozedUntil: new Date(ahoraMs + dias * DIA).toISOString(), updatedAt: new Date(ahoraMs).toISOString() };
+  }
+
+  // Sugerencias, lo más cercano primero: cumpleaños de esta semana y gente con la que toca hablar.
+  // El cumpleaños de hoy sale aunque se haya pospuesto; el resto respeta el «Más tarde».
   function sugerencias(personas, ahoraMs) {
     const out = [];
     for (const p of personas || []) {
       if (!p || p.deleted) continue;
       const cumple = diasParaCumple(p, ahoraMs);
-      if (cumple !== null && cumple <= AVISO_CUMPLE_DIAS) {
+      if (cumple !== null && cumple <= AVISO_CUMPLE_DIAS && (cumple === 0 || !pospuesta(p, ahoraMs))) {
         out.push({ id: p.id, tipo: 'cumple', orden: cumple, texto: cumple === 0 ? `Hoy es el cumpleaños de ${p.name}` : `Cumpleaños de ${p.name} ${cumple === 1 ? 'mañana' : `en ${cumple} días`}` });
       } else if (tocaContactar(p, ahoraMs)) {
         const dias = diasSinContacto(p, ahoraMs);
-        out.push({ id: p.id, tipo: 'contacto', orden: 10 + Math.max(0, 1000 - dias), texto: `Hace ${dias} días que no hablas con ${p.name}` });
+        const texto = p.lastContactAt ? `¿Le escribes a ${p.name}? La última vez fue hace ${hace(dias)}` : `¿Le escribes a ${p.name}? Aún no hay ninguna charla apuntada`;
+        out.push({ id: p.id, tipo: 'contacto', orden: 10 + Math.max(0, 1000 - dias), dias, texto });
       }
     }
     return out.sort((a, b) => a.orden - b.orden);
@@ -101,14 +146,67 @@ const PersonasCore = (() => {
   const cumpleanos = (personas, ahoraMs, dias = 60) => (personas || []).filter(p => p && !p.deleted)
     .map(p => ({ name: p.name, dias: diasParaCumple(p, ahoraMs) })).filter(c => c.dias !== null && c.dias <= dias).sort((a, b) => a.dias - b.dias);
 
-  function buscar(personas, nombre) {
-    const n = String(nombre || '').trim().toLowerCase();
-    if (!n) return null;
-    const vivas = (personas || []).filter(p => p && !p.deleted);
-    return vivas.find(p => p.name.toLowerCase() === n) || vivas.find(p => p.name.toLowerCase().includes(n) || n.includes(p.name.toLowerCase())) || null;
+  // Avisos push de cumpleaños (el servidor acepta hasta 31 días vista): el mismo día a las 9:00
+  function avisos(personas, ahoraMs, dias = 30) {
+    const out = [];
+    for (const p of personas || []) {
+      if (!p || p.deleted) continue;
+      const faltan = diasParaCumple(p, ahoraMs);
+      if (faltan === null || faltan > dias) continue;
+      const d = new Date(ahoraMs);
+      d.setHours(0, 0, 0, 0);
+      d.setDate(d.getDate() + faltan);
+      d.setHours(HORA_AVISO_CUMPLE, 0, 0, 0);
+      if (d.getTime() <= ahoraMs) continue;
+      out.push({ taskId: `${PREFIJO_AVISO}${p.id}:${p.birthday}`, title: `Hoy cumple ${p.name} 🎂`, body: 'Un mensaje corto basta.', sendAt: d.getTime() });
+    }
+    return out;
   }
 
-  return { CADA, AVISO_CUMPLE_DIAS, crear, editar, notas, anotar, quitarNota, limpiarCumple, diasSinContacto, tocaContactar, diasParaCumple, registrarContacto, sugerencias, cumpleanos, buscar };
+  // Enlaces para escribir o llamar, solo si hay teléfono
+  function enlaces(persona) {
+    const tel = limpiarTelefono(persona && persona.phone);
+    if (!tel) return null;
+    return { llamar: `tel:${tel}`, whatsapp: `https://wa.me/${tel.replace('+', '')}` };
+  }
+
+  const normal = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
+
+  // Quién encaja con un nombre dicho a Nexus o escrito. Primero el nombre exacto; si no, las personas
+  // con alguna palabra que empieza por lo dicho («lu» → Luis, «Ana» → Ana García), nunca a media
+  // palabra («ana» no es Mariana). { persona, opciones }: persona solo si no hay duda.
+  function resolver(personas, nombre) {
+    const n = normal(nombre);
+    const vivas = (personas || []).filter(p => p && !p.deleted);
+    if (!n) return { persona: null, opciones: [] };
+    const exactas = vivas.filter(p => normal(p.name) === n);
+    if (exactas.length) return { persona: exactas.length === 1 ? exactas[0] : null, opciones: exactas };
+    const palabras = n.split(/\s+/);
+    const opciones = vivas.filter(p => {
+      const suyas = normal(p.name).split(/\s+/);
+      return palabras.every(w => suyas.some(s => s.startsWith(w)));
+    });
+    return { persona: opciones.length === 1 ? opciones[0] : null, opciones };
+  }
+
+  const buscar = (personas, nombre) => resolver(personas, nombre).persona;
+
+  // Respuesta de Nexus cuando no hay una sola persona clara: pregunta en vez de adivinar
+  function noEncontrada(personas, nombre) {
+    const { opciones } = resolver(personas, nombre);
+    if (opciones.length > 1) return `Hay varias personas que encajan con "${String(nombre || '').slice(0, 80)}": ${opciones.map(p => p.name).join(', ')}. ¿Cuál?`;
+    const todas = (personas || []).filter(p => p && !p.deleted).map(p => p.name);
+    return `No tengo a "${String(nombre || '').slice(0, 80)}" en Personas. Están: ${todas.join(', ') || 'nadie'}.`;
+  }
+
+  // ¿Hay ya alguien con ese nombre? (para no duplicar al añadir)
+  const repetida = (personas, nombre, exceptoId = null) => (personas || []).find(p => p && !p.deleted && p.id !== exceptoId && normal(p.name) === normal(nombre)) || null;
+
+  return {
+    CADA, NOMBRES_CADA, AVISO_CUMPLE_DIAS, POSPONER_DIAS, PREFIJO_AVISO, crear, editar, contactoHace, notas, noEncontrada, anotar, quitarNota,
+    limpiarCumple, limpiarTelefono, diasSinContacto, hace, tocaContactar, diasParaCumple, registrarContacto, posponer,
+    sugerencias, cumpleanos, avisos, enlaces, resolver, buscar, repetida
+  };
 })();
 
 if (typeof module !== 'undefined' && module.exports) {
@@ -119,7 +217,8 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
   id: 'personas', nombre: 'Personas', icono: '🫂', coleccion: 'people', render: 'renderViewPersonas',
   descripcion: 'Cumpleaños y cada cuánto quieres hablar con la gente que te importa.',
   candidatosAhora: (docs, ahoraMs) => PersonasCore.sugerencias(docs, ahoraMs).slice(0, 1).map(s => ({
-    texto: s.texto, boton: 'Ya hablamos', accion: ['registrarContactoPersona', s.id]
+    texto: s.texto, boton: s.tipo === 'cumple' ? 'Ya le felicité' : 'Ya hablamos', accion: ['registrarContactoPersona', s.id],
+    secundaria: { boton: 'Más tarde', accion: ['posponerPersona', s.id] }
   })),
   resumen: (docs, ahoraMs) => {
     const s = PersonasCore.sugerencias(docs, ahoraMs)[0];
@@ -127,8 +226,57 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
   }
 });
 
+const MESES_PERSONAS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
 // En los tests (sin app) no se define nada
 (typeof defineAppMethods === 'function' ? defineAppMethods : () => {})({
+
+  // Formulario de una persona: abajo para añadir (solo el nombre a la vista) o dentro de su tarjeta para editar.
+  // Solo hay uno en pantalla a la vez, así que los id no se repiten.
+  formularioPersona(p) {
+    const campo = 'w-full px-3 py-2 rounded-xl bg-transparent border theme-border text-sm outline-none focus:border-emerald-500';
+    const [mes, dia] = p && p.birthday ? p.birthday.split('-') : ['', ''];
+    const cada = p ? p.everyDays : 30;
+    const opciones = html`
+      <div class="grid grid-cols-2 gap-2">
+        <label class="block text-xs theme-text-muted">Hablar
+          <select id="persona-cada" class="mt-1 ${campo} px-2">
+            ${PersonasCore.CADA.map(v => html`<option value="${v}" ${v === cada ? raw('selected') : ''}>${PersonasCore.NOMBRES_CADA[v]}</option>`)}
+          </select>
+        </label>
+        ${p ? '' : html`<label class="block text-xs theme-text-muted">Última vez que hablasteis
+          <select id="persona-ultima" class="mt-1 ${campo} px-2">
+            ${[['', 'No lo sé'], ['0', 'Hoy'], ['7', 'Esta semana'], ['30', 'Hace un mes'], ['180', 'Hace mucho']].map(([v, t]) => html`<option value="${v}">${t}</option>`)}
+          </select>
+        </label>`}
+      </div>
+      <fieldset class="text-xs theme-text-muted">
+        <legend>Cumpleaños (opcional)</legend>
+        <div class="grid grid-cols-2 gap-2 mt-1">
+          <select id="persona-cumple-dia" aria-label="Día del cumpleaños" class="${campo} px-2">
+            <option value="">Día</option>
+            ${Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0')).map(d => html`<option value="${d}" ${d === dia ? raw('selected') : ''}>${Number(d)}</option>`)}
+          </select>
+          <select id="persona-cumple-mes" aria-label="Mes del cumpleaños" class="${campo} px-2">
+            <option value="">Mes</option>
+            ${MESES_PERSONAS.map((nombre, i) => { const m = String(i + 1).padStart(2, '0'); return html`<option value="${m}" ${m === mes ? raw('selected') : ''}>${nombre}</option>`; })}
+          </select>
+        </div>
+      </fieldset>
+      <input id="persona-tel" type="tel" inputmode="tel" maxlength="24" value="${p ? p.phone || '' : ''}" placeholder="Teléfono (opcional, para escribirle en un toque)" aria-label="Teléfono" class="${campo}" />
+      <input id="persona-nota" type="text" maxlength="300" value="${p ? p.note : ''}" placeholder="Lo que conviene recordar: qué le gusta, nombres de sus hijos…" aria-label="Lo que conviene recordar" class="${campo}" />`;
+    return html`
+      <form data-on-submit="${accion('crearPersona', '$event')}" class="${p ? 'pt-2' : 'p-3.5 rounded-2xl theme-card-subtle border theme-border'} space-y-3">
+        ${p ? '' : html`<p class="text-sm font-semibold">Añadir a alguien</p>`}
+        <input id="persona-nombre" type="text" maxlength="80" required value="${p ? p.name : ''}" placeholder="Nombre" aria-label="Nombre" class="${campo}" />
+        ${p ? opciones : html`<details><summary class="text-xs theme-text-muted cursor-pointer py-2">Más opciones: cada cuánto, cumpleaños, teléfono…</summary><div class="space-y-3 mt-2">${opciones}</div></details>`}
+        <div class="flex gap-2">
+          <button type="submit" class="min-h-[44px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold">${p ? 'Guardar cambios' : 'Añadir'}</button>
+          ${p ? html`<button type="button" data-on-click="${accion('editarPersona', null)}" class="min-h-[44px] px-4 rounded-xl border theme-border text-sm">Cancelar</button>
+            <button type="button" data-on-click="${accion('borrarPersona', p.id)}" class="min-h-[44px] px-4 ml-auto rounded-xl text-sm theme-text-muted hover:text-rose-400">Quitar de la lista</button>` : ''}
+        </div>
+      </form>`;
+  },
 
   renderViewPersonas(container) {
     const ahora = Date.now();
@@ -139,30 +287,40 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
     const tarjeta = p => {
       const aviso = avisos.get(p.id);
       const dias = PersonasCore.diasSinContacto(p, ahora);
-      const cumple = p.birthday ? `🎂 ${p.birthday.slice(3)}/${p.birthday.slice(0, 2)}` : '';
+      const faltan = PersonasCore.diasParaCumple(p, ahora);
+      const enlaces = PersonasCore.enlaces(p);
+      const datos = [p.lastContactAt ? `Hablasteis hace ${PersonasCore.hace(dias)}` : 'Sin charlas apuntadas', p.everyDays ? PersonasCore.NOMBRES_CADA[p.everyDays].toLowerCase() : ''].filter(Boolean).join(' · ');
+      const cumple = p.birthday ? `🎂 ${Number(p.birthday.slice(3))} de ${MESES_PERSONAS[Number(p.birthday.slice(0, 2)) - 1]}${faltan !== null && faltan <= 30 ? (faltan === 0 ? ' · hoy' : ` · en ${faltan} ${faltan === 1 ? 'día' : 'días'}`) : ''}` : '';
+      const notas = PersonasCore.notas(p);
       return html`
-        <article class="p-3.5 rounded-2xl theme-card border ${aviso ? 'border-amber-500/40' : 'theme-border'} space-y-1.5">
-          <div class="flex items-center gap-3">
+        <article class="p-3.5 rounded-2xl theme-card border ${aviso ? 'border-amber-500/40' : 'theme-border'} space-y-2">
+          <div class="flex items-center gap-2">
             <div class="min-w-0 flex-1">
               <p class="font-semibold text-sm truncate">${p.name}</p>
-              <p class="text-[11px] theme-text-muted">${p.lastContactAt ? `Último contacto: hace ${dias} ${dias === 1 ? 'día' : 'días'}` : 'Sin contacto apuntado'}${p.everyDays ? ` · cada ${p.everyDays} días` : ''}${cumple ? ` · ${cumple}` : ''}</p>
+              <p class="text-xs theme-text-muted">${datos}</p>
             </div>
-            <button type="button" data-on-click="${accion('registrarContactoPersona', p.id)}" class="min-h-[40px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shrink-0">Hablamos hoy</button>
-            <button type="button" data-on-click="${accion('editarPersona', p.id)}" class="w-9 h-9 shrink-0 rounded-xl theme-text-muted hover:brightness-125 text-xs" aria-label="Editar a ${p.name}" title="Editar">✏️</button>
-            <button type="button" data-on-click="${accion('borrarPersona', p.id)}" class="w-9 h-9 shrink-0 rounded-xl theme-text-muted hover:text-rose-400 text-xs" aria-label="Quitar a ${p.name}" title="Quitar">✕</button>
+            <button type="button" data-on-click="${accion('editarPersona', editando === p ? null : p.id)}" class="w-11 h-11 shrink-0 rounded-xl theme-text-muted hover:brightness-125 text-sm" aria-label="${editando === p ? 'Cerrar edición' : `Editar a ${p.name}`}" aria-expanded="${editando === p ? 'true' : 'false'}" title="Editar">✏️</button>
           </div>
+          ${cumple ? html`<span class="inline-block px-2 py-0.5 rounded-full text-xs ${faltan !== null && faltan <= PersonasCore.AVISO_CUMPLE_DIAS ? 'bg-amber-500/15 text-amber-300' : 'theme-card-subtle theme-text-muted'}">${cumple}</span>` : ''}
           ${aviso ? html`<p class="text-xs text-amber-300">${aviso.tipo === 'cumple' ? '🎂' : '💬'} ${aviso.texto}</p>` : ''}
-          ${p.note ? html`<p class="text-xs theme-text-muted">${p.note}</p>` : ''}
-          <details>
-            <summary class="text-[11px] theme-text-muted cursor-pointer">Notas (${PersonasCore.notas(p).length})</summary>
-            <form data-on-submit="${accion('anotarPersona', p.id, '$event')}" class="flex gap-2 mt-2">
-              <input id="nota-${p.id}" type="text" maxlength="300" required placeholder="De qué hablasteis…" aria-label="Nueva nota sobre ${p.name}" class="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-transparent border theme-border text-xs outline-none focus:border-emerald-500" />
-              <button type="submit" class="min-h-[36px] px-3 rounded-xl border theme-border text-xs font-semibold">Anotar</button>
-            </form>
-            <ul class="mt-2 space-y-1">${PersonasCore.notas(p).map(n => html`
-              <li class="flex items-start gap-2 text-xs"><span class="theme-text-muted shrink-0">${new Date(n.at).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}</span><span class="min-w-0 flex-1">${n.text}</span>
-                <button type="button" data-on-click="${accion('quitarNotaPersona', p.id, n.id)}" class="theme-text-muted hover:text-rose-400" aria-label="Quitar nota">✕</button></li>`)}</ul>
-          </details>
+          ${p.note ? html`<p class="text-xs theme-text-muted">📌 ${p.note}</p>` : ''}
+          ${editando === p ? this.formularioPersona(p) : html`
+            <div class="flex flex-wrap gap-2">
+              <button type="button" data-on-click="${accion('registrarContactoPersona', p.id)}" class="min-h-[44px] px-3 rounded-xl text-xs font-bold ${aviso ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : 'border theme-border theme-text-muted hover:brightness-125'}">${aviso && aviso.tipo === 'cumple' ? 'Ya le felicité' : 'Hablamos hoy'}</button>
+              ${aviso ? html`<button type="button" data-on-click="${accion('posponerPersona', p.id)}" class="min-h-[44px] px-3 rounded-xl border theme-border text-xs theme-text-muted">Más tarde</button>` : ''}
+              ${enlaces ? html`<a href="${enlaces.whatsapp}" target="_blank" rel="noopener noreferrer" class="min-h-[44px] px-3 inline-flex items-center rounded-xl border theme-border text-xs">Escribir</a>
+                <a href="${enlaces.llamar}" class="min-h-[44px] px-3 inline-flex items-center rounded-xl border theme-border text-xs">Llamar</a>` : ''}
+            </div>
+            <details>
+              <summary class="text-xs theme-text-muted cursor-pointer py-2">Conversaciones (${notas.length})</summary>
+              <form data-on-submit="${accion('anotarPersona', p.id, '$event')}" class="flex gap-2 mt-2">
+                <input id="nota-${p.id}" type="text" maxlength="300" required placeholder="De qué hablasteis…" aria-label="Nueva nota sobre ${p.name}" class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-transparent border theme-border text-xs outline-none focus:border-emerald-500" />
+                <button type="submit" class="min-h-[44px] px-3 rounded-xl border theme-border text-xs font-semibold">Anotar</button>
+              </form>
+              <ul class="mt-2 space-y-1">${notas.map(n => html`
+                <li class="flex items-center gap-2 text-xs"><span class="theme-text-muted shrink-0">${new Date(n.at).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}</span><span class="min-w-0 flex-1">${n.text}</span>
+                  <button type="button" data-on-click="${accion('quitarNotaPersona', p.id, n.id)}" class="w-11 h-11 shrink-0 theme-text-muted hover:text-rose-400" aria-label="Quitar nota">✕</button></li>`)}</ul>
+            </details>`}
         </article>`;
     };
     container.innerHTML = html`
@@ -172,25 +330,11 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
           <p class="text-xs theme-text-muted mt-1">Para que la gente importante no dependa de tu memoria.</p>
         </div>
         ${ordenadas.length ? html`<div class="space-y-2.5">${ordenadas.map(tarjeta)}</div>`
-          : html`<p class="p-4 rounded-2xl theme-card-subtle border theme-border text-sm theme-text-muted">Añade a alguien con quien quieras hablar más a menudo.</p>`}
-        <form data-on-submit="${accion('crearPersona', '$event')}" class="p-3.5 rounded-2xl theme-card-subtle border theme-border space-y-3">
-          <input id="persona-nombre" type="text" maxlength="80" required value="${editando ? editando.name : ''}" placeholder="Nombre" aria-label="Nombre" class="w-full px-3 py-2 rounded-xl bg-transparent border theme-border text-sm outline-none focus:border-emerald-500" />
-          <div class="grid grid-cols-2 gap-2">
-            <label class="block text-[11px] theme-text-muted">Hablar cada
-              <select id="persona-cada" class="mt-1 w-full px-2 py-2 rounded-xl bg-transparent border theme-border text-sm">
-                ${[[0, 'Sin recordatorio'], [7, 'Semana'], [14, 'Dos semanas'], [30, 'Mes'], [90, 'Tres meses']].map(([v, t]) => html`<option value="${v}" ${v === (editando ? editando.everyDays : 30) ? raw('selected') : ''}>${t}</option>`)}
-              </select>
-            </label>
-            <label class="block text-[11px] theme-text-muted">Cumpleaños (opcional)
-              <input id="persona-cumple" type="date" value="${editando && editando.birthday ? `2000-${editando.birthday}` : ''}" class="mt-1 w-full px-2 py-2 rounded-xl bg-transparent border theme-border text-sm" />
-            </label>
-          </div>
-          <input id="persona-nota" type="text" maxlength="300" value="${editando ? editando.note : ''}" placeholder="Nota (opcional): de qué hablasteis, qué le gusta…" aria-label="Nota" class="w-full px-3 py-2 rounded-xl bg-transparent border theme-border text-sm outline-none focus:border-emerald-500" />
-          <div class="flex gap-2">
-            <button type="submit" class="min-h-[44px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold">${editando ? 'Guardar cambios' : 'Añadir persona'}</button>
-            ${editando ? html`<button type="button" data-on-click="${accion('editarPersona', null)}" class="min-h-[44px] px-4 rounded-xl border theme-border text-sm">Cancelar</button>` : ''}
-          </div>
-        </form>
+          : html`<div class="p-4 rounded-2xl theme-card-subtle border theme-border text-sm theme-text-muted space-y-1">
+              <p>Empieza por una o dos personas, por ejemplo tu madre cada semana o un amigo cada mes.</p>
+              <p class="text-xs">También puedes decírselo a Nexus: «recuérdame hablar con Ana cada mes».</p>
+            </div>`}
+        ${editando ? '' : this.formularioPersona(null)}
       </div>`;
   },
 
@@ -198,16 +342,27 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
     if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
     const valor = id => String(/** @type {HTMLInputElement|null} */ (document.getElementById(id))?.value || '');
     const previa = this._personaEditando ? this.modVivos('people').find(p => p.id === this._personaEditando) : null;
-    const datos = { name: valor('persona-nombre'), everyDays: valor('persona-cada'), birthday: valor('persona-cumple'), note: valor('persona-nota') };
+    const dia = valor('persona-cumple-dia');
+    const mes = valor('persona-cumple-mes');
+    const birthday = dia && mes ? PersonasCore.limpiarCumple(`${mes}-${dia}`) : '';
+    if (dia && mes && !birthday) { this.showToast('Esa fecha no existe. Revisa el día del cumpleaños.'); return; }
+    const datos = { name: valor('persona-nombre'), everyDays: valor('persona-cada') || (previa ? previa.everyDays : 30), birthday, phone: valor('persona-tel'), note: valor('persona-nota') };
+    if (!previa) datos.lastContactAt = PersonasCore.contactoHace(valor('persona-ultima'));
+    const repetida = PersonasCore.repetida(this.modVivos('people'), datos.name, previa && previa.id);
+    if (repetida) {
+      this.showToast(`Ya tienes a ${repetida.name} en la lista.`, () => this.editarPersona(repetida.id), 'Ver');
+      return;
+    }
     const persona = previa ? PersonasCore.editar(previa, datos) : PersonasCore.crear(datos);
     if (!persona) return;
     this._personaEditando = null;
     this.modGuardar('people', persona);
+    this.programarAvisosPersonas();
     this.render();
     this.showToast(previa ? `✓ Guardado: ${persona.name}` : `🫂 Añadido: ${persona.name}`);
   },
 
-  // Carga a la persona en el formulario (null = cancelar)
+  // Abre la edición dentro de la tarjeta de la persona (null = cerrar)
   editarPersona(id) {
     this._personaEditando = id || null;
     this.render();
@@ -240,19 +395,55 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
     }, 'Deshacer');
   },
 
+  // Devuelve la persona tal como estaba (Deshacer de la ficha, de «Ahora» y de Nexus)
+  restaurarPersona(persona) {
+    this.modGuardar('people', { ...persona, deleted: false });
+    this.programarAvisosPersonas();
+    this.render();
+  },
+
   registrarContactoPersona(id) {
     const persona = this.modVivos('people').find(p => p.id === id);
     if (!persona) return;
     this.modGuardar('people', PersonasCore.registrarContacto(persona));
     this.render();
-    this.showToast(`💬 Apuntado: hablaste con ${persona.name}`, () => { this.modGuardar('people', { ...persona }); this.render(); }, 'Deshacer');
+    this.showToast(`💬 Apuntado: hablaste con ${persona.name}`, () => this.restaurarPersona(persona), 'Deshacer');
+  },
+
+  // «Más tarde»: la sugerencia vuelve en unos días, sin culpa
+  posponerPersona(id) {
+    const persona = this.modVivos('people').find(p => p.id === id);
+    if (!persona) return;
+    this.modGuardar('people', PersonasCore.posponer(persona));
+    this.render();
+    this.showToast(`Vale, te lo recuerdo en ${PersonasCore.POSPONER_DIAS} días.`, () => this.restaurarPersona(persona), 'Deshacer');
   },
 
   borrarPersona(id) {
     const persona = this.modVivos('people').find(p => p.id === id);
     if (!persona) return;
+    if (this._personaEditando === id) this._personaEditando = null;
     this.modBorrar('people', id);
+    this.programarAvisosPersonas();
     this.render();
-    this.showToast(`Quitado: ${persona.name}`, () => { this.modGuardar('people', { ...persona, deleted: false }); this.render(); }, 'Deshacer');
+    this.showToast(`Quitado: ${persona.name}`, () => this.restaurarPersona(persona), 'Deshacer');
+  },
+
+  // Como programarAvisosHabitos: deja en el servidor los avisos push de cumpleaños del próximo mes
+  // (sustituye a los anteriores). Solo envía si algo cambió.
+  async programarAvisosPersonas() {
+    if (!this.backendAvailable) return;
+    const activo = this.moduloActivo('personas');
+    const reminders = activo ? PersonasCore.avisos(this.modVivos('people'), Date.now()) : [];
+    const firma = JSON.stringify(reminders);
+    // Apagado y sin haber programado nada aquí: no se tocan los avisos de otro dispositivo
+    if (firma === this._avisosPersonas || (!activo && !this._avisosPersonas)) return;
+    this._avisosPersonas = firma;
+    try {
+      const res = await fetch(`${this.API_BASE}/push/reminders/replace`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefix: PersonasCore.PREFIJO_AVISO, reminders })
+      });
+      if (!res.ok) this._avisosPersonas = undefined;
+    } catch (e) { this._avisosPersonas = undefined; }
   },
 });

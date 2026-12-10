@@ -1,9 +1,9 @@
 @echo off
 chcp 65001 >nul
-title FocusFlow OS — Lanzador de Escritorio
+title Nexus — Lanzador de Escritorio
 
 echo ========================================================
-echo        🔮 FocusFlow OS — Ecosistema Cognitivo TDAH
+echo        🔮 Nexus — Ecosistema Cognitivo TDAH
 echo ========================================================
 echo.
 echo Iniciando el backend local (API + IA, puerto 8081)...
@@ -13,7 +13,7 @@ powershell -Command "if (-not (Get-NetTCPConnection -LocalPort 8081 -ErrorAction
 
 timeout /t 1 /nobreak >nul
 
-echo Abriendo FocusFlow OS en modo App de Escritorio...
+echo Abriendo Nexus en modo App de Escritorio...
 
 :: Obtener la ruta absoluta de index.html
 set "APP_PATH=%~dp0index.html"

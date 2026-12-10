@@ -545,10 +545,10 @@ defineAppMethods({
           </div>
 
           <div class="flex items-start gap-4 mb-4">
-            <span class="text-3xl p-2.5 rounded-2xl theme-card-subtle border theme-border">${heroProject.emoji || '🎯'}</span>
+            <span class="text-3xl p-2.5 rounded-2xl theme-card-subtle border theme-border">${this.escapeHtml(heroProject.emoji || '🎯')}</span>
             <div class="flex-1">
-              <h2 class="text-xl sm:text-2xl font-display font-extrabold tracking-tight">${heroProject.name}</h2>
-              ${heroProject.objective ? `<p class="text-xs theme-text-muted mt-0.5">${heroProject.objective}</p>` : ''}
+              <h2 class="text-xl sm:text-2xl font-display font-extrabold tracking-tight">${this.escapeHtml(heroProject.name)}</h2>
+              ${heroProject.objective ? `<p class="text-xs theme-text-muted mt-0.5">${this.escapeHtml(heroProject.objective)}</p>` : ''}
             </div>
           </div>
 
@@ -560,16 +560,16 @@ defineAppMethods({
               </span>
               <div class="flex items-center gap-1.5">
                 <span class="text-[10px] uppercase font-mono px-2 py-0.5 rounded-full theme-card border theme-border">
-                  ${heroProject.nextActionType || 'hacer'}
+                  ${this.escapeHtml(heroProject.nextActionType || 'hacer')}
                 </span>
               </div>
             </div>
-            <p class="text-base sm:text-lg font-semibold leading-relaxed">${heroProject.nextAction || 'Definir siguiente paso'}</p>
+            <p class="text-base sm:text-lg font-semibold leading-relaxed">${this.escapeHtml(heroProject.nextAction || 'Definir siguiente paso')}</p>
 
             ${heroProject.logs && heroProject.logs.length > 0 ? `
               <div class="mt-2.5 pt-2.5 border-t theme-border text-xs theme-text-muted flex items-center gap-2">
                 <span class="text-emerald-400 font-bold">Último logro:</span>
-                <span class="truncate">${heroProject.logs[0].achievement}</span>
+                <span class="truncate">${this.escapeHtml(heroProject.logs[0].achievement)}</span>
               </div>
             ` : ''}
           </div>
@@ -778,11 +778,11 @@ defineAppMethods({
 
     return `
       <div class="p-4 sm:p-5 rounded-3xl bg-slate-900/90 border border-slate-800 shadow-md hover:shadow-xl transition-all flex flex-col justify-between relative overflow-hidden backdrop-blur-md"
-           style="border-left: 5px solid ${project.color || '#4cd7f6'};">
+           style="border-left: 5px solid ${this.colorSeguro(project.color, '#4cd7f6')};">
         <div>
           <div class="flex items-start justify-between gap-2 mb-2.5">
             <div class="flex items-center gap-2.5 min-w-0">
-              <span class="text-2xl shrink-0">${project.emoji || '🎯'}</span>
+              <span class="text-2xl shrink-0">${this.escapeHtml(project.emoji || '🎯')}</span>
               <div class="min-w-0">
                 <h4 class="font-display font-bold text-base sm:text-lg leading-tight text-white truncate">${this.escapeHtml(project.name)}</h4>
                 <div class="flex items-center gap-1.5 mt-0.5 flex-wrap">
@@ -825,7 +825,7 @@ defineAppMethods({
               <span class="text-cyan-400 font-semibold">${d === 0 ? 'Tocado hoy 🔥' : (d <= 3 ? 'Listo para Ejecución' : 'Enfriándose')}</span>
             </div>
             <div class="w-full bg-slate-800/80 h-1.5 rounded-full overflow-hidden">
-              <div class="h-full rounded-full transition-all duration-500" style="width: ${healthPct}%; background: ${project.color || '#4cd7f6'};"></div>
+              <div class="h-full rounded-full transition-all duration-500" style="width: ${healthPct}%; background: ${this.colorSeguro(project.color, '#4cd7f6')};"></div>
             </div>
           </div>
 
@@ -835,7 +835,7 @@ defineAppMethods({
             <div class="flex flex-col min-w-0">
               <div class="flex items-center justify-between gap-2">
                 <span class="text-[10px] font-mono text-cyan-300 uppercase tracking-wider font-semibold">Próximo paso:</span>
-                <span class="text-[9px] uppercase font-mono px-1.5 py-0.2 rounded bg-slate-950 text-slate-400 border border-slate-800">${project.nextActionType || 'hacer'}</span>
+                <span class="text-[9px] uppercase font-mono px-1.5 py-0.2 rounded bg-slate-950 text-slate-400 border border-slate-800">${this.escapeHtml(project.nextActionType || 'hacer')}</span>
               </div>
               <p class="text-xs font-bold text-white mt-0.5 leading-snug">
                 ${project.nextAction ? this.escapeHtml(project.nextAction) : '<span class="italic text-slate-500">No definido aún</span>'}
@@ -845,7 +845,7 @@ defineAppMethods({
 
           ${latestLog ? `
             <p class="text-[11px] text-slate-400 mb-2 line-clamp-1">
-              <strong>Último avance:</strong> ${latestLog.achievement}
+              <strong>Último avance:</strong> ${this.escapeHtml(latestLog.achievement)}
             </p>
           ` : ''}
 

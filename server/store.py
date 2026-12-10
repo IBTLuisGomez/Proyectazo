@@ -2,7 +2,7 @@
 
 Reglas portadas del backend Spring (SyncService, ProjectService, TaskService, PensaderoService):
 - cada cuenta solo ve y toca lo suyo; un id de otra cuenta se ignora o se trata como inexistente;
-- máximo 3 tareas «enfoco» por proyecto (límite WIP);
+- máximo 3 tareas «enfoco» por cuenta, sumando todos sus proyectos (límite de foco);
 - en la sincronización gana la versión con updatedAt más reciente.
 Diferencias a propósito: se conservan todos los campos del documento (no solo los conocidos),
 las fechas vuelven con zona (Z) y el id que manda el cliente se respeta.
@@ -12,15 +12,28 @@ import re
 from .db import dumps, loads, normalize_dates, now, iso, parse_dt, short_id
 
 WIP_LIMIT = 3
-WIP_ERROR = "Límite de Foco TDAH alcanzado: No puedes tener más de 3 tareas en 'En Foco'"
+WIP_ERROR = "Límite de foco: ya tienes 3 tareas en foco entre todos tus proyectos."
 DEMO_PROJECT_IDS = {"p-focusflow", "p-cytohelix", "p-cytocore", "proj_focusflow", "proj_cytohelix", "proj_cytocore"}
 
 # Campos que gestiona el servidor y nunca se copian desde el cliente
 PROJECT_RESERVED = {"id", "ownerId", "tasks", "logs", "createdAt"}
+PROJECT_STATUSES = {"en_ejecucion", "activo", "pausado", "idea", "completado"}
+ENERGIAS = {"baja", "media", "alta"}
+CHECKOUT_MAX_TEXTO = 2000
 TASK_RESERVED = {"id", "projectId", "project", "createdAt"}
 ITEM_RESERVED = {"id", "ownerId", "createdAt"}
 
 PROJECT_DEFAULTS = {"emoji": "⚡", "color": "#10b981", "status": "activo", "energy": "media", "nextActionType": "hacer"}
+
+# Lo que el cliente pinta en HTML/CSS se valida aquí también: un color que no es «#hex» o una
+# columna desconocida se cambian por el valor por defecto, y los textos tienen tope.
+TASK_COLUMNS = {"buzon", "proximo", "enfoco", "esperando", "victorias", "congelador"}
+TASK_EFFORTS = {"XS", "S", "M", "L"}
+_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{3,8}$")
+PROJECT_TEXT_MAX = {"name": 200, "emoji": 16, "objective": 500, "description": 5000, "nextAction": 500,
+                    "keywords": 1000, "status": 40, "energy": 20, "nextActionType": 40, "ambito": 40}
+TASK_TEXT_MAX = {"title": 500, "notes": 20_000, "codeSnippet": 50_000, "originThoughtContent": 2000}
+STEPS_MAX, STEP_TEXT_MAX = 12, 140
 
 
 class NotFound(Exception):
@@ -55,6 +68,43 @@ def _copy_non_null(target, source, reserved):
         target[key] = value
 
 
+def _recortar(doc, topes):
+    for key, tope in topes.items():
+        if key in doc and doc[key] is not None:
+            doc[key] = str(doc[key])[:tope]
+
+
+def sanear_proyecto(doc):
+    """Deja el documento del proyecto en forma segura para pintarlo (se llama antes de guardar)."""
+    _recortar(doc, PROJECT_TEXT_MAX)
+    color = doc.get("color")
+    if not (isinstance(color, str) and _COLOR_RE.match(color.strip())):
+        doc["color"] = PROJECT_DEFAULTS["color"]
+    else:
+        doc["color"] = color.strip()
+    return doc
+
+
+def sanear_tarea(doc):
+    """Igual para una tarea: columna y tamaño conocidos, textos con tope y pasos acotados."""
+    _recortar(doc, TASK_TEXT_MAX)
+    column = str(doc.get("column") or "buzon").lower()
+    doc["column"] = column if column in TASK_COLUMNS else "buzon"
+    effort = str(doc.get("effort") or "S").upper()
+    doc["effort"] = effort if effort in TASK_EFFORTS else "S"
+    steps = doc.get("steps")
+    if steps is not None:
+        limpios = []
+        for paso in steps if isinstance(steps, list) else []:
+            if isinstance(paso, dict) and not _blank(paso.get("text")):
+                limpio = {k: v for k, v in paso.items() if k in ("id", "text", "done", "doneAt")}
+                limpio["text"] = str(limpio["text"])[:STEP_TEXT_MAX]
+                limpio["done"] = limpio.get("done") is True
+                limpios.append(limpio)
+        doc["steps"] = limpios[:STEPS_MAX]
+    return doc
+
+
 def _is_newer(incoming, existing):
     a, b = parse_dt(incoming), parse_dt(existing)
     if a is None:
@@ -62,6 +112,27 @@ def _is_newer(incoming, existing):
     if b is None:
         return True
     return a > b
+
+
+# ---------------- Pensadero (Soltar): lo que se acepta del cliente ----------------
+# Las mismas claves que js/smoke-palette.js (SMOKE_PALETTE); cualquier otra se guarda como «Sin clasificar».
+PENSADERO_CATEGORIAS = {"humo_general", "humo_blanco", "humo_rojo", "humo_dorado", "humo_azul", "humo_verde",
+                        "humo_purpura", "humo_naranja", "humo_ceniza", "humo_tarea"}
+PENSADERO_TEXT_MAX = 10000
+_IMAGEN_RE = re.compile(r"^data:image/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$")
+
+
+def _pensadero_limpio(doc):
+    """Categoría conocida, texto acotado y bocetos solo como imagen data: (acaban en <img src>)."""
+    doc = _clean(doc)
+    if "category" in doc and doc["category"] is not None and doc["category"] not in PENSADERO_CATEGORIAS:
+        doc["category"] = "humo_general"
+    if isinstance(doc.get("content"), str) and len(doc["content"]) > PENSADERO_TEXT_MAX:
+        doc["content"] = doc["content"][:PENSADERO_TEXT_MAX]
+    if "drawingData" in doc and doc["drawingData"] is not None and not (
+            isinstance(doc["drawingData"], str) and _IMAGEN_RE.match(doc["drawingData"])):
+        doc.pop("drawingData")
+    return doc
 
 
 # ---------------- Notas: limpieza y mezcla (la misma regla que js/notas-core.js) ----------------
@@ -176,7 +247,32 @@ MODULO_DOC_MAX = 40_000       # caracteres del documento serializado
 MODULO_DOCS_MAX = 5000        # documentos por colección y cuenta
 
 
-def clean_modulo_doc(incoming):
+GASTO_CATEGORIAS = ("comida", "transporte", "casa", "salud", "ocio", "otros")
+GASTO_MAX = 10_000_000
+
+
+def clean_gasto(doc):
+    """Finanzas rápidas (js/app/modulos/finanzas.js): importe numérico, concepto corto, categoría conocida."""
+    amount = doc.get("amount")
+    if isinstance(amount, bool):
+        return None
+    try:
+        amount = float(str(amount).replace(",", ".")) if isinstance(amount, str) else float(amount)
+    except (TypeError, ValueError):
+        return None
+    if not (0 < amount < GASTO_MAX) or amount != amount:
+        return None
+    doc["amount"] = round(amount, 2)
+    doc["note"] = (str(doc.get("note") or "").strip()[:80]) or "Gasto"
+    if doc.get("category") not in GASTO_CATEGORIAS:
+        doc["category"] = "otros"
+    doc["impulse"] = doc.get("impulse") is True
+    if "askImpulse" in doc:
+        doc["askImpulse"] = doc.get("askImpulse") is True
+    return doc
+
+
+def clean_modulo_doc(incoming, kind=None):
     """Valida un documento de módulo. Devuelve None si no se puede guardar."""
     if not isinstance(incoming, dict) or _no_id(incoming.get("id")):
         return None
@@ -190,6 +286,10 @@ def clean_modulo_doc(incoming):
         doc = {"id": doc["id"], "deleted": True, "createdAt": doc.get("createdAt"), "updatedAt": doc["updatedAt"]}
     if "marks" in doc and not isinstance(doc["marks"], dict):
         doc.pop("marks")
+    if kind == "expenses" and not doc.get("deleted"):
+        doc = clean_gasto(doc)
+        if doc is None:
+            return None
     return doc if len(dumps(doc)) <= MODULO_DOC_MAX else None
 
 
@@ -295,6 +395,7 @@ class Store:
             doc.setdefault("lastActivity", incoming.get("lastActivity") or stamp)
             doc["updatedAt"] = (incoming.get("updatedAt") if from_sync else None) or stamp
             normalize_dates(doc)
+            sanear_proyecto(doc)
             conn.execute("INSERT INTO projects(id, owner_id, doc) VALUES (?, ?, ?) "
                          "ON CONFLICT(id) DO UPDATE SET doc = excluded.doc", (project_id, owner, dumps(doc)))
             for task in incoming.get("tasks") or []:
@@ -315,6 +416,7 @@ class Store:
         _copy_non_null(doc, _clean(data), PROJECT_RESERVED)
         doc["updatedAt"] = iso(now())
         normalize_dates(doc)
+        sanear_proyecto(doc)
         self.db.execute("UPDATE projects SET doc = ? WHERE id = ?", (dumps(doc), project_id))
         return self.get_project(owner, project_id)
 
@@ -349,6 +451,16 @@ class Store:
         req = req or {}
         if _blank(req.get("achievement")) or _blank(req.get("nextStep")):
             raise BadRequest("Falta lo logrado o el siguiente paso.")
+        if not isinstance(req["achievement"], str) or not isinstance(req["nextStep"], str) \
+                or len(req["achievement"]) > CHECKOUT_MAX_TEXTO or len(req["nextStep"]) > CHECKOUT_MAX_TEXTO:
+            raise BadRequest(f"Lo logrado y el siguiente paso deben ser texto de hasta {CHECKOUT_MAX_TEXTO} caracteres.")
+        if req.get("status") and req["status"] not in PROJECT_STATUSES:
+            raise BadRequest("Estado de proyecto no válido.")
+        if req.get("energy") and req["energy"] not in ENERGIAS:
+            raise BadRequest("Energía no válida.")
+        duracion = req.get("duration")
+        if duracion is not None and (isinstance(duracion, bool) or not isinstance(duracion, (int, float)) or not 0 < duracion <= 24 * 60):
+            raise BadRequest("Duración no válida.")
         doc = self._require_project(owner, project_id)
         stamp = iso(now())
         log = {"id": short_id("log"), "date": stamp, "achievement": req["achievement"], "nextStep": req["nextStep"],
@@ -375,9 +487,11 @@ class Store:
             raise NotFound(f"Tarea no encontrada: {task_id}")
         return row["project_id"], loads(row["doc"])
 
-    def _count_focus(self, project_id, exclude_id=None):
+    def _count_focus(self, owner, exclude_id=None):
+        """Tareas en foco de la cuenta, en todos sus proyectos (el límite es uno solo)."""
         count = 0
-        for r in self.db.query("SELECT id, doc FROM tasks WHERE project_id = ?", (project_id,)):
+        for r in self.db.query("SELECT t.id, t.doc FROM tasks t JOIN projects p ON p.id = t.project_id "
+                               "WHERE p.owner_id = ?", (owner,)):
             if r["id"] != exclude_id and loads(r["doc"]).get("column") == "enfoco":
                 count += 1
         return count
@@ -400,6 +514,7 @@ class Store:
         if not keep_dates or not doc.get("updatedAt"):
             doc["updatedAt"] = stamp
         normalize_dates(doc)
+        sanear_tarea(doc)
         conn.execute("INSERT INTO tasks(id, project_id, doc) VALUES (?, ?, ?) "
                      "ON CONFLICT(id) DO UPDATE SET project_id = excluded.project_id, doc = excluded.doc",
                      (task_id, project_id, dumps(doc)))
@@ -415,7 +530,7 @@ class Store:
         task = _clean(task)
         if _blank(task.get("title")):
             raise BadRequest("La tarea necesita un título.")
-        if str(task.get("column") or "").lower() == "enfoco" and self._count_focus(project_id) >= WIP_LIMIT:
+        if str(task.get("column") or "").lower() == "enfoco" and self._count_focus(owner) >= WIP_LIMIT:
             raise BadRequest(WIP_ERROR)
         if task.get("column"):
             task["column"] = str(task["column"]).lower()
@@ -432,7 +547,9 @@ class Store:
             data.pop("title", None)
         if not _blank(data.get("column")):
             target = str(data["column"]).lower()
-            if target == "enfoco" and doc.get("column") != "enfoco" and self._count_focus(project_id, task_id) >= WIP_LIMIT:
+            if target not in TASK_COLUMNS:
+                raise BadRequest("Columna no válida.")
+            if target == "enfoco" and doc.get("column") != "enfoco" and self._count_focus(owner, task_id) >= WIP_LIMIT:
                 raise BadRequest(WIP_ERROR)
             data["column"] = target
         else:
@@ -440,6 +557,7 @@ class Store:
         _copy_non_null(doc, data, TASK_RESERVED)
         doc["updatedAt"] = iso(now())
         normalize_dates(doc)
+        sanear_tarea(doc)
         self.db.execute("UPDATE tasks SET doc = ? WHERE id = ?", (dumps(doc), task_id))
         return self._task_out(doc, project_id)
 
@@ -475,6 +593,9 @@ class Store:
         content = payload.get("content")
         if _blank(content):
             raise BadRequest("El pensamiento está vacío.")
+        if not isinstance(content, str) or len(content) > PENSADERO_TEXT_MAX:
+            raise BadRequest(f"El pensamiento es demasiado largo (máximo {PENSADERO_TEXT_MAX} caracteres).")
+        payload = _pensadero_limpio(payload)
         item_id = payload.get("id")
         if not _no_id(item_id):
             row = self._item_row("pensadero", item_id)
@@ -497,7 +618,7 @@ class Store:
         if not row or row["owner_id"] != owner:
             raise NotFound(f"Pensamiento no encontrado: {item_id}")
         doc = loads(row["doc"])
-        _copy_non_null(doc, _clean(data), ITEM_RESERVED)
+        _copy_non_null(doc, _pensadero_limpio(data), ITEM_RESERVED)
         doc["updatedAt"] = iso(now())
         normalize_dates(doc)
         self.db.execute("UPDATE pensadero SET doc = ? WHERE id = ?", (dumps(doc), item_id))
@@ -633,7 +754,7 @@ class Store:
                     continue
                 count = conn.execute("SELECT COUNT(*) AS n FROM modulos WHERE owner_id = ? AND kind = ?", (owner, kind)).fetchone()["n"]
                 for raw in docs[:MODULO_DOCS_MAX]:
-                    doc = clean_modulo_doc(raw)
+                    doc = clean_modulo_doc(raw, kind)
                     if doc is None:
                         continue
                     row = conn.execute("SELECT doc FROM modulos WHERE owner_id = ? AND kind = ? AND id = ?",
@@ -706,6 +827,7 @@ class Store:
                 if not _blank(name):
                     existing["name"] = name
                 normalize_dates(existing)
+                sanear_proyecto(existing)
                 conn.execute("UPDATE projects SET doc = ? WHERE id = ?", (dumps(existing), project_id))
             for task in incoming.get("tasks") or []:
                 if isinstance(task, dict) and not _blank(task.get("title")):
@@ -733,11 +855,12 @@ class Store:
         _copy_non_null(current, incoming, TASK_RESERVED)
         current["dueAt"] = incoming.get("dueAt")  # la versión más nueva manda también para quitar la fecha
         normalize_dates(current)
+        sanear_tarea(current)
         # Una tarea movida a otro proyecto del mismo dueño se lleva con ella
         conn.execute("UPDATE tasks SET project_id = ?, doc = ? WHERE id = ?", (project_id, dumps(current), task_id))
 
     def _merge_pensadero(self, owner, incoming):
-        incoming = _clean(incoming)
+        incoming = _pensadero_limpio(incoming)
         if _blank(incoming.get("content")):
             return
         item_id = incoming.get("id")

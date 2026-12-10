@@ -104,6 +104,29 @@ def test_cambiar_credenciales_revoca_sesiones(api):
     api.login("anita", "otra-larga-1")
 
 
+def test_limite_de_foco_es_de_la_cuenta_y_datos_saneados(api):
+    api.login()
+    api.call("POST", "/api/projects", {"id": "pa", "name": "A", "color": "red\"><script>x</script>", "emoji": "⚡" * 40})
+    status, p, _ = api.call("POST", "/api/projects", {"id": "pb", "name": "B", "color": "#123ABC"})
+    assert status == 201 and p["color"] == "#123ABC"
+    a = api.call("GET", "/api/projects/pa")[1]
+    assert a["color"] == "#10b981" and len(a["emoji"]) <= 16
+    for i in range(2):
+        assert api.call("POST", "/api/projects/pa/tasks", {"id": f"fa{i}", "title": "x", "column": "enfoco"})[0] == 201
+    assert api.call("POST", "/api/projects/pb/tasks", {"id": "fb0", "title": "x", "column": "enfoco"})[0] == 201
+    # Tres en foco entre los dos proyectos: el segundo proyecto ya no puede meter otra
+    status, err, _ = api.call("POST", "/api/projects/pb/tasks", {"title": "cuarta", "column": "enfoco"})
+    assert status == 400 and "Límite" in err["error"]
+    assert api.call("POST", "/api/projects/pb/tasks", {"id": "fb1", "title": "y"})[0] == 201
+    assert api.call("PATCH", "/api/tasks/fb1/move", {"column": "enfoco"})[0] == 400
+    assert api.call("PATCH", "/api/tasks/fb1/move", {"column": "inventada"})[0] == 400
+    # Columna y tamaño desconocidos se corrigen; textos y pasos con tope
+    status, t, _ = api.call("POST", "/api/projects/pb/tasks", {"title": "z" * 900, "column": "rara", "effort": "XXL",
+                                                                 "steps": [{"id": f"s{i}", "text": "p" * 300} for i in range(20)]})
+    assert status == 201 and t["column"] == "buzon" and t["effort"] == "S" and len(t["title"]) == 500
+    assert len(t["steps"]) == 12 and len(t["steps"][0]["text"]) == 140
+
+
 def test_proyectos_tareas_y_limite_wip(api):
     api.login()
     status, p, _ = api.call("POST", "/api/projects", {"id": "p1", "name": "Tesis", "inBaul": False, "keywords": "tesis"})
@@ -128,6 +151,10 @@ def test_proyectos_tareas_y_limite_wip(api):
     p = api.call("GET", "/api/projects/p1")[1]
     assert p["nextAction"] == "siguiente" and p["status"] == "pausado" and len(p["logs"]) == 1
     assert api.call("POST", "/api/projects/p1/checkout", {"achievement": ""})[0] == 400
+    malos = [{"status": "borrado"}, {"energy": "x"}, {"duration": -5}, {"duration": "25"}, {"achievement": "a" * 2001}, {"nextStep": ["x"]}]
+    for malo in malos:
+        assert api.call("POST", "/api/projects/p1/checkout", {"achievement": "a", "nextStep": "b", **malo})[0] == 400, malo
+    assert len(api.call("GET", "/api/projects/p1")[1]["logs"]) == 1
     assert api.call("PUT", "/api/projects/p1", {"name": "Tesis 2", "color": None})[1]["color"] == "#10b981"
     assert api.call("DELETE", "/api/projects/p1")[0] == 204
     assert api.call("GET", "/api/projects/p1")[0] == 404
@@ -157,6 +184,17 @@ def test_pensadero_respeta_id_del_cliente(api):
     assert api.call("PUT", "/api/pensadero/local-1", {"isResolved": True})[1]["isResolved"] is True
     assert len(api.call("GET", "/api/pensadero")[1]) == 1
     assert api.call("DELETE", "/api/pensadero/local-1")[0] == 204
+
+
+def test_pensadero_valida_categoria_longitud_y_boceto(api):
+    api.login()
+    status, item, _ = api.call("POST", "/api/pensadero", {"id": "v1", "content": "x", "category": "<b>rara</b>"})
+    assert status == 201 and item["category"] == "humo_general"
+    assert api.call("POST", "/api/pensadero", {"content": "a" * 10001})[0] == 400
+    malo = api.call("PUT", "/api/pensadero/v1", {"drawingData": 'x" onerror="alert(1)', "category": "humo_rojo"})[1]
+    assert "drawingData" not in malo and malo["category"] == "humo_rojo"
+    bueno = api.call("PUT", "/api/pensadero/v1", {"drawingData": "data:image/png;base64,iVBORw0KGgo="})[1]
+    assert bueno["drawingData"].startswith("data:image/png")
 
 
 def test_sync_gana_lo_mas_nuevo_y_conserva_campos(api):
@@ -435,7 +473,7 @@ def test_modulos_mezcla_las_marcas_dia_a_dia(api):
 def test_modulos_ignora_lo_no_valido_y_separa_cuentas(api):
     api.login()
     basura = {"secretos": [{"id": "x", "updatedAt": T1}], "people": ["texto", {"sin": "id"}, {"id": "p1", "name": "Ana", "ownerId": 99, "_interno": 1}],
-              "expenses": [{"id": "g1", "amount": 65, "note": "x" * 50000}]}
+              "expenses": [{"id": "g1", "amount": 65, "note": "x", "extra": "x" * 50000}]}
     data = api.call("POST", "/api/sync", {"modulos": basura})[1]["modulos"]
     assert set(data) == {"habits", "people", "expenses", "energy", "events"}
     assert data["expenses"] == [], "un documento enorme no se guarda"
@@ -520,6 +558,8 @@ def test_agenda_avisos_y_diagnostico(api):
     assert api.call("POST", url, uno("habito:"))[0] == 200
     assert api.call("POST", url, {"prefix": "evento:", "reminders": []})[0] == 200
     assert [r["taskId"] for r in api.call("GET", "/api/push/reminders")[1]] == ["habito:x:0"], "un prefijo no borra el otro"
+    assert api.call("POST", url, uno("persona:"))[0] == 200, "cumpleaños del módulo Personas"
+    assert sorted(r["taskId"] for r in api.call("GET", "/api/push/reminders")[1]) == ["habito:x:0", "persona:x:0"]
 
 
 def test_mcp_lee_y_apunta_sin_mostrar_el_baul(api):
@@ -782,3 +822,21 @@ def test_notas_tope_por_cuenta_y_limite_de_escrituras(api, monkeypatch):
     api.ctx.notas_limiter = UsageLimiter(1, 10)
     assert api.call("PUT", "/api/notas/t1/items/a", {"done": True})[0] == 200
     assert api.call("PUT", "/api/notas/t1/items/a", {"done": False})[0] == 429
+
+
+def test_gastos_se_validan_en_el_servidor(api):
+    api.login()
+    T = "2026-01-01T12:00:00.000Z"
+    gastos = [
+        {"id": "g1", "amount": "65", "note": "café", "category": "comida", "createdAt": T, "updatedAt": T},
+        {"id": "g2", "amount": "mucho", "note": "x", "updatedAt": T},
+        {"id": "g3", "amount": True, "note": "x", "updatedAt": T},
+        {"id": "g4", "amount": 10.257, "note": "  ", "category": "<script>", "impulse": "si", "updatedAt": T},
+        {"id": "g5", "amount": -3, "updatedAt": T},
+        {"id": "g6", "deleted": True, "updatedAt": T},
+    ]
+    data = api.call("POST", "/api/sync", {"modulos": {"expenses": gastos}})[1]
+    por_id = {g["id"]: g for g in data["modulos"]["expenses"]}
+    assert sorted(por_id) == ["g1", "g4", "g6"]
+    assert por_id["g1"]["amount"] == 65
+    assert (por_id["g4"]["amount"], por_id["g4"]["note"], por_id["g4"]["category"], por_id["g4"]["impulse"]) == (10.26, "Gasto", "otros", False)

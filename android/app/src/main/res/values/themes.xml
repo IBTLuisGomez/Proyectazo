@@ -15,4 +15,13 @@
         <item name="colorPrimary">@color/cyan_500</item>
         <item name="colorSecondary">@color/cyan_500</item>
     </style>
+
+    <!-- Sin pantalla: para «Compartir → Soltar en Nexus», que solo enseña un aviso -->
+    <style name="Theme.NexusOrb.Invisible" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
 </resources>
