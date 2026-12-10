@@ -174,3 +174,36 @@ test('Radar vive dentro de Proyectos y queda un solo nombre', () => {
   const barra = leer('js/app/views/soltar.js').split('CUENCA CENTRAL')[0];
   assert.ok(!barra.includes('toggleBrownNoise'), 'el ruido está en Ahora');
 });
+
+test('ficha de hábitos: marcar ayer desde el mapa, pausar y reanudar, formulario plegado', () => {
+  const a = app();
+  const panel = { innerHTML: '' };
+  a.renderViewHabitos(panel);
+  assert.match(String(panel.innerHTML), /Vaso de agua al levantarme/, 'sin hábitos: sugerencias tocables');
+  a.sugerirHabito(2);
+  a.renderViewHabitos(panel);
+  assert.match(String(panel.innerHTML), /value="Caminar 10 minutos"/);
+  assert.match(String(panel.innerHTML), /value="3" selected/);
+  const h = HabitosCore.crear({ name: 'Agua' });
+  a.editarHabito(null);
+  a.modGuardar('habits', h);
+  a.renderViewHabitos(panel);
+  assert.doesNotMatch(String(panel.innerHTML), /id="habito-form"/, 'con hábitos el formulario va plegado');
+  assert.match(String(panel.innerHTML), /\+ Nuevo hábito/);
+  assert.match(String(panel.innerHTML), /marcarHabitoDia/, 'los últimos días se pueden marcar');
+  const ayer = HabitosCore.claveDia(Date.now() - 864e5);
+  a.marcarHabitoDia(h.id, ayer, true);
+  assert.equal(HabitosCore.hecho(a.modVivos('habits')[0], ayer), true);
+  a.marcarHabitoDia(h.id, HabitosCore.claveDia(Date.now() - 5 * 864e5), true);
+  assert.equal(Object.keys(a.modVivos('habits')[0].marks).length, 1, 'más atrás no se marca');
+  a.toasts.at(-1).cb?.();
+  a.pausarHabito(h.id);
+  assert.ok(HabitosCore.pausadoHoy(a.modVivos('habits')[0], Date.now()));
+  a.renderViewHabitos(panel);
+  assert.match(String(panel.innerHTML), /Hoy no toca o en pausa \(1\)/);
+  a.toasts.at(-1).cb();
+  assert.equal(a.modVivos('habits')[0].pause, undefined, 'Deshacer quita la pausa');
+  a.editarHabito(h.id);
+  a.renderViewHabitos(panel);
+  assert.match(String(panel.innerHTML), /Quitar hábito/);
+});

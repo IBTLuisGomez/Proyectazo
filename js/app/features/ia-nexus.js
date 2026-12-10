@@ -791,9 +791,15 @@ defineAppMethods({
     this.avisar('✓ Bloque de 2 h abierto en Google Calendar, con 15 min de descanso antes y después.');
   },
 
+  // Sin el módulo Hábitos: cuenta una vez por día (antes sumaba cada toque y hablaba de «días seguidos»)
   registerHabitStreak(target) {
     const item = this.getPensaderoItem(target);
     if (!item) return;
+    const hoy = new Date().toDateString();
+    if (item.lastCompleted && new Date(item.lastCompleted).toDateString() === hoy) {
+      this.avisar('🌱 Hoy ya está contado. Para rachas de verdad, enciende Hábitos en Repasar → Ajustes → Módulos.');
+      return;
+    }
     item.streakCount = (item.streakCount || 0) + 1;
     item.lastCompleted = new Date().toISOString();
     this.saveState();
@@ -803,7 +809,7 @@ defineAppMethods({
       this.shaderEngine.setSmokeState('humo_verde');
       this.shaderEngine.pulseShockwave();
     }
-    this.avisar(`🎉 ¡Racha alimentada! Llevas ${item.streakCount} días seguidos.`);
+    this.avisar(`🌱 +1 hoy. Llevas ${item.streakCount} ${item.streakCount === 1 ? 'vez' : 'veces'}.`);
   },
 
   openPersonalCRM(target) {

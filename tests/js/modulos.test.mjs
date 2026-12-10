@@ -320,3 +320,64 @@ test('finanzas en la app: apuntar, pregunta suave en gastos altos y captura desd
   assert.deepEqual(app.capturas[0], ['gasté 40 en pan', { noModulos: true, skipSplit: true }]);
   assert.equal(fakeApp([]).capturarGasto('gasté 40 en pan'), false, 'módulo apagado: no se queda nada');
 });
+
+test('hábitos: marcar ayer, pausa sin culpa y N veces por semana', () => {
+  const ahoraIso = new Date(AHORA).toISOString();
+  // Marcar hasta anteayer, nunca antes ni en el futuro
+  assert.equal(HabitosCore.marcable(clave(0), AHORA), true);
+  assert.equal(HabitosCore.marcable(clave(2), AHORA), true);
+  assert.equal(HabitosCore.marcable(clave(3), AHORA), false);
+  assert.equal(HabitosCore.marcable(clave(-1), AHORA), false);
+  assert.equal(HabitosCore.diaDesdeTexto('ayer', AHORA), clave(1));
+  assert.equal(HabitosCore.diaDesdeTexto('', AHORA), clave(0));
+  // Pausa: los días pausados no tocan, no se sugieren y no rompen la racha
+  const con = dias => ({ days: [], marks: Object.fromEntries(dias.map(n => [clave(n), { done: true, at: T(0) }])) });
+  const roto = con([0, 4, 5]);
+  assert.equal(HabitosCore.racha(roto, AHORA), 1, 'sin pausa, dos huecos la cortan');
+  const pausado = { ...roto, pause: { from: clave(3), to: clave(1) } };
+  assert.equal(HabitosCore.racha(pausado, AHORA), 3, 'los días en pausa no cuentan en contra');
+  const p = HabitosCore.pausar(HabitosCore.crear({ name: 'Correr' }), '', AHORA, ahoraIso);
+  assert.deepEqual(p.pause, { from: clave(0), to: clave(-6) });
+  assert.deepEqual(HabitosCore.pendientesHoy([p], AHORA), []);
+  assert.equal(HabitosCore.reanudar(p, AHORA, ahoraIso).pause, undefined, 'pausa de hoy: reanudar la quita');
+  // 3 veces por semana (el 27-11-2026 es viernes; la semana empieza el lunes 23)
+  const gym = HabitosCore.crear({ name: 'Gimnasio', perWeek: 3, days: [1] });
+  assert.deepEqual([gym.perWeek, gym.days, HabitosCore.textoDias(gym)], [3, [], '3 veces por semana']);
+  const semanas = { ...gym, marks: Object.fromEntries([1, 3, 4, 8, 9, 10, 15, 16, 17].map(n => [clave(n), { done: true, at: T(0) }])) };
+  assert.equal(HabitosCore.hechosSemana(semanas, AHORA), 3);
+  assert.equal(HabitosCore.racha(semanas, AHORA), 3, 'semana actual cumplida + dos anteriores');
+  assert.equal(HabitosCore.unidadRacha(semanas, 3), 'semanas');
+  assert.deepEqual(HabitosCore.pendientesHoy([semanas], AHORA), [], 'esta semana ya llegó a 3');
+  assert.equal(HabitosCore.pendientesHoy([gym], AHORA).length, 1);
+  const editado = HabitosCore.editar(semanas, { perWeek: 0, days: [1, 3] });
+  assert.deepEqual([editado.perWeek, editado.days], [undefined, [1, 3]]);
+});
+
+test('hábitos: avisos discretos, programa con renovación y medicación sin nombre', () => {
+  const med = HabitosCore.crear({ id: 'm', name: 'Sertralina', time: '09:00', med: true });
+  assert.equal(med.discreet, true, 'la medicación es discreta por defecto');
+  assert.equal(HabitosCore.avisos([med], AHORA, 2)[0].title, '💊 Recordatorio');
+  const agua = HabitosCore.crear({ id: 'a', name: 'Agua', time: '10:00' });
+  assert.equal(agua.discreet, undefined);
+  assert.equal(HabitosCore.avisos([agua], AHORA, 2)[0].title, '🌱 Agua');
+  assert.equal(HabitosCore.crear({ name: 'x', time: '10:00', med: true, discreet: false }).discreet, undefined);
+  const plan = HabitosCore.programa([med, agua], AHORA);
+  assert.equal(plan.dias, 28);
+  assert.equal(plan.reminders.at(-1).taskId.startsWith('habito:renovar:'), true);
+  assert.ok(plan.reminders.length <= 480);
+  assert.equal(plan.hasta, clave(-27));
+  assert.deepEqual(HabitosCore.programa([HabitosCore.crear({ name: 'Sin hora' })], AHORA).reminders, []);
+  // Muchos hábitos con hora: nunca más de lo que acepta el servidor
+  const muchos = Array.from({ length: 40 }, (_, i) => HabitosCore.crear({ id: `h${i}`, name: `H${i}`, time: '23:00', med: true }));
+  const grande = HabitosCore.programa(muchos, AHORA);
+  assert.ok(grande.reminders.length <= 480 && grande.dias === 7);
+  // Buscar «la pastilla» encuentra la única medicación
+  assert.equal(HabitosCore.buscar([agua, med], 'la pastilla').id, 'm');
+  assert.equal(HabitosCore.buscar([agua, med, { ...med, id: 'm2', name: 'Otra' }], 'pastilla'), null);
+  // Orden de la ficha: lo que falta hoy primero (medicación delante), lo que no toca aparte
+  const sabado = HabitosCore.crear({ name: 'Mercado', days: [6] });
+  const hechoHoy = HabitosCore.marcar(HabitosCore.crear({ name: 'Leer' }), clave(0), true);
+  const orden = HabitosCore.ordenFicha([hechoHoy, sabado, agua, med], AHORA);
+  assert.deepEqual(orden.hoy.map(h => h.name), ['Sertralina', 'Agua', 'Leer']);
+  assert.deepEqual(orden.otros.map(h => h.name), ['Mercado']);
+});
