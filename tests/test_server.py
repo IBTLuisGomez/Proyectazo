@@ -558,6 +558,8 @@ def test_agenda_avisos_y_diagnostico(api):
     assert api.call("POST", url, uno("habito:"))[0] == 200
     assert api.call("POST", url, {"prefix": "evento:", "reminders": []})[0] == 200
     assert [r["taskId"] for r in api.call("GET", "/api/push/reminders")[1]] == ["habito:x:0"], "un prefijo no borra el otro"
+    assert api.call("POST", url, uno("persona:"))[0] == 200, "cumpleaños del módulo Personas"
+    assert sorted(r["taskId"] for r in api.call("GET", "/api/push/reminders")[1]) == ["habito:x:0", "persona:x:0"]
 
 
 def test_mcp_lee_y_apunta_sin_mostrar_el_baul(api):
