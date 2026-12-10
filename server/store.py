@@ -2,7 +2,7 @@
 
 Reglas portadas del backend Spring (SyncService, ProjectService, TaskService, PensaderoService):
 - cada cuenta solo ve y toca lo suyo; un id de otra cuenta se ignora o se trata como inexistente;
-- máximo 3 tareas «enfoco» por proyecto (límite WIP);
+- máximo 3 tareas «enfoco» por cuenta, sumando todos sus proyectos (límite de foco);
 - en la sincronización gana la versión con updatedAt más reciente.
 Diferencias a propósito: se conservan todos los campos del documento (no solo los conocidos),
 las fechas vuelven con zona (Z) y el id que manda el cliente se respeta.
@@ -12,7 +12,7 @@ import re
 from .db import dumps, loads, normalize_dates, now, iso, parse_dt, short_id
 
 WIP_LIMIT = 3
-WIP_ERROR = "Límite de Foco TDAH alcanzado: No puedes tener más de 3 tareas en 'En Foco'"
+WIP_ERROR = "Límite de foco: ya tienes 3 tareas en foco entre todos tus proyectos."
 DEMO_PROJECT_IDS = {"p-focusflow", "p-cytohelix", "p-cytocore", "proj_focusflow", "proj_cytohelix", "proj_cytocore"}
 
 # Campos que gestiona el servidor y nunca se copian desde el cliente
@@ -21,6 +21,16 @@ TASK_RESERVED = {"id", "projectId", "project", "createdAt"}
 ITEM_RESERVED = {"id", "ownerId", "createdAt"}
 
 PROJECT_DEFAULTS = {"emoji": "⚡", "color": "#10b981", "status": "activo", "energy": "media", "nextActionType": "hacer"}
+
+# Lo que el cliente pinta en HTML/CSS se valida aquí también: un color que no es «#hex» o una
+# columna desconocida se cambian por el valor por defecto, y los textos tienen tope.
+TASK_COLUMNS = {"buzon", "proximo", "enfoco", "esperando", "victorias", "congelador"}
+TASK_EFFORTS = {"XS", "S", "M", "L"}
+_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{3,8}$")
+PROJECT_TEXT_MAX = {"name": 200, "emoji": 16, "objective": 500, "description": 5000, "nextAction": 500,
+                    "keywords": 1000, "status": 40, "energy": 20, "nextActionType": 40, "ambito": 40}
+TASK_TEXT_MAX = {"title": 500, "notes": 20_000, "codeSnippet": 50_000, "originThoughtContent": 2000}
+STEPS_MAX, STEP_TEXT_MAX = 12, 140
 
 
 class NotFound(Exception):
@@ -53,6 +63,43 @@ def _copy_non_null(target, source, reserved):
         if key in reserved or value is None:
             continue
         target[key] = value
+
+
+def _recortar(doc, topes):
+    for key, tope in topes.items():
+        if key in doc and doc[key] is not None:
+            doc[key] = str(doc[key])[:tope]
+
+
+def sanear_proyecto(doc):
+    """Deja el documento del proyecto en forma segura para pintarlo (se llama antes de guardar)."""
+    _recortar(doc, PROJECT_TEXT_MAX)
+    color = doc.get("color")
+    if not (isinstance(color, str) and _COLOR_RE.match(color.strip())):
+        doc["color"] = PROJECT_DEFAULTS["color"]
+    else:
+        doc["color"] = color.strip()
+    return doc
+
+
+def sanear_tarea(doc):
+    """Igual para una tarea: columna y tamaño conocidos, textos con tope y pasos acotados."""
+    _recortar(doc, TASK_TEXT_MAX)
+    column = str(doc.get("column") or "buzon").lower()
+    doc["column"] = column if column in TASK_COLUMNS else "buzon"
+    effort = str(doc.get("effort") or "S").upper()
+    doc["effort"] = effort if effort in TASK_EFFORTS else "S"
+    steps = doc.get("steps")
+    if steps is not None:
+        limpios = []
+        for paso in steps if isinstance(steps, list) else []:
+            if isinstance(paso, dict) and not _blank(paso.get("text")):
+                limpio = {k: v for k, v in paso.items() if k in ("id", "text", "done", "doneAt")}
+                limpio["text"] = str(limpio["text"])[:STEP_TEXT_MAX]
+                limpio["done"] = limpio.get("done") is True
+                limpios.append(limpio)
+        doc["steps"] = limpios[:STEPS_MAX]
+    return doc
 
 
 def _is_newer(incoming, existing):
@@ -282,6 +329,7 @@ class Store:
             doc.setdefault("lastActivity", incoming.get("lastActivity") or stamp)
             doc["updatedAt"] = (incoming.get("updatedAt") if from_sync else None) or stamp
             normalize_dates(doc)
+            sanear_proyecto(doc)
             conn.execute("INSERT INTO projects(id, owner_id, doc) VALUES (?, ?, ?) "
                          "ON CONFLICT(id) DO UPDATE SET doc = excluded.doc", (project_id, owner, dumps(doc)))
             for task in incoming.get("tasks") or []:
@@ -302,6 +350,7 @@ class Store:
         _copy_non_null(doc, _clean(data), PROJECT_RESERVED)
         doc["updatedAt"] = iso(now())
         normalize_dates(doc)
+        sanear_proyecto(doc)
         self.db.execute("UPDATE projects SET doc = ? WHERE id = ?", (dumps(doc), project_id))
         return self.get_project(owner, project_id)
 
@@ -362,9 +411,11 @@ class Store:
             raise NotFound(f"Tarea no encontrada: {task_id}")
         return row["project_id"], loads(row["doc"])
 
-    def _count_focus(self, project_id, exclude_id=None):
+    def _count_focus(self, owner, exclude_id=None):
+        """Tareas en foco de la cuenta, en todos sus proyectos (el límite es uno solo)."""
         count = 0
-        for r in self.db.query("SELECT id, doc FROM tasks WHERE project_id = ?", (project_id,)):
+        for r in self.db.query("SELECT t.id, t.doc FROM tasks t JOIN projects p ON p.id = t.project_id "
+                               "WHERE p.owner_id = ?", (owner,)):
             if r["id"] != exclude_id and loads(r["doc"]).get("column") == "enfoco":
                 count += 1
         return count
@@ -387,6 +438,7 @@ class Store:
         if not keep_dates or not doc.get("updatedAt"):
             doc["updatedAt"] = stamp
         normalize_dates(doc)
+        sanear_tarea(doc)
         conn.execute("INSERT INTO tasks(id, project_id, doc) VALUES (?, ?, ?) "
                      "ON CONFLICT(id) DO UPDATE SET project_id = excluded.project_id, doc = excluded.doc",
                      (task_id, project_id, dumps(doc)))
@@ -402,7 +454,7 @@ class Store:
         task = _clean(task)
         if _blank(task.get("title")):
             raise BadRequest("La tarea necesita un título.")
-        if str(task.get("column") or "").lower() == "enfoco" and self._count_focus(project_id) >= WIP_LIMIT:
+        if str(task.get("column") or "").lower() == "enfoco" and self._count_focus(owner) >= WIP_LIMIT:
             raise BadRequest(WIP_ERROR)
         if task.get("column"):
             task["column"] = str(task["column"]).lower()
@@ -419,7 +471,9 @@ class Store:
             data.pop("title", None)
         if not _blank(data.get("column")):
             target = str(data["column"]).lower()
-            if target == "enfoco" and doc.get("column") != "enfoco" and self._count_focus(project_id, task_id) >= WIP_LIMIT:
+            if target not in TASK_COLUMNS:
+                raise BadRequest("Columna no válida.")
+            if target == "enfoco" and doc.get("column") != "enfoco" and self._count_focus(owner, task_id) >= WIP_LIMIT:
                 raise BadRequest(WIP_ERROR)
             data["column"] = target
         else:
@@ -427,6 +481,7 @@ class Store:
         _copy_non_null(doc, data, TASK_RESERVED)
         doc["updatedAt"] = iso(now())
         normalize_dates(doc)
+        sanear_tarea(doc)
         self.db.execute("UPDATE tasks SET doc = ? WHERE id = ?", (dumps(doc), task_id))
         return self._task_out(doc, project_id)
 
@@ -678,6 +733,7 @@ class Store:
                 if not _blank(name):
                     existing["name"] = name
                 normalize_dates(existing)
+                sanear_proyecto(existing)
                 conn.execute("UPDATE projects SET doc = ? WHERE id = ?", (dumps(existing), project_id))
             for task in incoming.get("tasks") or []:
                 if isinstance(task, dict) and not _blank(task.get("title")):
@@ -705,6 +761,7 @@ class Store:
         _copy_non_null(current, incoming, TASK_RESERVED)
         current["dueAt"] = incoming.get("dueAt")  # la versión más nueva manda también para quitar la fecha
         normalize_dates(current)
+        sanear_tarea(current)
         # Una tarea movida a otro proyecto del mismo dueño se lleva con ella
         conn.execute("UPDATE tasks SET project_id = ?, doc = ? WHERE id = ?", (project_id, dumps(current), task_id))
 

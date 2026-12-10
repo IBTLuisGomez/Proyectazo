@@ -1283,7 +1283,7 @@ defineAppMethods({
     const idx = tasks.findIndex(t => t.id === taskId);
     if (idx < 0) return;
     const task = tasks[idx];
-    this.deleteTask(projectId, taskId);
+    this.deleteTask(projectId, taskId, { diferido: true });
     this.showToast(`🗑️ Tarea eliminada: "${(task.title || '').slice(0, 30)}"`, () => this.undoableRestore(() => {
       this.cancelPendingDelete(taskId);
       const p = this.state.projects.find(pr => pr.id === projectId);

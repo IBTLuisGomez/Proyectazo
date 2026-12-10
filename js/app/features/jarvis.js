@@ -507,8 +507,9 @@ defineAppMethods({
           if (!columna) return fail('Columna no válida.');
           const found = this.jarvisFindTask(input.tarea, input.proyecto);
           if (!found) return fail(`No encuentro la tarea "${str(input.tarea)}" pendiente.`);
-          this.moveTaskToColumn(found.project.id, found.task.id, columna);
-          return ok(`"${found.task.title}" ahora está en ${{ enfoco: 'En foco', proximo: 'Próximo paso', esperando: 'En espera', buzon: 'Buzón' }[columna]}.`);
+          // Con el foco lleno no se mueve: decirlo en vez de dar por hecho el cambio
+          if (!this.moveTaskToColumn(found.project.id, found.task.id, columna)) return fail('Ya hay 3 tareas en foco. Termina o aparta una antes.');
+          return ok(`"${found.task.title}" ahora está en ${{ enfoco: 'En foco', proximo: 'Siguiente', esperando: 'Esperando', buzon: 'Entrada' }[columna]}.`);
         }
         case 'resolver_pensamiento': {
           const n = str(input.texto, 200).toLowerCase();
