@@ -144,6 +144,6 @@ test('41. Soltar: color y filtro plegados, con el volcado a la vista', () => {
   const visible = sinPlegados(c.innerHTML);
   assert.ok(!visible.includes('smoke-reactor-btn') && !visible.includes('filterPensaderoSmoke'));
   assert.ok(c.innerHTML.includes('smoke-reactor-btn') && c.innerHTML.includes('filterPensaderoSmoke'));
-  assert.equal(botones(visible).length, 3, 'Nexus IA, dictar y Soltar');
+  assert.equal(botones(visible).length, 2, 'dictar y Soltar (Nexus ya tiene su botón flotante)');
   assert.ok(visible.includes('abrirVolcado'));
 });

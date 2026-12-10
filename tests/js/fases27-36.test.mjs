@@ -109,12 +109,15 @@ test('personas: la ficha escapa las notas y edita sobre la misma persona', () =>
   const a = app();
   a.modGuardar('people', PersonasCore.anotar(PersonasCore.crear({ name: 'Ana', birthday: '03-04' }), '<b>x</b>'));
   const [p] = a.modVivos('people');
-  a.editarPersona(p.id);
   const panel = { innerHTML: '' };
   a.renderViewPersonas(panel);
   assert.match(String(panel.innerHTML), /&lt;b&gt;x/);
-  assert.match(String(panel.innerHTML), /value="2000-03-04"/);
-  valor('persona-nombre', 'Ana B'); valor('persona-cada', '30'); valor('persona-cumple', '2000-03-04'); valor('persona-nota', '');
+  a.editarPersona(p.id);
+  a.renderViewPersonas(panel);
+  assert.doesNotMatch(String(panel.innerHTML), /Añadir a alguien/, 'editando: un solo formulario, dentro de la tarjeta');
+  assert.match(String(panel.innerHTML), /<option value="04" selected>4<\/option>/);
+  assert.match(String(panel.innerHTML), /<option value="03" selected>marzo<\/option>/);
+  valor('persona-nombre', 'Ana B'); valor('persona-cada', '30'); valor('persona-cumple-dia', '04'); valor('persona-cumple-mes', '03'); valor('persona-nota', '');
   a.crearPersona();
   assert.deepEqual(a.modVivos('people').map(x => [x.id, x.name, x.birthday]), [[p.id, 'Ana B', '03-04']]);
   const n = PersonasCore.notas(a.modVivos('people')[0])[0];
