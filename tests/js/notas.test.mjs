@@ -132,3 +132,51 @@ test('aplicarOperacion: los cambios del widget se aplican una sola vez', () => {
   assert.equal(NotasCore.aplicarOperacion(notas, { type: 'nota', nota: nueva }), false);
   assert.equal(NotasCore.aplicarOperacion(notas, { type: 'add', notaId: 'no-existe', itemId: 'q', text: 'x' }), false);
 });
+
+// ---------------- Revisión UX del módulo (desmarcar, Enter, borrados sin texto, casos compartidos) ----------------
+test('desmarcarTodo: vuelve a dejar pendientes los completados y dice cuáles', () => {
+  const n = lista();
+  n.items[0].done = true;
+  const cambiados = NotasCore.desmarcarTodo(n, T2);
+  assert.deepEqual(cambiados.map(i => i.id), ['a']);
+  assert.equal(n.items[0].done, false);
+  assert.equal(n.items[0].updatedAt, T2);
+  assert.deepEqual(NotasCore.desmarcarTodo(n, T3), []);
+});
+
+test('insertarItemDespues: el nuevo va justo debajo', () => {
+  const n = lista();
+  const nuevo = NotasCore.insertarItemDespues(n, 'a', 'Huevos', T2);
+  assert.deepEqual(n.items.map(i => i.id), ['a', nuevo.id, 'b']);
+  NotasCore.insertarItemDespues(n, 'no-existe', 'Fin', T2);
+  assert.equal(n.items.at(-1).text, 'Fin');
+});
+
+test('marcarBorrado y aTexto: lo quitado no conserva su texto', () => {
+  const n = lista();
+  NotasCore.marcarBorrado(n.items[0], T2);
+  assert.deepEqual(n.items[0], { id: 'a', text: '', done: false, updatedAt: T2, deleted: true });
+  const m = lista();
+  NotasCore.aTexto(m, T2);
+  assert.equal(m.text, 'Pan\nLeche');
+  assert.ok(m.items.every(i => i.deleted && i.text === ''));
+});
+
+test('COLORES_SELECTOR: seis colores, todos existentes', () => {
+  assert.equal(NotasCore.COLORES_SELECTOR.length, 6);
+  assert.ok(NotasCore.COLORES_SELECTOR.every(c => NotasCore.COLORES[c]));
+});
+
+test('casos de mezcla compartidos con el servidor (tests/notas_mezcla_casos.json)', () => {
+  const { casos } = require('../notas_mezcla_casos.json');
+  for (const caso of casos) {
+    const out = NotasCore.mezclar(structuredClone(caso.local), structuredClone(caso.remota));
+    for (const [clave, valor] of Object.entries(caso.esperado)) {
+      if (clave === 'items') {
+        assert.deepEqual(out.items.map(i => [i.id, i.text, i.done === true, i.deleted === true]), valor, caso.nombre);
+      } else {
+        assert.equal(out[clave], valor, `${caso.nombre}: ${clave}`);
+      }
+    }
+  }
+});

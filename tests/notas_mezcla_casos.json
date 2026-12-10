@@ -1,0 +1,47 @@
+{
+  "_comentario": "Casos de mezcla de notas entre dispositivos. Los ejecutan tests/js/notas.test.mjs (NotasCore.mezclar) y tests/test_server.py (merge_nota): la regla debe dar lo mismo en los dos (y en android/.../NotasStore.kt). local = la versión guardada; remota = la que llega. Con fechas iguales gana local.",
+  "casos": [
+    {
+      "nombre": "título más nuevo gana; cada pendiente gana por su fecha",
+      "local": {"id": "n1", "kind": "lista", "title": "Compras", "text": "", "pinned": false, "archived": false, "deleted": false,
+        "createdAt": "2026-01-01T10:00:00.000Z", "updatedAt": "2026-01-01T11:00:00.000Z", "metaAt": "2026-01-01T10:00:00.000Z",
+        "items": [{"id": "a", "text": "Pan", "done": true, "updatedAt": "2026-01-01T11:00:00.000Z"},
+                  {"id": "b", "text": "Leche", "done": false, "updatedAt": "2026-01-01T10:00:00.000Z"}]},
+      "remota": {"id": "n1", "kind": "lista", "title": "Compras del sábado", "text": "", "pinned": true, "archived": false, "deleted": false,
+        "createdAt": "2026-01-01T10:00:00.000Z", "updatedAt": "2026-01-01T12:00:00.000Z", "metaAt": "2026-01-01T12:00:00.000Z",
+        "items": [{"id": "a", "text": "Pan", "done": false, "updatedAt": "2026-01-01T10:00:00.000Z"},
+                  {"id": "b", "text": "Leche entera", "done": false, "updatedAt": "2026-01-01T12:00:00.000Z"}]},
+      "esperado": {"title": "Compras del sábado", "pinned": true, "archived": false, "deleted": false,
+        "items": [["a", "Pan", true, false], ["b", "Leche entera", false, false]]}
+    },
+    {
+      "nombre": "con fechas iguales gana la guardada",
+      "local": {"id": "n1", "kind": "nota", "title": "A", "text": "uno", "pinned": false, "archived": false, "deleted": false,
+        "createdAt": "2026-01-01T10:00:00.000Z", "updatedAt": "2026-01-01T10:00:00.000Z", "metaAt": "2026-01-01T10:00:00.000Z", "items": []},
+      "remota": {"id": "n1", "kind": "nota", "title": "B", "text": "dos", "pinned": false, "archived": true, "deleted": false,
+        "createdAt": "2026-01-01T10:00:00.000Z", "updatedAt": "2026-01-01T10:00:00.000Z", "metaAt": "2026-01-01T10:00:00.000Z", "items": []},
+      "esperado": {"title": "A", "text": "uno", "pinned": false, "archived": false, "deleted": false, "items": []}
+    },
+    {
+      "nombre": "un pendiente quitado no resucita y no guarda su texto",
+      "local": {"id": "n1", "kind": "lista", "title": "L", "text": "", "pinned": false, "archived": false, "deleted": false,
+        "createdAt": "2026-01-01T10:00:00.000Z", "updatedAt": "2026-01-01T12:00:00.000Z", "metaAt": "2026-01-01T10:00:00.000Z",
+        "items": [{"id": "a", "text": "Secreto", "done": false, "updatedAt": "2026-01-01T12:00:00.000Z", "deleted": true}]},
+      "remota": {"id": "n1", "kind": "lista", "title": "L", "text": "", "pinned": false, "archived": false, "deleted": false,
+        "createdAt": "2026-01-01T10:00:00.000Z", "updatedAt": "2026-01-01T11:00:00.000Z", "metaAt": "2026-01-01T10:00:00.000Z",
+        "items": [{"id": "a", "text": "Secreto", "done": true, "updatedAt": "2026-01-01T11:00:00.000Z"},
+                  {"id": "c", "text": "Nuevo", "done": false, "updatedAt": "2026-01-01T11:00:00.000Z"}]},
+      "esperado": {"title": "L", "pinned": false, "archived": false, "deleted": false,
+        "items": [["a", "", false, true], ["c", "Nuevo", false, false]]}
+    },
+    {
+      "nombre": "una nota borrada más nueva vacía los pendientes",
+      "local": {"id": "n1", "kind": "lista", "title": "L", "text": "", "pinned": true, "archived": false, "deleted": false,
+        "createdAt": "2026-01-01T10:00:00.000Z", "updatedAt": "2026-01-01T10:00:00.000Z", "metaAt": "2026-01-01T10:00:00.000Z",
+        "items": [{"id": "a", "text": "Pan", "done": false, "updatedAt": "2026-01-01T10:00:00.000Z"}]},
+      "remota": {"id": "n1", "kind": "lista", "title": "", "text": "", "pinned": false, "archived": false, "deleted": true,
+        "createdAt": "2026-01-01T10:00:00.000Z", "updatedAt": "2026-01-01T11:00:00.000Z", "metaAt": "2026-01-01T11:00:00.000Z", "items": []},
+      "esperado": {"pinned": false, "deleted": true, "items": []}
+    }
+  ]
+}

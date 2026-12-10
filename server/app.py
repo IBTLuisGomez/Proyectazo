@@ -45,6 +45,8 @@ class Context:
         self.client_log = ClientLog(db)
         self.limiter = LoginRateLimiter()
         self.signup_limiter = UsageLimiter(5, 30)  # registro y «olvidé la contraseña», por IP
+        # Escrituras de los widgets en /api/notas: holgado para el uso normal, frena un bucle o un abuso
+        self.notas_limiter = UsageLimiter(int(os.getenv("NEXUS_NOTAS_PER_MINUTE", "120")), int(os.getenv("NEXUS_NOTAS_PER_DAY", "20000")))
         self.ai_limiter = UsageLimiter(int(os.getenv("NEXUS_AI_PER_MINUTE", "20")), int(os.getenv("NEXUS_AI_PER_DAY", "400")))
         self.allowed_origins = {o.strip() for o in allowed_origins.split(",") if o.strip()}
 
@@ -363,6 +365,9 @@ def pensadero_delete(h, user, id, **_):
 
 # Notas y listas de pendientes (tipo Keep). La app web las sincroniza por /api/sync;
 # estas rutas las usan los widgets de Android (solo GET, POST y PUT: HttpURLConnection no admite PATCH).
+NOTAS_LIMITE = {"error": "Demasiados cambios seguidos en tus listas. Prueba en un minuto."}
+
+
 @route("GET", "/api/notas")
 def notas_list(h, user, **_):
     return 200, h.ctx.store.list_notas(user["id"])
@@ -370,6 +375,8 @@ def notas_list(h, user, **_):
 
 @route("POST", "/api/notas")
 def notas_save(h, user, body, **_):
+    if not h.ctx.notas_limiter.allow(user["id"]):
+        return 429, NOTAS_LIMITE
     return 201, h.ctx.store.save_nota(user["id"], body)
 
 
@@ -381,11 +388,15 @@ def notas_delete(h, user, id, **_):
 
 @route("POST", "/api/notas/{id}/items")
 def notas_item_add(h, user, id, body, **_):
+    if not h.ctx.notas_limiter.allow(user["id"]):
+        return 429, NOTAS_LIMITE
     return 201, h.ctx.store.add_nota_item(user["id"], id, body)
 
 
 @route("PUT", "/api/notas/{id}/items/{item}")
 def notas_item_update(h, user, id, item, body, **_):
+    if not h.ctx.notas_limiter.allow(user["id"]):
+        return 429, NOTAS_LIMITE
     return 200, h.ctx.store.update_nota_item(user["id"], id, item, body)
 
 
