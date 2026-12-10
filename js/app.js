@@ -71,7 +71,6 @@ class NexusHiveBrainApp {
     this.pendingNexusAction = null;
     this.pensaderoSmokeFilter = 'all';
     this.shaderEngine = new PensaderoShaderEngine();
-    this.freeMoneyMonthly = 450; // Buffer mensual de dinero libre para fricción financiera TDAH
 
     this.loadState();
     // Lo marcado en el widget de Android se recoge cuando el estado definitivo ya está cargado

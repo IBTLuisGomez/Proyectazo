@@ -64,9 +64,9 @@ Se encienden en **Repasar → Ajustes → 🧩 Módulos** y nacen apagados. Regl
 |---|---|
 | 🌱 **Hábitos** | Rutinas por días de la semana. Racha flexible: un día sin hacerlo no la rompe, dos seguidos sí. Se muestra lo hecho (racha y «esta semana: N veces») |
 | 🫂 **Personas** | Cada cuánto quieres hablar con alguien (semana, dos semanas, mes, tres meses) y su cumpleaños. Avisa de cumpleaños a 7 días y de «hace N días que no hablas con…» |
-| 💸 **Finanzas rápidas** | Gasto en dos toques («café 65», «gasté 200 en super»), también desde Soltar si empieza por gasté/pagué/compré. Totales de la semana y del mes por categoría. En gastos de 500 o más pregunta «¿dopamina rápida o necesidad?». Sin presupuestos ni números rojos |
+| 💸 **Finanzas rápidas** | Gasto en dos toques («café 65», «gasté 200 en super», «ayer uber 120»), también desde Soltar si empieza por gasté/pagué/compré, y desde el «💳 Gasto» de un pensamiento naranja (lo apunta o lo congela 72 h). Tocar un gasto lo edita (importe, concepto, categoría y día). Totales de la semana y del mes por categoría, con ‹ › para ver meses anteriores; la comparación con el mes pasado es a igualdad de días. En gastos altos (500 por defecto) pregunta «¿dopamina rápida o necesidad?» en la propia fila, y siempre se puede deshacer. Ajustes en la ficha: moneda, umbral de la pregunta y si Nexus puede ver los gastos. Sin presupuestos ni números rojos |
 
-Los datos se sincronizan entre dispositivos (gana la versión más reciente de cada ficha; las marcas de un hábito se mezclan día a día). Nexus solo recibe los nombres de hábitos y personas, nunca importes ni notas.
+Los datos se sincronizan entre dispositivos (gana la versión más reciente de cada ficha; las marcas de un hábito se mezclan día a día). Nexus recibe los nombres de hábitos y personas. Importes y conceptos de gastos solo si la persona activa «Nexus puede ver mis gastos» en Finanzas (apagado por defecto; sin permiso, Nexus puede apuntar un gasto pero no consultarlos). Nunca recibe notas.
 
 Detalle técnico: registro y mezcla en `js/modulos-core.js` (la misma regla en `server/store.py`, tabla `modulos`); cada módulo en `js/app/modulos/` con `ModulosCore.registrar({...})`; datos en `state.modulos`.
 
