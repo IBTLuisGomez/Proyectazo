@@ -79,3 +79,33 @@ test('las categorías visibles no repiten nombres ni colores', () => {
   // Cada categoría de las reglas existe en la paleta
   for (const c of require('../../js/clasificador-reglas.js').categories) assert.ok(palette[c.category], c.category);
 });
+
+// Ronda 2 de la revisión: «a las 5» era 05:00 y no se entendían los días de la semana
+test('fechas en español como las dice la gente', () => {
+  const vie = new Date(2026, 11, 11, 16, 22); // viernes 11 de diciembre, 16:22
+  const en = texto => {
+    const d = new Date(P.parseDue(texto, vie));
+    return `${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  };
+  assert.equal(en('llamar a Ana mañana a las 5'), '12 17:00', 'de 1 a 7 sin am/pm es por la tarde');
+  assert.equal(en('hoy a las 5 de la tarde'), '11 17:00');
+  assert.equal(en('cena a las 9 de la noche'), '11 21:00');
+  assert.equal(en('a las 8'), '12 08:00', 'las 8 ya pasaron: mañana por la mañana');
+  assert.equal(en('cita el lunes a las 10'), '14 10:00');
+  assert.equal(en('reunión viernes 16:00'), '18 16:00', 'hoy viernes y la hora pasó: el de la semana que viene');
+  assert.equal(en('recordar comprar filtros mañana 10am'), '12 10:00');
+  assert.equal(en('dentista el 15 a las 11 y media'), '15 11:30');
+  assert.equal(en('mañana por la mañana correr'), '12 09:00');
+  assert.equal(en('a la 1 comida'), '12 13:00');
+  assert.equal(P.parseDue('comprar pan', vie), null);
+  const lunes = new Date(2026, 11, 14, 8, 0);
+  assert.equal(new Date(P.parseDue('llamar a mamá por la mañana', lunes)).getDate(), 14, '«por la mañana» no es «mañana»');
+  assert.equal(new Date(P.parseDue('reunión el lunes a las 10', lunes)).getDate(), 14, 'hoy lunes y aún no son las 10');
+});
+
+test('quitarFecha deja el título limpio', () => {
+  const vie = new Date(2026, 11, 11, 16, 22);
+  assert.equal(P.quitarFecha('Recordar comprar filtros mañana 10am', vie), 'Recordar comprar filtros');
+  assert.equal(P.quitarFecha('Almuerzo con Ana el viernes a las 13 en el centro', vie), 'Almuerzo con Ana en el centro');
+  assert.equal(P.quitarFecha('mañana a las 5', vie), 'mañana a las 5', 'si no queda nada, el texto se conserva');
+});

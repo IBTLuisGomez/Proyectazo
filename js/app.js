@@ -273,7 +273,10 @@ class NexusHiveBrainApp {
 
   async flushDeletionQueue() {
     const paths = { pensadero: 'pensadero', task: 'tasks', project: 'projects', aviso: 'push/reminders' };
+    const ahora = Date.now();
     for (const d of [...(this.state.pendingDeletes || [])]) {
+      // Un borrado con «Deshacer» aún abierto espera a su plazo (borrarEnServidorDiferido)
+      if (d.notBefore && this.isoTime(d.notBefore) > ahora) continue;
       try {
         const r = await fetch(`${this.API_BASE}/${paths[d.kind]}/${d.id}`, { method: 'DELETE' });
         if (r.ok || r.status === 404) this.state.pendingDeletes = this.state.pendingDeletes.filter(x => x !== d);
@@ -857,9 +860,9 @@ class NexusHiveBrainApp {
     window.addEventListener('resize', () => this.applyFormFactor());
     this.applyFormFactor();
 
-    // Escritorio: el atajo global de Electron abre el gadget de captura
+    // Escritorio: el atajo global de Electron abre la misma captura universal que Ctrl+K
     if (window.electronAPI?.onQuickCapture) {
-      window.electronAPI.onQuickCapture(() => this.openOrbeQuickGadget());
+      window.electronAPI.onQuickCapture(() => this.openQuickCapture());
     }
 
     // Estado de conexión: reflejarlo al instante y sincronizar al volver la red

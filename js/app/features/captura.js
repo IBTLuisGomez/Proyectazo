@@ -107,25 +107,43 @@ defineAppMethods({
     return existing;
   },
 
-  addTaskFromCapture(project, parsed, { silent = false } = {}) {
+  /**
+   * Única forma de crear una tarea desde fuera del Kanban (Soltar, tarjetas, voz, Ctrl+K).
+   * Pone updatedAt y lastActivity para que el sync incremental la mande, y la sube al momento.
+   * Ronda 2: las rutas de las tarjetas solo la guardaban en local y tardaba hasta 24 h en subir.
+   * @param {object} project
+   * @param {{ title: string, column?: string, effort?: string, dueAt?: number|string|null, origen?: object|null, alFinal?: boolean }} datos
+   */
+  mandarATarea(project, { title, column = 'buzon', effort = 'S', dueAt = null, origen = null, alFinal = false }) {
     if (!project.tasks) project.tasks = [];
+    const ahora = new Date().toISOString();
+    const due = dueAt ? new Date(dueAt) : null;
     const task = {
-      id: this.uid(), title: parsed.text, column: 'buzon', effort: parsed.effort || 'S',
-      dueAt: parsed.dueAt ? new Date(parsed.dueAt).toISOString() : null,
-      createdAt: new Date().toISOString()
+      id: this.uid(), title: String(title || '').trim(), column, effort,
+      dueAt: due && Number.isFinite(due.getTime()) ? due.toISOString() : null,
+      createdAt: ahora, updatedAt: ahora
     };
-    project.tasks.unshift(task);
-    project.lastActivity = new Date().toISOString();
+    if (origen && origen.id) {
+      task.originThoughtId = origen.id;
+      task.originThoughtContent = origen.content;
+    }
+    if (alFinal) project.tasks.push(task); else project.tasks.unshift(task);
+    project.lastActivity = ahora;
+    project.updatedAt = ahora;
     if (this.backendAvailable) {
       fetch(`${this.API_BASE}/projects/${project.id}/tasks`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(task)
       }).catch(() => {});
+      // Si viene de un pensamiento con aviso, ese aviso ya está programado: no se duplica
+      if (task.dueAt && !(origen && origen.dueAt)) this.scheduleBackgroundPush(task.id, task.title, task.dueAt).catch(() => {});
     }
-    if (parsed.dueAt && this.backendAvailable) {
-      this.scheduleBackgroundPush(task.id, parsed.text, parsed.dueAt).catch(() => {});
-    }
+    return task;
+  },
+
+  addTaskFromCapture(project, parsed, { silent = false } = {}) {
+    const task = this.mandarATarea(project, { title: parsed.text, effort: parsed.effort || 'S', dueAt: parsed.dueAt });
     if (!silent) this.showToast(`🚀 A ${project.name}: "${parsed.text.slice(0, 40)}"${this.textoAviso(task.dueAt)}`, () => this.openKanbanProject(project.id), 'Ver');
     return task;
   },
@@ -244,11 +262,7 @@ defineAppMethods({
       this.navigate('soltar');
       return;
     }
-    this.openQuickCapture();
-    if (mode === 'urgente') {
-      const field = document.getElementById('quick-capture-text');
-      if (field) field.value = 'urgente: ';
-    }
+    this.openQuickCapture(mode === 'urgente' ? 'urgente: ' : '');
   },
 
   // --- REPASO RÁPIDO: ordenar lo que quedó sin clasificar, de a uno ---
