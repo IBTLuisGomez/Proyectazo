@@ -32,8 +32,13 @@ TASK_EFFORTS = {"XS", "S", "M", "L"}
 _COLOR_RE = re.compile(r"^#[0-9a-fA-F]{3,8}$")
 PROJECT_TEXT_MAX = {"name": 200, "emoji": 16, "objective": 500, "description": 5000, "nextAction": 500,
                     "keywords": 1000, "status": 40, "energy": 20, "nextActionType": 40, "ambito": 40}
-TASK_TEXT_MAX = {"title": 500, "notes": 20_000, "codeSnippet": 50_000, "originThoughtContent": 2000}
+TASK_TEXT_MAX = {"title": 500, "notes": 20_000, "codeSnippet": 50_000, "originThoughtContent": 2000,
+                 "link": 2000, "waitingFor": 120}
 STEPS_MAX, STEP_TEXT_MAX = 12, 140
+# Campos de la tarea que se pueden vaciar: un null del cliente los quita (antes se ignoraba y volvía el valor viejo)
+TASK_CLEARABLE = ("notes", "dueAt", "codeSnippet", "link", "waitingFor", "followUpAt", "repeat", "doneAt")
+TASK_REPEATS = {"diaria", "semanal", "mensual"}
+_LINK_RE = re.compile(r"^https?://[^\s<>\"']+$", re.IGNORECASE)
 
 
 class NotFound(Exception):
@@ -102,7 +107,29 @@ def sanear_tarea(doc):
                 limpio["done"] = limpio.get("done") is True
                 limpios.append(limpio)
         doc["steps"] = limpios[:STEPS_MAX]
+    # Enlace: solo http(s), porque acaba en un <a href>
+    if doc.get("link") is not None and not (isinstance(doc["link"], str) and _LINK_RE.match(doc["link"].strip())):
+        doc["link"] = None
+    elif doc.get("link") is not None:
+        doc["link"] = doc["link"].strip()
+    if doc.get("repeat") is not None and doc["repeat"] not in TASK_REPEATS:
+        doc["repeat"] = None
+    rank = doc.get("rank")
+    if rank is not None and (isinstance(rank, bool) or not isinstance(rank, (int, float)) or rank != rank):
+        doc.pop("rank")
     return doc
+
+
+def _aplicar_vaciables(doc, incoming):
+    """Copia los campos vaciables que trae el cliente, también cuando vienen a null (= quitar).
+
+    Se guardan como null y no se borran: el cliente mezcla con Object.assign y una clave que falta
+    no quitaría el valor viejo en los demás dispositivos.
+    """
+    for key in TASK_CLEARABLE:
+        if key in incoming:
+            value = incoming[key]
+            doc[key] = None if value is None or (isinstance(value, str) and not value.strip()) else value
 
 
 def _is_newer(incoming, existing):
@@ -242,7 +269,13 @@ def merge_nota(existing, incoming):
 # ---------------- Módulos opcionales (la misma regla que js/modulos-core.js) ----------------
 # Hábitos, personas, gastos y energía del día: documentos JSON por colección. El servidor no
 # interpreta su contenido; solo los guarda por cuenta y los mezcla entre dispositivos.
-MODULO_KINDS = ("habits", "people", "expenses", "energy", "events")
+MODULO_KINDS = ("habits", "people", "expenses", "energy", "events", "lienzo")
+# El Lienzo es un solo documento con el dibujo (JPEG reducido) y los post-it
+LIENZO_DOC_MAX = 900_000
+LIENZO_NOTAS_MAX, LIENZO_NOTA_TEXTO_MAX = 40, 1000
+LIENZO_COLORES = {"bg-amber-400 text-slate-950", "bg-emerald-400 text-slate-950", "bg-purple-300 text-slate-950",
+                  "bg-rose-300 text-slate-950"}
+LIENZO_BORDES = {"border-amber-500", "border-emerald-500", "border-purple-400", "border-rose-400"}
 MODULO_DOC_MAX = 40_000       # caracteres del documento serializado
 MODULO_DOCS_MAX = 5000        # documentos por colección y cuenta
 
@@ -290,7 +323,38 @@ def clean_modulo_doc(incoming, kind=None):
         doc = clean_gasto(doc)
         if doc is None:
             return None
+    if kind == "lienzo":
+        return clean_lienzo(doc)
     return doc if len(dumps(doc)) <= MODULO_DOC_MAX else None
+
+
+def _numero(value, minimo=0, maximo=10_000):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value:
+        return minimo
+    return max(minimo, min(maximo, value))
+
+
+def clean_lienzo(doc):
+    """Lienzo (js/app/views/lienzo.js): la imagen solo como data:image y los post-it con clases conocidas."""
+    if doc.get("deleted"):
+        return doc
+    image = doc.get("image")
+    if image is not None and not (isinstance(image, str) and _IMAGEN_RE.match(image)):
+        doc.pop("image")
+    notas = []
+    for nota in doc.get("notes") if isinstance(doc.get("notes"), list) else []:
+        if not isinstance(nota, dict) or _no_id(nota.get("id")):
+            continue
+        notas.append({
+            "id": str(nota["id"])[:80],
+            "text": str(nota.get("text") or "")[:LIENZO_NOTA_TEXTO_MAX],
+            "colorClass": nota.get("colorClass") if nota.get("colorClass") in LIENZO_COLORES else "bg-amber-400 text-slate-950",
+            "borderClass": nota.get("borderClass") if nota.get("borderClass") in LIENZO_BORDES else "border-amber-500",
+            "x": _numero(nota.get("x")), "y": _numero(nota.get("y")),
+        })
+    doc["notes"] = notas[:LIENZO_NOTAS_MAX]
+    doc = {k: v for k, v in doc.items() if k in ("id", "image", "notes", "createdAt", "updatedAt")}
+    return doc if len(dumps(doc)) <= LIENZO_DOC_MAX else None
 
 
 def merge_marks(a, b):
@@ -490,13 +554,22 @@ class Store:
     def _count_focus(self, owner, exclude_id=None):
         """Tareas en foco de la cuenta, en todos sus proyectos (el límite es uno solo)."""
         count = 0
-        for r in self.db.query("SELECT t.id, t.doc FROM tasks t JOIN projects p ON p.id = t.project_id "
+        for r in self.db.query("SELECT t.id, t.doc, p.doc AS pdoc FROM tasks t JOIN projects p ON p.id = t.project_id "
                                "WHERE p.owner_id = ?", (owner,)):
-            if r["id"] != exclude_id and loads(r["doc"]).get("column") == "enfoco":
+            # Lo que está en el Baúl no se ve en la ficha: tampoco cuenta para el límite
+            if r["id"] != exclude_id and loads(r["doc"]).get("column") == "enfoco" and not loads(r["pdoc"]).get("inBaul"):
                 count += 1
         return count
 
-    def _upsert_task(self, conn, owner, project_id, incoming, keep_dates=False):
+    def _count_focus_conn(self, conn, owner, exclude_id=None):
+        count = 0
+        for r in conn.execute("SELECT t.id, t.doc, p.doc AS pdoc FROM tasks t JOIN projects p ON p.id = t.project_id "
+                              "WHERE p.owner_id = ?", (owner,)).fetchall():
+            if r["id"] != exclude_id and loads(r["doc"]).get("column") == "enfoco" and not loads(r["pdoc"]).get("inBaul"):
+                count += 1
+        return count
+
+    def _upsert_task(self, conn, owner, project_id, incoming, keep_dates=False, cap_focus=False):
         incoming = _clean(incoming)
         task_id = incoming.get("id")
         if _no_id(task_id):
@@ -507,8 +580,13 @@ class Store:
             task_id = short_id("t")
             row = None
         doc = loads(row["doc"]) if row else {"column": "buzon", "effort": "S"}
+        before = doc.get("column")
         _copy_non_null(doc, incoming, TASK_RESERVED)
+        _aplicar_vaciables(doc, incoming)
         doc["id"] = task_id
+        if cap_focus and doc.get("column") == "enfoco" and before != "enfoco" \
+                and self._count_focus_conn(conn, owner, task_id) >= WIP_LIMIT:
+            doc["column"] = "proximo"  # sincronizar no puede dejar más de 3 en foco
         stamp = iso(now())
         doc["createdAt"] = doc.get("createdAt") or (incoming.get("createdAt") if keep_dates else None) or stamp
         if not keep_dates or not doc.get("updatedAt"):
@@ -555,6 +633,7 @@ class Store:
         else:
             data.pop("column", None)
         _copy_non_null(doc, data, TASK_RESERVED)
+        _aplicar_vaciables(doc, data)
         doc["updatedAt"] = iso(now())
         normalize_dates(doc)
         sanear_tarea(doc)
@@ -610,6 +689,9 @@ class Store:
         for key in ("amount", "contactName"):
             if not _blank(payload.get(key)):
                 doc[key] = str(payload[key])
+        if payload.get("drawingData"):  # boceto del Lienzo, ya validado como data:image en _pensadero_limpio
+            doc["drawingData"] = payload["drawingData"]
+            doc["isPinned"] = True
         self.db.execute("INSERT INTO pensadero(id, owner_id, doc) VALUES (?, ?, ?)", (doc["id"], owner, dumps(doc)))
         return doc
 
@@ -844,7 +926,7 @@ class Store:
             if not _no_id(task_id) and conn.execute("SELECT 1 FROM tombstones WHERE owner_id = ? AND kind = 'task' "
                                                     "AND id = ?", (owner, task_id)).fetchone():
                 return
-            self._upsert_task(conn, owner, project_id, incoming, keep_dates=True)
+            self._upsert_task(conn, owner, project_id, incoming, keep_dates=True, cap_focus=True)
             return
         if row["owner_id"] != owner:
             return
@@ -852,8 +934,13 @@ class Store:
         if not (_is_newer(incoming.get("updatedAt"), current.get("updatedAt"))
                 or (incoming.get("updatedAt") is None and project_newer)):
             return
+        before = current.get("column")
         _copy_non_null(current, incoming, TASK_RESERVED)
-        current["dueAt"] = incoming.get("dueAt")  # la versión más nueva manda también para quitar la fecha
+        # La versión más nueva manda también para quitar: fecha, notas, código, enlace…
+        _aplicar_vaciables(current, {k: incoming.get(k) for k in TASK_CLEARABLE})
+        if current.get("column") == "enfoco" and before != "enfoco" \
+                and self._count_focus_conn(conn, owner, task_id) >= WIP_LIMIT:
+            current["column"] = "proximo"  # dos dispositivos sin red no pueden dejar más de 3 en foco
         normalize_dates(current)
         sanear_tarea(current)
         # Una tarea movida a otro proyecto del mismo dueño se lleva con ella

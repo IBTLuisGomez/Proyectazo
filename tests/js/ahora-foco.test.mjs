@@ -46,7 +46,9 @@ function app(state = {}) {
       const task = project && project.tasks.find(t => t.id === tid);
       return task ? { project, task } : null;
     },
-    toggleTaskStep(pid, tid, sid) { this.pasoMarcado = sid; }
+    toggleTaskStep(pid, tid, sid) { this.pasoMarcado = sid; },
+    // La «Hecha» única vive en js/app/views/hacer.js (se prueba en tareas.test.mjs)
+    marcarHecha(pid, tid) { this._tareaPorId(pid, tid).task.column = 'victorias'; return { deshacer() {} }; }
   });
 }
 

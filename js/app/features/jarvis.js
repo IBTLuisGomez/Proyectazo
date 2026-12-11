@@ -688,9 +688,8 @@ defineAppMethods({
         case 'completar_tarea': {
           const found = this.jarvisFindTask(input.tarea, input.proyecto);
           if (!found) return fail(`No encuentro la tarea "${str(input.tarea)}" pendiente. Usa ver_tareas para ver los títulos.`);
-          const columnaAntes = found.task.column;
-          this.moveTaskToColumn(found.project.id, found.task.id, 'victorias');
-          this.jarvisPoderDeshacer(`Hecha: ${found.task.title}`, () => this.moveTaskToColumn(found.project.id, found.task.id, columnaAntes));
+          const hecha = this.marcarHecha(found.project.id, found.task.id, { sinAviso: true });
+          if (hecha) this.jarvisPoderDeshacer(`Hecha: ${found.task.title}`, hecha.deshacer);
           return ok(`Hecha: ${found.task.title} (${found.project.name}).`);
         }
         // Fases 63 a 68: cambiar cosas, no solo consultarlas

@@ -274,6 +274,8 @@ class NexusHiveBrainApp {
   async flushDeletionQueue() {
     const paths = { pensadero: 'pensadero', task: 'tasks', project: 'projects', aviso: 'push/reminders' };
     for (const d of [...(this.state.pendingDeletes || [])]) {
+      // Aún dentro de la ventana de «Deshacer»: lo manda su propio temporizador (js/app/features/crud.js)
+      if (d.notBefore && d.notBefore > Date.now()) continue;
       try {
         const r = await fetch(`${this.API_BASE}/${paths[d.kind]}/${d.id}`, { method: 'DELETE' });
         if (r.ok || r.status === 404) this.state.pendingDeletes = this.state.pendingDeletes.filter(x => x !== d);
@@ -661,14 +663,25 @@ class NexusHiveBrainApp {
     }
   }
 
+  // Firma de lo que, si cambia, tiene que subir en la sincronización incremental. Una tarea nueva o
+  // borrada cambia la firma del proyecto (cuenta de tareas): antes solo subía con la completa de 24 h.
+  firmaProyecto(p) {
+    return JSON.stringify([p.name, p.status, p.energy, p.nextAction, p.objective, p.context, p.ambito, (p.tasks || []).length]);
+  }
+
+  firmaTarea(t) {
+    return JSON.stringify([t.title, t.column, t.effort, t.notes, t.isBureaucratic, t.dueAt, t.codeSnippet, t.steps,
+      t.link, t.repeat, t.waitingFor, t.followUpAt, t.rank, t.doneAt]);
+  }
+
   entitySignatureMap() {
     const map = {};
     (this.state?.projects || []).forEach(p => {
       if (!p || !p.id) return;
-      map['p:' + p.id] = JSON.stringify([p.name, p.status, p.energy, p.nextAction, p.objective, p.context, p.ambito]);
+      map['p:' + p.id] = this.firmaProyecto(p);
       (p.tasks || []).forEach(t => {
         if (!t || !t.id) return;
-        map['t:' + t.id] = JSON.stringify([t.title, t.column, t.effort, t.notes, t.isBureaucratic]);
+        map['t:' + t.id] = this.firmaTarea(t);
       });
     });
     (this.state?.pensadero || []).forEach(item => {
@@ -688,11 +701,11 @@ class NexusHiveBrainApp {
     const prev = this._entitySig;
     (this.state.projects || []).forEach(p => {
       if (!p || !p.id) return;
-      const sig = JSON.stringify([p.name, p.status, p.energy, p.nextAction, p.objective, p.context, p.ambito]);
+      const sig = this.firmaProyecto(p);
       if (prev['p:' + p.id] && prev['p:' + p.id] !== sig) p.updatedAt = now;
       (p.tasks || []).forEach(t => {
         if (!t || !t.id) return;
-        const ts = JSON.stringify([t.title, t.column, t.effort, t.notes, t.isBureaucratic]);
+        const ts = this.firmaTarea(t);
         if (prev['t:' + t.id] && prev['t:' + t.id] !== ts) {
           t.updatedAt = now;
           p.updatedAt = now;
@@ -1723,6 +1736,10 @@ class NexusHiveBrainApp {
   async sendProjectToBaul(id) {
     const p = (this.state.projects || []).find(x => x.id === id);
     if (!p || !(await this.pedirFraseBaul())) return;
+    // Lo que estaba en foco sale del foco: en el Baúl no se ve y no debe ocupar el límite
+    for (const t of p.tasks || []) {
+      if (t.column === 'enfoco') { t.column = 'proximo'; t.updatedAt = new Date().toISOString(); }
+    }
     p.inBaul = true;
     await this._guardarEnBaulYCerrar();
     this.render();

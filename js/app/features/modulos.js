@@ -42,6 +42,7 @@ defineAppMethods({
   mezclarModulosRemotos(data) {
     if (!data || !data.modulos || typeof data.modulos !== 'object') return;
     this.state.modulos = ModulosCore.mezclarEstado(this.state.modulos, data.modulos);
+    if (typeof this.aplicarLienzoRemoto === 'function') this.aplicarLienzoRemoto(); // js/app/views/lienzo.js
     if (this.moduloActivo('habitos')) this.programarAvisosHabitos();
     if (this.moduloActivo('agenda')) this.programarAvisosAgenda();
     if (this.moduloActivo('personas') && this.programarAvisosPersonas) this.programarAvisosPersonas();

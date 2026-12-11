@@ -9,7 +9,8 @@ const ui = require('../../js/app/ui/html.js');
 const methods = {};
 Object.assign(globalThis, ui, {
   defineAppMethods: m => Object.defineProperties(methods, Object.getOwnPropertyDescriptors(m)),
-  PasosCore: require('../../js/pasos-core.js')
+  PasosCore: require('../../js/pasos-core.js'),
+  ProyectosCore: require('../../js/proyectos-core.js')
 });
 const { LIMITE_FOCO } = require('../../js/app/views/hacer.js');
 require('../../js/app/features/ia-nexus.js');

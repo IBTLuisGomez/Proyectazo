@@ -32,10 +32,10 @@ defineAppMethods({
     return typeof color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(color.trim()) ? color.trim() : porDefecto;
   },
 
-  // Tareas en foco en toda la cuenta (opcionalmente sin contar una)
+  // Tareas en foco en toda la cuenta (opcionalmente sin contar una). Lo del Baúl no se ve, así que no cuenta.
   tareasEnFoco(excluirId = null) {
     let n = 0;
-    (this.state.projects || []).forEach(p => (p.tasks || []).forEach(t => {
+    (this.state.projects || []).filter(p => !p.inBaul).forEach(p => (p.tasks || []).forEach(t => {
       if (t.column === 'enfoco' && t.id !== excluirId) n++;
     }));
     return n;
@@ -48,6 +48,16 @@ defineAppMethods({
   // Días sin tocar una tarea: cuenta la última actividad, no la fecha de creación
   diasSinTocar(task) {
     return this.daysSince(task.updatedAt || task.createdAt);
+  },
+
+  // Última actividad real del proyecto: el cierre o el último cambio en cualquiera de sus tareas
+  ultimaActividadProyecto(project) {
+    let ms = new Date(project.lastActivity || project.createdAt || 0).getTime() || 0;
+    for (const t of project.tasks || []) {
+      const at = new Date(t.updatedAt || t.createdAt || 0).getTime();
+      if (Number.isFinite(at) && at > ms) ms = at;
+    }
+    return ms ? new Date(ms).toISOString() : null;
   },
 
   estaEnfriandose(task) {
@@ -121,16 +131,22 @@ defineAppMethods({
     if (this.hacerProjectFilter !== 'all') tasks = tasks.filter(t => t.projectId === this.hacerProjectFilter);
     const q = (this.hacerSearch || '').trim().toLowerCase();
     if (q) {
-      tasks = tasks.filter(t => [t.title, t.notes, t.projectName].some(v => v && String(v).toLowerCase().includes(q)));
+      tasks = tasks.filter(t => [t.title, t.notes, t.projectName, t.waitingFor, ...(t.steps || []).map(s => s.text)]
+        .some(v => v && String(v).toLowerCase().includes(q)));
     }
 
     const enfocoTasks = tasks.filter(t => t.column === 'enfoco');
-    const proximoTasks = tasks.filter(t => t.column === 'proximo');
-    const esperandoTasks = tasks.filter(t => t.column === 'esperando');
+    const proximoTasks = ProyectosCore.ordenar(tasks.filter(t => t.column === 'proximo'));
+    const finHoy = typeof this.endOfToday === 'function' ? this.endOfToday() : new Date().setHours(23, 59, 59, 999);
+    // Esperando: primero a quien toca volver a preguntar hoy
+    const esperandoTasks = tasks.filter(t => t.column === 'esperando')
+      .sort((a, b) => Number(ProyectosCore.tocaPreguntar(b, finHoy)) - Number(ProyectosCore.tocaPreguntar(a, finHoy)));
+    const toca = esperandoTasks.filter(t => ProyectosCore.tocaPreguntar(t, finHoy));
     const buzonTasks = tasks.filter(t => t.column === 'buzon');
     const masTardeTasks = tasks.filter(t => t.column === 'congelador');
     // Lo hecho esta semana: da impulso sin crecer sin fin
-    const hechasSemana = tasks.filter(t => t.column === 'victorias' && this.daysSince(t.updatedAt || t.createdAt) < 7).length;
+    // Cuenta desde que se marcó hecha (doneAt): editar una tarea vieja ya no la vuelve a contar
+    const hechasSemana = tasks.filter(t => t.column === 'victorias' && this.daysSince(t.doneAt || t.updatedAt || t.createdAt) < 7).length;
     const totalFoco = this.tareasEnFoco();
 
     // Frase del límite, siempre con el número real (cuenta todos los proyectos)
@@ -152,19 +168,26 @@ defineAppMethods({
         </div>`;
     }
 
-    const seccion = (titulo, lista, vacio, enFoco = false) => `
+    const seccion = (titulo, lista, vacio, enFoco = false, ordenable = false) => `
       <section class="space-y-2 pt-1">
         <h2 class="text-sm font-bold flex items-center gap-2 font-display">${titulo}</h2>
         ${lista.length === 0
           ? (vacio ? `<div class="p-4 text-center rounded-2xl border border-dashed theme-border text-xs theme-text-muted">${vacio}</div>` : '')
-          : `<div class="space-y-2">${lista.map(t => this.renderHacerCard(t, enFoco)).join('')}</div>`}
+          : `<div class="space-y-2">${lista.map((t, i) => this.renderHacerCard(t, enFoco, ordenable && lista.length > 1 ? { primero: i === 0, ultimo: i === lista.length - 1 } : null)).join('')}</div>`}
       </section>`;
 
-    const plegable = (titulo, lista) => lista.length ? `
-      <details class="rounded-2xl border theme-border theme-card-subtle p-3 text-xs">
-        <summary class="font-bold theme-text-muted cursor-pointer select-none min-h-[32px] flex items-center">${titulo} (${lista.length})</summary>
+    const plegable = (titulo, lista, abierto = false) => lista.length ? `
+      <details class="rounded-2xl border theme-border theme-card-subtle p-3 text-xs" ${abierto ? 'open' : ''}>
+        <summary class="font-bold theme-text-muted cursor-pointer select-none min-h-[40px] flex items-center">${titulo} (${lista.length})</summary>
         <div class="space-y-2 mt-3 pt-2 border-t theme-border">${lista.map(t => this.renderHacerCard(t, false)).join('')}</div>
       </details>` : '';
+
+    // Seguimiento de lo que espera a otra persona: una línea, sin rojo
+    const avisoPreguntar = toca.length ? `
+      <div class="p-3.5 rounded-2xl theme-card border border-amber-500/40 text-xs flex items-center gap-2">
+        <span class="text-base" aria-hidden="true">🔔</span>
+        <span>Toca volver a preguntar${toca[0].waitingFor ? ` a <strong>${esc(toca[0].waitingFor)}</strong>` : ''} por «${esc(toca[0].title)}»${toca.length > 1 ? ` y ${toca.length - 1} más` : ''}.</span>
+      </div>` : '';
 
     // El tablero solo se ofrece a quien lo necesita: varios proyectos o muchas tareas
     const totalTareas = projects.reduce((n, p) => n + (p.tasks || []).length, 0);
@@ -197,10 +220,11 @@ defineAppMethods({
         ` : ''}
 
         ${focusBanner}
+        ${avisoPreguntar}
 
         ${seccion(`<span aria-hidden="true">⚡</span> En foco`, enfocoTasks, 'Nada en foco ahora.', true)}
-        ${seccion(`<span aria-hidden="true">🎯</span> Siguiente (${proximoTasks.length})`, proximoTasks, q ? 'Nada coincide con la búsqueda.' : 'No hay siguientes pasos en este filtro.')}
-        ${plegable('⏳ Esperando', esperandoTasks)}
+        ${seccion(`<span aria-hidden="true">🎯</span> Siguiente (${proximoTasks.length})`, proximoTasks, q ? 'Nada coincide con la búsqueda.' : 'No hay siguientes pasos en este filtro.', false, !q)}
+        ${plegable('⏳ Esperando', esperandoTasks, toca.length > 0)}
         ${plegable('📥 Entrada', buzonTasks)}
         ${plegable('❄️ Más tarde', masTardeTasks)}
 
@@ -209,16 +233,40 @@ defineAppMethods({
     `;
   },
 
-  renderHacerCard(t, isEnFoco = false) {
+  // Chips de la tarea: fecha, repetir, enlace y a quién se espera. Los comparten la lista y el tablero.
+  renderChipsTarea(t) {
+    const esc = s => this.escapeHtml(s);
+    const finHoy = typeof this.endOfToday === 'function' ? this.endOfToday() : new Date().setHours(23, 59, 59, 999);
+    const chips = [];
+    if (t.dueAt) chips.push(`<span class="text-[11px] px-1.5 rounded-full ${this.isDueTodayOrBefore(t.dueAt) ? 'bg-amber-500/15 text-amber-300' : 'theme-card-subtle theme-text-muted'}">📅 ${esc(this.formatDue(t.dueAt))}</span>`);
+    if (t.repeat && ProyectosCore.REPETICIONES[t.repeat]) chips.push(`<span class="text-[11px] px-1.5 rounded-full theme-card-subtle theme-text-muted" title="Al terminarla se prepara la siguiente">🔁 ${esc(ProyectosCore.REPETICIONES[t.repeat])}</span>`);
+    if (t.column === 'esperando' && (t.waitingFor || t.followUpAt)) {
+      const toca = ProyectosCore.tocaPreguntar(t, finHoy);
+      chips.push(`<span class="text-[11px] px-1.5 rounded-full ${toca ? 'bg-amber-500/15 text-amber-300' : 'theme-card-subtle theme-text-muted'}">⏳ ${t.waitingFor ? esc(t.waitingFor) : 'Esperando'}${t.followUpAt ? ` · ${toca ? 'toca preguntar' : 'preguntar ' + esc(this.formatDue(t.followUpAt))}` : ''}</span>`);
+    }
+    const link = ProyectosCore.enlaceSeguro(t.link);
+    if (link) chips.push(`<a href="${esc(link)}" target="_blank" rel="noopener noreferrer" class="text-[11px] px-1.5 min-h-[24px] inline-flex items-center rounded-full theme-card-subtle text-cyan-300 hover:underline" title="${esc(link)}" data-on-click="${accion('detenerEvento', '$event')}">🔗 ${esc(ProyectosCore.dominio(link) || 'Enlace')}</a>`);
+    return chips.join('');
+  },
+
+  // orden: { primero, ultimo } para mostrar ↑/↓ en «Siguiente»; null sin flechas
+  renderHacerCard(t, isEnFoco = false, orden = null) {
     const esc = s => this.escapeHtml(s);
     const tienePasos = (t.steps || []).length > 0;
+    const flechas = orden ? `
+          <div class="flex sm:flex-col gap-1 shrink-0 order-last sm:order-first">
+            <button data-on-click="${accion('moverTareaEnSiguiente', t.projectId, t.id, -1)}" ${orden.primero ? 'disabled' : ''} class="min-h-[40px] w-10 sm:min-h-[32px] rounded-lg theme-card-subtle border theme-border text-xs disabled:opacity-30" title="Subir" aria-label="Subir en Siguiente">↑</button>
+            <button data-on-click="${accion('moverTareaEnSiguiente', t.projectId, t.id, 1)}" ${orden.ultimo ? 'disabled' : ''} class="min-h-[40px] w-10 sm:min-h-[32px] rounded-lg theme-card-subtle border theme-border text-xs disabled:opacity-30" title="Bajar" aria-label="Bajar en Siguiente">↓</button>
+          </div>` : '';
+    const esperando = t.column === 'esperando';
     return `
       <div class="p-3.5 rounded-2xl theme-card border ${isEnFoco ? 'border-cyan-500/40 shadow-md' : 'theme-border'} flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition" style="border-left: 4px solid ${t.projectColor};">
+        ${flechas}
         <div class="flex-1 min-w-0">
-          <div class="flex items-center gap-2 mb-1 min-w-0">
+          <div class="flex items-center gap-2 mb-1 min-w-0 flex-wrap">
             <span class="text-xs" aria-hidden="true">${esc(t.projectEmoji)}</span>
             <span class="text-[11px] font-bold theme-text-muted truncate">${esc(t.projectName)}</span>
-            ${t.dueAt ? `<span class="text-[11px] px-1.5 rounded-full ${this.isDueTodayOrBefore(t.dueAt) ? 'bg-amber-500/15 text-amber-300' : 'theme-card-subtle theme-text-muted'}">📅 ${esc(this.formatDue(t.dueAt))}</span>` : ''}
+            ${this.renderChipsTarea(t)}
           </div>
           <h3 class="text-sm font-bold hover:text-cyan-300 transition cursor-pointer" data-on-click="${accion('openEditTaskModal', t.projectId, t.id)}">${esc(t.title)}</h3>
           ${t.notes ? `<p class="text-xs theme-text-muted mt-0.5 line-clamp-1">${esc(t.notes)}</p>` : ''}
@@ -228,11 +276,14 @@ defineAppMethods({
         <div class="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
           ${isEnFoco ? `
             <button data-on-click="${accion('setHeroTaskAndFocus', t.projectId, t.id)}" class="min-h-[40px] px-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs shadow-sm transition">▶ Empezar</button>
+          ` : esperando ? `
+            <button data-on-click="${accion('yaLlegoTarea', t.projectId, t.id)}" class="min-h-[40px] px-2.5 rounded-xl theme-card-subtle text-cyan-300 border border-cyan-500/30 text-xs font-semibold transition" title="Ya no esperas: vuelve a Siguiente">📬 Ya llegó</button>
+            <button data-on-click="${accion('abrirEsperandoA', t.projectId, t.id)}" class="min-h-[40px] w-10 rounded-xl theme-card-subtle border theme-border text-xs transition" title="Cambiar a quién esperas o cuándo preguntar" aria-label="Cambiar a quién esperas o cuándo preguntar">🔔</button>
           ` : t.column !== 'victorias' ? `
             <button data-on-click="${accion('promoteTaskToFoco', t.projectId, t.id)}" class="min-h-[40px] px-2.5 rounded-xl theme-card-subtle text-cyan-300 border border-cyan-500/30 text-xs font-semibold transition">⚡ Poner en foco</button>
           ` : ''}
           ${t.column !== 'victorias' ? `
-            <button data-on-click="${accion('completeTaskAsVictory', t.projectId, t.id, this.uriArg(t.title))}" class="min-h-[40px] px-2.5 rounded-xl bg-emerald-600/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-600/30 text-xs font-bold transition" aria-label="Marcar como hecha">✓ Hecha</button>
+            <button data-on-click="${accion('marcarHecha', t.projectId, t.id)}" class="min-h-[40px] px-2.5 rounded-xl bg-emerald-600/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-600/30 text-xs font-bold transition" aria-label="Marcar como hecha">✓ Hecha</button>
           ` : ''}
           <button data-on-click="${accion('breakTaskIntoSteps', t.projectId, t.id)}" class="min-h-[40px] w-10 rounded-xl theme-card-subtle border theme-border text-amber-300 text-xs transition" title="${tienePasos ? 'Ver micro-pasos' : 'Partir en micro-pasos de 5–15 min'}" aria-label="${tienePasos ? 'Ver micro-pasos' : 'Partir en micro-pasos'}">🪄</button>
           <button data-on-click="${accion('openEditTaskModal', t.projectId, t.id)}" class="min-h-[40px] w-10 rounded-xl theme-card-subtle border theme-border text-xs transition" title="Editar tarea" aria-label="Editar tarea">✏️</button>
@@ -256,6 +307,9 @@ defineAppMethods({
     if (!t) return;
     if (t.column !== 'enfoco' && !this.moveTaskToColumn(projectId, taskId, 'enfoco')) return;
     this.selectedKanbanProjectId = projectId;
+    // Ahora abre esta tarea, no la que elegiría por su cuenta (js/app/views/ahora-hoy.js, paresAhora)
+    this.ahoraTareaElegida = { projectId, taskId };
+    this.ahoraOffset = 0;
     this.navigate('ahora');
   },
 
@@ -269,9 +323,174 @@ defineAppMethods({
     }
   },
 
-  completeTaskAsVictory(projectId, taskId, taskTitle) {
-    const decoded = decodeURIComponent(taskTitle || 'Tarea');
-    this.completeSprintAndRegisterVictory(projectId, taskId, decoded);
+  completeTaskAsVictory(projectId, taskId) {
+    this.marcarHecha(projectId, taskId);
+  },
+
+  // ==========================================
+  // «HECHA»: UNA SOLA FUNCIÓN PARA TODA LA APP
+  // ==========================================
+  // Lista, tablero, Editar tarea, Ahora, Jarvis y el modo Una Cosa pasan por aquí: misma recompensa,
+  // fecha de terminado (doneAt), estimación, repetición y aviso con «Deshacer». No abre el cierre:
+  // eso queda para «⏸️ Pausar». Devuelve { deshacer } o null.
+  marcarHecha(projectId, taskId, opciones = {}) {
+    const p = (this.state.projects || []).find(x => x.id === projectId);
+    const t = (p?.tasks || []).find(x => x.id === taskId);
+    if (!p || !t) return null;
+    if (t.column === 'victorias' && !opciones.yaMovida) return null;
+    const antes = { column: opciones.columnaAntes || (t.column === 'victorias' ? 'proximo' : t.column) };
+    const ahora = new Date().toISOString();
+    t.column = 'victorias';
+    t.doneAt = ahora;
+    t.updatedAt = ahora;
+    if (typeof this.registrarEstimacion === 'function') this.registrarEstimacion(t); // js/app/features/acompanamiento.js
+    if (this.ahoraTareaElegida && this.ahoraTareaElegida.taskId === taskId) this.ahoraTareaElegida = null;
+
+    // Repetir al terminar: queda preparada la siguiente, con la fecha movida
+    let copia = null;
+    if (t.repeat) {
+      copia = ProyectosCore.repetir(t, this.uid(), Date.now());
+      if (copia) {
+        p.tasks.push(copia);
+        if (copia.dueAt && this.backendAvailable && typeof this.scheduleBackgroundPush === 'function') {
+          this.scheduleBackgroundPush(copia.id, copia.title, copia.dueAt).catch(() => {});
+        }
+      }
+    }
+    p.updatedAt = ahora;
+    this.saveState();
+    this.enviarTarea(t, { column: 'victorias', doneAt: ahora });
+    if (copia) this.crearTareaEnServidor(p.id, copia);
+
+    if (t.isBureaucratic) {
+      this.triggerDopamineReward();
+      setTimeout(() => this.triggerDopamineReward(), 200);
+    } else {
+      this.triggerDopamineReward();
+    }
+    this.render();
+
+    const deshacer = () => {
+      t.column = antes.column;
+      delete t.doneAt;
+      t.updatedAt = new Date().toISOString();
+      if (copia) {
+        p.tasks = (p.tasks || []).filter(x => x.id !== copia.id);
+        if (typeof this.deleteOnServer === 'function') this.deleteOnServer('task', copia.id);
+      }
+      this.saveState();
+      this.enviarTarea(t, { column: antes.column, doneAt: null });
+      this.render();
+    };
+    if (!opciones.sinAviso) {
+      const titulo = String(t.title || '');
+      const corto = titulo.length > 28 ? titulo.slice(0, 28) + '…' : titulo;
+      const extra = copia ? ' · la siguiente ya está en Siguiente' : t.isBureaucratic ? ' · trámite: cuenta doble' : '';
+      this.showToast(`✓ Hecha: «${corto}»${extra}`, deshacer, 'Deshacer');
+    }
+    return { deshacer };
+  },
+
+  // Cambios de una tarea al servidor (PUT parcial). Un null quita el campo (server/store.py, TASK_CLEARABLE).
+  enviarTarea(task, campos) {
+    if (!this.backendAvailable || !task || !task.id) return;
+    fetch(`${this.API_BASE}/tasks/${task.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(campos)
+    }).catch(() => {});
+  },
+
+  crearTareaEnServidor(projectId, task) {
+    if (!this.backendAvailable) return;
+    fetch(`${this.API_BASE}/projects/${projectId}/tasks`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(task)
+    }).catch(() => {});
+  },
+
+  // ↑/↓ en «Siguiente»: orden a mano que se sincroniza (rank en la tarea)
+  moverTareaEnSiguiente(projectId, taskId, delta) {
+    const filtro = this.hacerProjectFilter && this.hacerProjectFilter !== 'all' ? this.hacerProjectFilter : null;
+    const visibles = [];
+    (this.state.projects || []).filter(p => !p.inBaul && (!filtro || p.id === filtro))
+      .forEach(p => (p.tasks || []).forEach(t => { if (t.column === 'proximo') visibles.push(t); }));
+    const cambios = ProyectosCore.mover(visibles, taskId, Number(delta));
+    const ahora = new Date().toISOString();
+    for (const t of visibles) {
+      if (cambios[t.id] === undefined) continue;
+      t.rank = cambios[t.id];
+      t.updatedAt = ahora;
+      this.enviarTarea(t, { rank: t.rank });
+    }
+    if (Object.keys(cambios).length) {
+      this.saveState();
+      this.render();
+    }
+  },
+
+  // ==========================================
+  // «ESPERANDO A…»: A QUIÉN Y CUÁNDO VOLVER A PREGUNTAR
+  // ==========================================
+  abrirEsperandoA(projectId, taskId) {
+    const p = (this.state.projects || []).find(x => x.id === projectId);
+    const t = (p?.tasks || []).find(x => x.id === taskId);
+    if (!t) return;
+    const opcion = (dias, texto) => html`<button type="button" data-on-click="${accion('guardarEsperandoA', projectId, taskId, dias)}"
+        class="min-h-[44px] px-3 rounded-xl theme-card-subtle border theme-border text-xs font-semibold">${texto}</button>`;
+    this.abrirHoja('hoja-esperando', html`
+      <div class="px-5 pt-5">
+        <h2 class="font-display font-bold text-lg">¿A quién esperas?</h2>
+        <p class="text-sm theme-text-muted mt-1 truncate">${t.title}</p>
+      </div>
+      <div class="px-5 py-4 space-y-3">
+        <input id="esperando-quien" type="text" maxlength="120" value="${t.waitingFor || ''}" placeholder="Ej: Ana, el banco, Correos"
+          aria-label="A quién esperas" class="w-full min-h-[44px] px-3 rounded-xl theme-card-subtle border theme-border text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+        <p class="text-xs font-bold">¿Cuándo vuelvo a preguntar?</p>
+        <div class="flex flex-wrap gap-2">
+          ${opcion(1, 'Mañana')}${opcion(3, 'En 3 días')}${opcion(7, 'En una semana')}${opcion(0, 'Sin fecha')}
+        </div>
+      </div>
+      <div class="px-5 pb-5 flex justify-end">
+        <button type="button" data-on-click="${accion('cerrarHoja', 'hoja-esperando')}" class="min-h-[44px] px-4 text-sm theme-text-muted">Ahora no</button>
+      </div>`, 'A quién esperas');
+    setTimeout(() => { if (typeof document !== 'undefined') document.getElementById('esperando-quien')?.focus(); }, 50);
+  },
+
+  guardarEsperandoA(projectId, taskId, dias) {
+    const p = (this.state.projects || []).find(x => x.id === projectId);
+    const t = (p?.tasks || []).find(x => x.id === taskId);
+    const quien = String(document.getElementById('esperando-quien')?.value || '').trim().slice(0, 120);
+    this.cerrarHoja('hoja-esperando');
+    if (!t) return;
+    t.waitingFor = quien || null;
+    t.followUpAt = ProyectosCore.seguimientoEnDias(dias);
+    if (t.column !== 'esperando') t.column = 'esperando';
+    t.updatedAt = new Date().toISOString();
+    this.saveState();
+    this.enviarTarea(t, { column: 'esperando', waitingFor: t.waitingFor, followUpAt: t.followUpAt });
+    // El aviso push del día de seguimiento reutiliza el de las fechas (js/app/features/correo-push.js)
+    if (t.followUpAt && this.backendAvailable && typeof this.scheduleBackgroundPush === 'function') {
+      this.scheduleBackgroundPush(t.id, `Preguntar${quien ? ' a ' + quien : ''}: ${t.title}`, t.followUpAt).catch(() => {});
+    }
+    this.render();
+    if (t.followUpAt) this.showToast(`🔔 Te lo recuerdo ${this.formatDue(t.followUpAt)}`);
+  },
+
+  // Lo que esperabas llegó: vuelve a Siguiente y se olvida el seguimiento
+  yaLlegoTarea(projectId, taskId) {
+    const p = (this.state.projects || []).find(x => x.id === projectId);
+    const t = (p?.tasks || []).find(x => x.id === taskId);
+    if (!t) return;
+    t.column = 'proximo';
+    t.waitingFor = null;
+    t.followUpAt = null;
+    t.updatedAt = new Date().toISOString();
+    this.saveState();
+    this.enviarTarea(t, { column: 'proximo', waitingFor: null, followUpAt: null });
+    this.render();
+    this.showToast('📬 De vuelta en Siguiente');
   },
 
   renderViewKanban() {
@@ -294,7 +513,7 @@ defineAppMethods({
     const columns = COLUMNAS_TAREA.filter(c => c.key !== 'congelador' || this.showIcebox);
     const totalFoco = this.tareasEnFoco();
     // «Retomar» solo tiene sentido si el proyecto lleva una semana quieto
-    const quieto = this.daysSince(project.lastActivity) >= 7;
+    const quieto = this.daysSince(this.ultimaActividadProyecto(project)) >= 7;
 
     container.innerHTML = `
       <div class="mb-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -394,23 +613,23 @@ defineAppMethods({
             ${this.renderPasosResumen(projectId, task)}
           </div>
           <div class="kanban-acciones flex items-center gap-1 transition shrink-0">
-            <button data-on-click="${accion('openEditTaskModal', projectId, task.id)}" class="w-8 h-8 rounded-lg theme-text-muted hover:text-cyan-400 text-xs" title="Editar tarea" aria-label="Editar tarea">✏️</button>
-            <button data-on-click="${accion('deleteTaskWithUndo', projectId, task.id)}" class="w-8 h-8 rounded-lg theme-text-muted hover:text-rose-400 text-xs" title="Eliminar (se puede deshacer)" aria-label="Eliminar tarea">✕</button>
+            <button data-on-click="${accion('openEditTaskModal', projectId, task.id)}" class="w-10 h-10 rounded-lg theme-text-muted hover:text-cyan-400 text-xs" title="Editar tarea" aria-label="Editar tarea">✏️</button>
+            <button data-on-click="${accion('deleteTaskWithUndo', projectId, task.id)}" class="w-10 h-10 rounded-lg theme-text-muted hover:text-rose-400 text-xs" title="Eliminar (se puede deshacer)" aria-label="Eliminar tarea">✕</button>
           </div>
         </div>
 
         <div class="flex items-center gap-1.5 flex-wrap mt-1.5">
           ${isCooling ? `<span class="text-[11px] px-1.5 rounded-full theme-card-subtle theme-text-muted" title="Sin tocar desde hace ${ageDays} días">❄️ ${ageDays} días sin tocar</span>` : ''}
-          ${task.dueAt ? `<span class="text-[11px] px-1.5 py-0.5 rounded-full ${this.isDueTodayOrBefore(task.dueAt) ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30' : 'theme-card-subtle theme-text-muted'}">📅 ${esc(this.formatDue(task.dueAt))}</span>` : ''}
+          ${this.renderChipsTarea(task)}
           ${task.isBureaucratic ? `<span class="badge-bureaucracy text-[11px] font-bold px-1.5 rounded-md" title="Trámite: cuenta doble al terminarlo">📑 Trámite</span>` : ''}
         </div>
 
         <div class="flex items-center justify-between mt-2 pt-2 border-t theme-border gap-1">
           <div class="flex items-center gap-1 min-w-0">
             <span class="text-[11px] font-mono px-1.5 py-0.5 rounded theme-card-subtle theme-text-muted" title="Tamaño">${esc(task.effort || 'M')}</span>
-            <button data-on-click="${accion('breakTaskIntoSteps', projectId, task.id)}" class="w-8 h-8 rounded-lg text-xs theme-text-muted hover:text-amber-300" title="${(task.steps || []).length ? 'Ver micro-pasos' : 'Partir en micro-pasos de 5–15 min'}" aria-label="Micro-pasos">🪄</button>
+            <button data-on-click="${accion('breakTaskIntoSteps', projectId, task.id)}" class="w-10 h-10 rounded-lg text-xs theme-text-muted hover:text-amber-300" title="${(task.steps || []).length ? 'Ver micro-pasos' : 'Partir en micro-pasos de 5–15 min'}" aria-label="Micro-pasos">🪄</button>
             <details class="task-tools" data-on-dragstart="${accion('detenerEvento', '$event')}">
-              <summary class="w-8 h-8 flex items-center justify-center rounded-lg text-xs theme-text-muted" title="Más">⋯</summary>
+              <summary class="w-10 h-10 flex items-center justify-center rounded-lg text-xs theme-text-muted" title="Más" aria-label="Más">⋯</summary>
               <div class="absolute left-2 right-2 z-20 mt-1 p-2 rounded-xl theme-card border theme-border shadow-xl flex flex-col gap-1.5">
                 <select data-on-change="${accion('moverTareaDesdeMenu', projectId, task.id, '$value')}" aria-label="Mover a" class="w-full min-h-[40px] px-2 rounded-lg theme-card-subtle border theme-border text-xs">
                   <option value="">Mover a…</option>
@@ -425,7 +644,7 @@ defineAppMethods({
             </details>
           </div>
           ${currentColumn !== 'victorias' ? `
-            <button data-on-click="${accion('moveTaskToColumn', projectId, task.id, 'victorias')}" class="min-h-[32px] px-2 rounded-lg bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500 hover:text-slate-950 text-xs font-bold transition" title="Marcar como hecha" aria-label="Marcar como hecha">✓</button>
+            <button data-on-click="${accion('marcarHecha', projectId, task.id)}" class="min-h-[40px] px-3 rounded-lg bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500 hover:text-slate-950 text-xs font-bold transition" title="Marcar como hecha" aria-label="Marcar como hecha">✓</button>
           ` : ''}
         </div>
       </div>

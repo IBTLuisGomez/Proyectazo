@@ -17,7 +17,9 @@ defineAppMethods({
             <span aria-hidden="true">🎨</span> Lienzo
           </h1>
           <p class="text-xs theme-text-muted mt-0.5">Dibuja, anota o sube un boceto. Funciona con dedo y lápiz.</p>
-          <p class="text-[11px] text-amber-300 mt-1">El dibujo se guarda solo en este dispositivo. Usa «PNG» para conservarlo en otro sitio.</p>
+          <p class="text-[11px] theme-text-muted mt-1">${this.backendAvailable
+            ? 'Se guarda solo y llega a tus otros dispositivos al sincronizar (en calidad algo menor).'
+            : 'Sin servidor, el dibujo se queda en este dispositivo. Usa «PNG» para conservarlo en otro sitio.'}</p>
         </div>
 
         <!-- Acciones de Exportación e Integración -->
@@ -51,7 +53,7 @@ defineAppMethods({
           <div class="flex items-center justify-between px-3 py-1.5 border-b border-slate-800/80 bg-slate-950/70 rounded-t-2xl cursor-grab active:cursor-grabbing text-slate-400 select-none" id="freeform-drag-handle" title="Arrastra para mover el menú por el lienzo">
             <div class="flex items-center gap-1.5 pointer-events-none">
               <span class="text-xs font-mono font-bold tracking-widest text-slate-500">⋮⋮</span>
-              <span class="text-[10px] font-mono font-semibold text-slate-300 uppercase tracking-wider">Freeform Island</span>
+              <span class="text-[10px] font-mono font-semibold text-slate-300 uppercase tracking-wider">Herramientas</span>
             </div>
             <div class="flex items-center gap-1">
               <!-- Botón de Redimensionar / Compactar -->
@@ -525,6 +527,98 @@ defineAppMethods({
       const dataUrl = this.freeform.canvas.toDataURL('image/png');
       localStorage.setItem('nexushivebrain_freeform_saved', dataUrl);
     } catch(e) {}
+    this.publicarLienzo();
+  },
+
+  // ---------------- Sincronización del Lienzo ----------------
+  // Un solo documento en state.modulos.lienzo ({ id: 'lienzo', image, notes, updatedAt }) que viaja con
+  // la sincronización de módulos (server/store.py, clean_lienzo). La imagen va en JPEG reducido para
+  // no pasar del tamaño de la sincronización; en este dispositivo se sigue guardando el PNG completo.
+  publicarLienzo(inmediato = false) {
+    clearTimeout(this._lienzoTimer);
+    const hacer = () => {
+      const doc = { id: 'lienzo', notes: (this.state.freeformNotes || []).slice(0, 40) };
+      const imagen = this.imagenLienzoParaSync();
+      if (imagen) doc.image = imagen;
+      else if (this.freeform && this.freeform.canvas) return; // demasiado grande: se queda solo aquí
+      const guardado = this.modGuardar('lienzo', doc);
+      if (guardado) this.state.lienzoVersion = guardado.updatedAt;
+    };
+    if (inmediato) hacer(); else this._lienzoTimer = setTimeout(hacer, 1500);
+  },
+
+  imagenLienzoParaSync() {
+    const origen = this.freeform && this.freeform.canvas;
+    if (!origen || typeof document === 'undefined') return null;
+    for (const [lado, calidad] of [[1400, 0.7], [1000, 0.6], [700, 0.5]]) {
+      const ratio = Math.min(1, lado / Math.max(origen.width, origen.height));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(origen.width * ratio));
+      c.height = Math.max(1, Math.round(origen.height * ratio));
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#0f172a'; // JPEG no tiene transparencia: el fondo del lienzo
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(origen, 0, 0, c.width, c.height);
+      const url = c.toDataURL('image/jpeg', calidad);
+      if (url.length < 800000) return url;
+    }
+    return null;
+  },
+
+  // Llega un Lienzo más nuevo de otro dispositivo: sustituye el de aquí (y repinta si está abierto).
+  // Si el de aquí nunca se había sincronizado, se guarda antes una copia en el Pensadero para no perderlo.
+  aplicarLienzoRemoto() {
+    const doc = (this.modDocs('lienzo') || []).find(d => d && d.id === 'lienzo' && !d.deleted);
+    if (!doc || !doc.updatedAt) return;
+    const version = this.state.lienzoVersion;
+    if (version && new Date(doc.updatedAt).getTime() <= new Date(version).getTime()) return;
+    let local = null;
+    try { local = localStorage.getItem('nexushivebrain_freeform_saved'); } catch (e) {}
+    if (!version && local && local !== doc.image) this.guardarCopiaLienzoLocal(local);
+    try {
+      if (doc.image) localStorage.setItem('nexushivebrain_freeform_saved', doc.image);
+      else localStorage.removeItem('nexushivebrain_freeform_saved');
+    } catch (e) {}
+    this.state.freeformNotes = Array.isArray(doc.notes) ? doc.notes.map(n => ({ ...n })) : [];
+    this.state.lienzoVersion = doc.updatedAt;
+    if (this.currentView === 'freeform' && this.freeform && this.freeform.ctx) {
+      if (doc.image) this.restoreCanvasFromDataUrlSinGuardar(doc.image);
+      this.renderFreeformNotes();
+    }
+  },
+
+  restoreCanvasFromDataUrlSinGuardar(dataUrl) {
+    const { ctx, width, height } = this.freeform;
+    const img = new Image();
+    img.onload = () => {
+      ctx.clearRect(0, 0, width, height);
+      this.drawFreeformGrid(ctx, width, height);
+      ctx.drawImage(img, 0, 0, width, height);
+      this.saveFreeformStateToHistory();
+    };
+    img.src = dataUrl;
+  },
+
+  guardarCopiaLienzoLocal(dataUrl) {
+    const img = new Image();
+    img.onload = () => {
+      const lado = 600;
+      const ratio = Math.min(1, lado / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width * ratio));
+      c.height = Math.max(1, Math.round(img.height * ratio));
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      if (!this.state.pensadero) this.state.pensadero = [];
+      this.state.pensadero.unshift({
+        id: this.uid(), content: 'Lienzo anterior de este dispositivo', category: 'humo_azul', cognitiveWeight: 'medio',
+        drawingData: c.toDataURL('image/jpeg', 0.8), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString()
+      });
+      this.saveState();
+    };
+    img.src = dataUrl;
   },
 
   abrirSelectorImagenLienzo() {
@@ -591,6 +685,7 @@ defineAppMethods({
     this.state.freeformNotes.push(note);
     this.saveState();
     this.renderFreeformNotes();
+    this.publicarLienzo();
   },
 
   renderFreeformNotes() {
@@ -642,6 +737,7 @@ defineAppMethods({
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       this.saveState();
+      this.publicarLienzo();
     };
 
     window.addEventListener('pointermove', onPointerMove);
@@ -653,6 +749,7 @@ defineAppMethods({
     if (note) {
       note.text = text;
       this.saveState();
+      this.publicarLienzo();
     }
   },
 
@@ -661,6 +758,7 @@ defineAppMethods({
     this.state.freeformNotes = this.state.freeformNotes.filter(n => n.id !== id);
     this.saveState();
     this.renderFreeformNotes();
+    this.publicarLienzo();
   },
 
   // --- INTEGRACIONES CON EL PENSADERO Y PROYECTOS ---
@@ -708,7 +806,7 @@ defineAppMethods({
       fetch(`${this.API_BASE}/pensadero`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content: item.content, category: 'humo_azul' })
+        body: JSON.stringify({ id: item.id, content: item.content, category: 'humo_azul', drawingData: item.drawingData })
       }).catch(() => {});
     }
 
@@ -731,7 +829,7 @@ defineAppMethods({
       title: `🎨 ${taskTitle.trim()}`,
       column: 'proximo',
       effort: 'M',
-      notes: 'El dibujo está en el Lienzo del dispositivo donde se hizo.',
+      notes: 'El dibujo está en el Lienzo.',
       createdAt: new Date().toISOString()
     };
     p.tasks.push(task);
@@ -751,7 +849,7 @@ defineAppMethods({
     if (!this.freeform.canvas) return;
     const a = document.createElement('a');
     a.href = this.freeform.canvas.toDataURL('image/png');
-    a.download = `nexushivebrain_freeform_${new Date().toISOString().slice(0, 10)}.png`;
+    a.download = `nexus-lienzo-${new Date().toISOString().slice(0, 10)}.png`;
     document.body.appendChild(a);
     a.click();
     a.remove();
