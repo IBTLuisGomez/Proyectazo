@@ -18,6 +18,7 @@
     "js/smoke-palette.js",
     "js/clasificador-reglas.js",
     "js/captura-parser.js",
+    "js/captura-universal.js",
     "js/idb-store.js",
     "js/tipos-globales.d.ts"
   ]

@@ -142,44 +142,126 @@ const CapturaParser = (() => {
     [/^(alg[uú]n d[ií]a|someday)\s*[:,\-–]\s*/i, 'humo_ceniza']
   ];
 
-  function parseTime(h, m, ampm) {
-    let hour = parseInt(h, 10);
-    const min = m ? parseInt(m, 10) : 0;
-    if (ampm) {
-      const pm = /p/i.test(ampm);
-      if (pm && hour < 12) hour += 12;
-      if (!pm && hour === 12) hour = 0;
+  // Minúsculas y sin acentos, carácter a carácter: mismas posiciones que el original, así lo que se
+  // encuentra aquí se puede recortar del texto de la persona (quitarFecha).
+  function plano(text) {
+    return String(text || '').split('').map(c => {
+      const r = c.normalize('NFD')[0].toLowerCase();
+      return r.length === 1 ? r : c;
+    }).join('');
+  }
+
+  const SEMANA = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
+  const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const RE_EN = /\ben (\d{1,3}) ?(minutos|minuto|min|horas|hora|h)\b/;
+  // «mañana» es «tomorrow» salvo en «por/de/en la mañana»
+  const RE_DIA = /(?<!\bla )\b(pasado manana|manana|hoy)\b/;
+  const RE_SEMANA = /\b(?:(?:el|este|el proximo|proximo) )?(lunes|martes|miercoles|jueves|viernes|sabado|domingo)(?: que viene)?\b/;
+  const RE_DIA_MES = new RegExp(`\\bel (?:dia )?(\\d{1,2})(?: de (${MESES.join('|')}))?\\b(?![:.]\\d)`);
+  const AMPM = '(a\\.? ?m\\.?|p\\.? ?m\\.?|am|pm)';
+  const RE_A_LAS = new RegExp(`\\b(?:a las|a la|sobre las|para las|tipo) (\\d{1,2})(?:[:.](\\d{2}))?(?: y (media|cuarto))?(?: ?${AMPM})?(?: ?(?:hrs|hr|h|horas)\\b)?`);
+  const RE_AMPM = new RegExp(`\\b(\\d{1,2})(?:[:.](\\d{2}))? ?${AMPM}(?![a-z])`);
+  const RE_HHMM = /\b(\d{1,2}):(\d{2})\b/;
+  const RE_PERIODO = /\b(?:de|por|en) la (manana|tarde|noche)\b|\b(?:al |a )?(mediodia)\b/;
+
+  /**
+   * Fecha y hora en lenguaje natural (es). Devuelve { at, partes: [[inicio, fin], …], hora } o null.
+   * - «a las 5» sin am/pm ni «de la mañana» → 17:00 (de 1 a 7 casi siempre es por la tarde).
+   * - «de la tarde/noche», «10am», «16:30», «y media».
+   * - Días: hoy, mañana, pasado mañana, lunes…domingo («el viernes» = el próximo), «el 15 (de enero)».
+   * - «por la mañana» sin «mañana» delante es hoy, no mañana.
+   * - Sin día y con la hora ya pasada → mañana.
+   */
+  function parseFecha(text, now = new Date()) {
+    const t = plano(text);
+    /** @type {Array<[number, number]>} */
+    const partes = [];
+    const tomar = m => { if (m) partes.push([m.index, m.index + m[0].length]); return m; };
+
+    const en = tomar(t.match(RE_EN));
+    if (en) {
+      const n = parseInt(en[1], 10);
+      return { at: now.getTime() + n * (en[2].startsWith('h') ? 3600000 : 60000), partes, hora: true };
     }
-    if (hour > 23 || min > 59) return null;
-    return [hour, min];
+
+    const d = new Date(now);
+    let dia = false;
+    let hoyEsEseDia = false;
+    const mDia = tomar(t.match(RE_DIA));
+    const mSemana = !mDia ? tomar(t.match(RE_SEMANA)) : null;
+    const mMes = !mDia && !mSemana ? t.match(RE_DIA_MES) : null;
+    if (mDia) {
+      dia = true;
+      d.setDate(d.getDate() + (mDia[1] === 'manana' ? 1 : mDia[1] === 'pasado manana' ? 2 : 0));
+    } else if (mSemana) {
+      dia = true;
+      const objetivo = SEMANA.indexOf(mSemana[1]);
+      // Hoy es ese día: vale hoy si la hora aún no pasó; si no, el de la semana que viene (más abajo)
+      hoyEsEseDia = objetivo === d.getDay();
+      d.setDate(d.getDate() + ((objetivo - d.getDay() + 7) % 7));
+    } else if (mMes && +mMes[1] >= 1 && +mMes[1] <= 31) {
+      tomar(mMes);
+      dia = true;
+      const mes = mMes[2] ? MESES.indexOf(mMes[2]) : d.getMonth();
+      d.setDate(1);
+      d.setMonth(mes);
+      d.setDate(+mMes[1]);
+      if (d.getTime() < new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) {
+        if (mMes[2]) d.setFullYear(d.getFullYear() + 1);
+        else { d.setDate(1); d.setMonth(d.getMonth() + 1); d.setDate(+mMes[1]); }
+      }
+    }
+
+    const mHora = tomar(t.match(RE_A_LAS)) || tomar(t.match(RE_AMPM)) || tomar(t.match(RE_HHMM));
+    const mPeriodo = tomar(t.match(RE_PERIODO));
+    const periodo = mPeriodo ? (mPeriodo[1] || mPeriodo[2]) : null;
+    /** @type {number} */
+    let h = 9;
+    let min = 0;
+    if (mHora) {
+      h = parseInt(mHora[1], 10);
+      min = mHora[2] ? parseInt(mHora[2], 10) : 0;
+      const resto = mHora.slice(3).filter(Boolean);
+      if (resto.includes('media')) min = 30;
+      if (resto.includes('cuarto')) min = 15;
+      const ampm = resto.find(x => x !== 'media' && x !== 'cuarto');
+      if (h > 23 || min > 59) return null;
+      if (ampm) {
+        const pm = ampm.startsWith('p');
+        if (pm && h < 12) h += 12;
+        if (!pm && h === 12) h = 0;
+      } else if (periodo === 'tarde' || periodo === 'noche') {
+        if (h < 12) h += 12;
+        if (h === 24) h = 0;
+      } else if (!periodo && h >= 1 && h <= 7) {
+        h += 12;
+      }
+    } else if (periodo) {
+      h = { manana: 9, tarde: 16, noche: 20, mediodia: 12 }[periodo];
+    } else if (!dia) {
+      return null;
+    }
+    d.setHours(h, min, 0, 0);
+    if (!dia && d.getTime() <= now.getTime()) d.setDate(d.getDate() + 1);
+    if (hoyEsEseDia && d.getTime() <= now.getTime()) d.setDate(d.getDate() + 7);
+    return { at: d.getTime(), partes, hora: !!(mHora || periodo) };
   }
 
   /** Detecta fecha/hora en lenguaje natural. Devuelve epoch ms o null. */
   function parseDue(text, now = new Date()) {
-    const t = normalize(text);
-    let m = t.match(/\ben (\d{1,3}) (min|minuto|minutos|hora|horas|h)\b/);
-    if (m) {
-      const n = parseInt(m[1], 10);
-      return now.getTime() + n * (m[2].startsWith('h') ? 3600000 : 60000);
-    }
-    m = t.match(/\b(hoy|manana|pasado manana)?\s*a las (\d{1,2})(?: (\d{2}))?\s*(am|pm)?\b/);
-    const dayOnly = t.match(/\b(manana|pasado manana)\b/);
-    if (m || dayOnly) {
-      const d = new Date(now);
-      const day = (m && m[1]) || (dayOnly && dayOnly[1]) || 'hoy';
-      if (day === 'manana') d.setDate(d.getDate() + 1);
-      if (day === 'pasado manana') d.setDate(d.getDate() + 2);
-      let hm = [9, 0];
-      if (m) {
-        const parsed = parseTime(m[2], m[3], m[4]);
-        if (!parsed) return null;
-        hm = parsed;
-      }
-      d.setHours(hm[0], hm[1], 0, 0);
-      if (d.getTime() <= now.getTime() && day === 'hoy') d.setDate(d.getDate() + 1);
-      return d.getTime();
-    }
-    return null;
+    const r = parseFecha(text, now);
+    return r ? r.at : null;
+  }
+
+  /** Quita del texto las palabras de fecha que parseFecha entendió («Comprar filtros mañana 10am» → «Comprar filtros»). */
+  function quitarFecha(text, now = new Date()) {
+    const original = String(text || '');
+    const r = parseFecha(original, now);
+    if (!r || !r.partes.length) return original.trim();
+    let out = original;
+    for (const [a, b] of [...r.partes].sort((x, y) => y[0] - x[0])) out = out.slice(0, a) + ' ' + out.slice(b);
+    out = out.replace(/\s+/g, ' ').replace(/\s+([,.;:!?])/g, '$1').replace(/(?:\s|,|^)(?:para|a|el|de|y|,)\s*$/i, '').replace(/^[\s,]+|[\s,]+$/g, '');
+    return out ? out.charAt(0).toUpperCase() + out.slice(1) : original.trim();
   }
 
   /**
@@ -218,7 +300,7 @@ const CapturaParser = (() => {
     return { text: t, category, projectName, amount: Number.isFinite(amount) ? amount : null, contactName, dueAt };
   }
 
-  return { normalize, classifyLocal, learn, cleanDictation, splitIdeas, separarVolcado, parseIdea, parseDue, tokens };
+  return { normalize, plano, classifyLocal, learn, cleanDictation, splitIdeas, separarVolcado, parseIdea, parseDue, parseFecha, quitarFecha, tokens };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = CapturaParser;
