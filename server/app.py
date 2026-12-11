@@ -17,6 +17,7 @@ import nexus_service
 from . import secretbox
 from .auth import UsageLimiter, Auth, AuthError, LoginRateLimiter
 from .backup import Backups
+from .calendario import CalendarioError, Suscripciones
 from .clientlog import ClientLog
 from .db import Database
 from .push import Push
@@ -39,7 +40,7 @@ class HttpError(Exception):
 class Context:
     """Estado compartido del servidor (se inyecta en el manejador)."""
 
-    def __init__(self, db, push, allowed_origins):
+    def __init__(self, db, push, allowed_origins, box=None):
         self.db = db
         self.store = Store(db)
         self.auth = Auth(db)
@@ -51,6 +52,7 @@ class Context:
         self.notas_limiter = UsageLimiter(int(os.getenv("NEXUS_NOTAS_PER_MINUTE", "120")), int(os.getenv("NEXUS_NOTAS_PER_DAY", "20000")))
         self.ai_limiter = UsageLimiter(int(os.getenv("NEXUS_AI_PER_MINUTE", "20")), int(os.getenv("NEXUS_AI_PER_DAY", "400")))
         self.allowed_origins = {o.strip() for o in allowed_origins.split(",") if o.strip()}
+        self.calendarios = Suscripciones(db, box if box is not None else secretbox.from_env())
 
     def owner_id(self):
         """El dueño del servidor (el usuario inicial). Hay columna `role` desde el esquema 4; antes era el id más bajo."""
@@ -478,6 +480,36 @@ def notas_item_update(h, user, id, item, body, **_):
     if not h.ctx.notas_limiter.allow(user["id"]):
         return 429, NOTAS_LIMITE
     return 200, h.ctx.store.update_nota_item(user["id"], id, item, body)
+
+
+# ---------------- Agenda: suscripción por dirección iCal (solo lectura) ----------------
+# La dirección es un secreto: se guarda cifrada y nunca vuelve al cliente.
+@route("GET", "/api/agenda/suscripcion")
+def agenda_suscripcion(h, user, **_):
+    return 200, h.ctx.calendarios.estado(user["id"])
+
+
+@route("PUT", "/api/agenda/suscripcion")
+def agenda_suscribir(h, user, body, **_):
+    try:
+        return 200, h.ctx.calendarios.guardar(user["id"], body.get("url"))
+    except CalendarioError as e:
+        return 400, {"error": str(e)}
+
+
+@route("POST", "/api/agenda/suscripcion/quitar")  # POST: hace falta red (no va a la cola de borrados sin conexión)
+def agenda_desuscribir(h, user, **_):
+    h.ctx.calendarios.quitar(user["id"])
+    return 204, None
+
+
+@route("POST", "/api/agenda/suscripcion/leer")
+def agenda_leer(h, user, **_):
+    try:
+        ics = h.ctx.calendarios.leer(user["id"])
+    except CalendarioError as e:
+        return 502, {"error": str(e)}
+    return (200, {"ics": ics}) if ics is not None else (204, None)
 
 
 @route("GET", "/api/push/public-key")

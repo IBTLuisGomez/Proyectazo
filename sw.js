@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nexus-orb-v3.45';
+const CACHE_NAME = 'nexus-orb-v3.46';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -15,6 +15,7 @@ const ASSETS_TO_CACHE = [
   './js/captura-parser.js',
   './js/captura-universal.js',
   './js/notas-core.js',
+  './js/keep-import.js',
   './js/foco-core.js',
   './js/pasos-core.js',
   './js/proyectos-core.js',
