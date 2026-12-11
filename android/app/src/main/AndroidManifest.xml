@@ -97,6 +97,48 @@
                 android:resource="@xml/widget_ahora_info" />
         </receiver>
 
+        <!-- Módulos opcionales: Hábitos y Agenda -->
+        <receiver
+            android:name=".notas.HabitosWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_habitos_nombre">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_habitos_info" />
+        </receiver>
+
+        <receiver
+            android:name=".notas.AgendaWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_agenda_nombre">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_agenda_info" />
+        </receiver>
+
+        <service
+            android:name=".notas.HabitosWidgetService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+        <!-- Mosaico «Soltar» en Ajustes rápidos (bajar la cortina → tocar → apuntar) -->
+        <service
+            android:name=".notas.SoltarTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_soltar"
+            android:label="@string/tile_soltar_nombre"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <service
             android:name=".notas.NotasWidgetService"
             android:exported="false"

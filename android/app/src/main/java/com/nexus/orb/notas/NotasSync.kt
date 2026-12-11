@@ -2,6 +2,7 @@ package com.nexus.orb.notas
 
 import android.content.BroadcastReceiver
 import android.content.Context
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -17,6 +18,7 @@ object NotasSync {
     private val executor = Executors.newSingleThreadExecutor()
     private const val CONNECT_TIMEOUT_MS = 4000
     private const val READ_TIMEOUT_MS = 5000
+    private const val MODULOS_CADA_MS = 15 * 60 * 1000L
 
     /**
      * Lanza la sincronización en segundo plano y repinta los widgets al terminar.
@@ -27,6 +29,8 @@ object NotasSync {
         executor.execute {
             try {
                 if (sync(app)) NotasWidgets.refreshAll(app)
+                // Hábitos y Agenda se repintan siempre: lo marcado se ve ya aunque no haya red
+                ModulosWidgets.refrescarTodo(app)
             } catch (e: Exception) {
                 // Sin red o respuesta inesperada: se reintenta en la siguiente actualización del widget
             } finally {
@@ -52,6 +56,12 @@ object NotasSync {
                 // El servidor ignora un segundo envío con el mismo id: reintentar no duplica
                 "pensamiento" -> request("POST", "$base/pensadero", token,
                     JSONObject().put("id", op.optString("id")).put("content", op.optString("text")))
+                // Widget de hábitos: el documento entero con la marca; el servidor mezcla las marcas día a día
+                ModulosStore.OP_HABITO -> ModulosStore.docParaEnviar(context, op)?.let { doc ->
+                    request("POST", "$base/sync", token,
+                        JSONObject().put("modulos", JSONObject().put("habits", JSONArray().put(doc))))
+                        .also { (code, body) -> if (code == 200 && body != null) ModulosStore.guardarDesdeServidor(context, body) }
+                } ?: (404 to null)
                 else -> 400 to null
             }.first
             when {
@@ -60,6 +70,13 @@ object NotasSync {
                 // Sesión caducada, sin red o servidor caído: se conserva para más tarde
                 else -> return false
             }
+        }
+
+        // Con un widget de Hábitos o Agenda puesto, traer también los módulos (como mucho cada 15 min)
+        if (ModulosWidgets.hayAlguno(context) &&
+            System.currentTimeMillis() - ModulosStore.ultimaDescarga(context) > MODULOS_CADA_MS) {
+            val (code, body) = request("GET", "$base/sync", token, null)
+            if (code == 200 && body != null) ModulosStore.guardarDesdeServidor(context, body)
         }
 
         val (status, body) = request("GET", "$base/notas", token, null)

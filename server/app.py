@@ -462,6 +462,8 @@ def notas_save(h, user, body, **_):
 
 @route("DELETE", "/api/notas/{id}")
 def notas_delete(h, user, id, **_):
+    if not h.ctx.notas_limiter.allow(user["id"]):
+        return 429, NOTAS_LIMITE
     h.ctx.store.delete_nota(user["id"], id)
     return 204, None
 

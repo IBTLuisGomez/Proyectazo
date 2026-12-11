@@ -50,6 +50,55 @@
     <string name="widget_ahora_energia_alta">energía alta</string>
     <string name="widget_ahora_antiguo">Propuesta de las %1$s: abre la app para ponerla al día</string>
 
+    <!-- Widget «Hábitos de hoy» (módulo Hábitos) -->
+    <string name="widget_habitos_nombre">Hábitos de hoy</string>
+    <string name="widget_habitos_titulo">🌱 Hábitos de hoy</string>
+    <string name="widget_habitos_descripcion">Lo que toca hoy, con casilla: márcalo sin abrir la app. La racha se ve al lado.</string>
+    <string name="widget_habitos_abrir">Abrir Hábitos en Nexus</string>
+    <string name="widget_habitos_empieza">Toca uno al hacerlo</string>
+    <string name="widget_habitos_todo">Todo lo de hoy, hecho 🎉</string>
+    <plurals name="widget_habitos_hechos">
+        <item quantity="one">%d hecho hoy</item>
+        <item quantity="other">%d hechos hoy</item>
+    </plurals>
+    <plurals name="widget_habitos_dias">
+        <item quantity="one">%d día</item>
+        <item quantity="other">%d días</item>
+    </plurals>
+    <plurals name="widget_habitos_semanas">
+        <item quantity="one">%d semana</item>
+        <item quantity="other">%d semanas</item>
+    </plurals>
+    <string name="widget_habitos_sin_datos">Abre Nexus una vez para ver aquí tus hábitos.</string>
+    <string name="widget_habitos_vacio">Hoy no toca ningún hábito. Toca para verlos.</string>
+    <string name="widget_habitos_apagado">Hábitos está apagado. Enciéndelo en Ajustes → Módulos.</string>
+    <string name="widget_habitos_med_discreta">💊 Medicación</string>
+    <string name="widget_habitos_discreto">🌱 Recordatorio</string>
+
+    <!-- Widget «Lo próximo» (módulo Agenda) -->
+    <string name="widget_agenda_nombre">Lo próximo</string>
+    <string name="widget_agenda_etiqueta">🗓️ Lo próximo</string>
+    <string name="widget_agenda_descripcion">Lo que tienes ahora o lo siguiente de tu agenda, con cuánto falta.</string>
+    <string name="widget_agenda_abrir">Abrir la Agenda en Nexus</string>
+    <string name="widget_agenda_sin_datos">Abre Nexus una vez para ver aquí tu agenda.</string>
+    <string name="widget_agenda_apagado">Agenda está apagada. Enciéndela en Ajustes → Módulos.</string>
+    <string name="widget_agenda_libre">Nada más en la agenda esta semana.</string>
+    <string name="widget_agenda_ahora">🗓️ Ahora mismo</string>
+    <string name="widget_agenda_hasta">Hasta las %1$s</string>
+    <string name="widget_agenda_despues">Después: %1$s %2$s</string>
+    <string name="widget_agenda_en_min">En %1$d min (a las %2$s)</string>
+    <string name="widget_agenda_a_las">A las %1$s · faltan %2$s</string>
+    <string name="widget_agenda_manana">Mañana a las %1$s</string>
+    <string name="widget_agenda_util">Te quedan %1$d min para lo tuyo antes de prepararte</string>
+    <string name="widget_agenda_todo_el_dia">Hoy todo el día: %1$s</string>
+    <string name="widget_agenda_hoy_todo">Hoy, todo el día</string>
+    <string name="widget_agenda_min">%1$d min</string>
+    <string name="widget_agenda_h">%1$d h</string>
+    <string name="widget_agenda_h_min">%1$d h %2$d min</string>
+
+    <!-- Mosaico de Ajustes rápidos -->
+    <string name="tile_soltar_nombre">Soltar en Nexus</string>
+
     <!-- Conexión con el servidor (MainActivity) -->
     <string name="servidor_titulo">¿Dónde está tu Nexus?</string>
     <string name="servidor_bienvenida">Escribe la dirección de tu servidor Nexus. Te la da quien lo instaló o la ves en tu PC al abrir Nexus (por ejemplo https://nexus.midominio.com o 192.168.1.20:8000).</string>

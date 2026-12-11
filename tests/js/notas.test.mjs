@@ -180,3 +180,68 @@ test('casos de mezcla compartidos con el servidor (tests/notas_mezcla_casos.json
     }
   }
 });
+
+// ---------------- Ronda 2 y funciones de Keep (papelera, reordenar, copia, tope de pendientes) ----------------
+test('podarItems: el tope cuenta solo los vivos y las marcas antiguas se limpian', () => {
+  const ref = '2026-06-01T00:00:00.000Z';
+  const marcas = Array.from({ length: 600 }, (_, i) => ({ id: `m${i}`, text: '', done: false, deleted: true, updatedAt: '2026-01-01T00:00:00.000Z' }));
+  const vivos = Array.from({ length: 3 }, (_, i) => ({ id: `v${i}`, text: `x${i}`, done: false, updatedAt: ref }));
+  const out = NotasCore.podarItems([...marcas, ...vivos], ref);
+  assert.deepEqual(out.map(i => i.id), ['v0', 'v1', 'v2']); // lo nuevo, al final, ya no se pierde
+  const muchos = Array.from({ length: 510 }, (_, i) => ({ id: `w${i}`, text: 'a', done: false, updatedAt: ref }));
+  assert.equal(NotasCore.podarItems(muchos, ref).length, NotasCore.MAX_ITEMS);
+});
+
+test('estaLlena y anadirTexto respetan el tope de pendientes vivos', () => {
+  const n = NotasCore.crear({ title: 'L', items: Array.from({ length: NotasCore.MAX_ITEMS }, (_, i) => `p${i}`) }, T1);
+  assert.equal(NotasCore.estaLlena(n), true);
+  assert.equal(NotasCore.anadirTexto(n, 'uno más', T2), false);
+  NotasCore.marcarBorrado(n.items[0], T2);
+  assert.equal(NotasCore.estaLlena(n), false);
+  assert.equal(NotasCore.anadirTexto(n, 'uno más', T2), true);
+});
+
+test('papelera: borrar la guarda 7 días con su contenido, recuperar la devuelve y luego se borra sola', () => {
+  const n = lista();
+  NotasCore.aPapelera(n, T2);
+  assert.equal(NotasCore.enPapelera(n), true);
+  assert.equal(NotasCore.visibles([n]).length, 0);
+  assert.equal(NotasCore.papelera([n]).length, 1);
+  assert.equal(n.items.length, 2); // conserva el contenido mientras está en la papelera
+  assert.equal(NotasCore.diasEnPapelera(n, T3), 7);
+  NotasCore.sacarDePapelera(n, T3);
+  assert.equal(NotasCore.visibles([n]).length, 1);
+  NotasCore.aPapelera(n, '2026-01-01T00:00:00.000Z');
+  assert.equal(NotasCore.vaciarCaducadas([n], '2026-01-05T00:00:00.000Z').length, 0);
+  assert.equal(NotasCore.vaciarCaducadas([n], '2026-01-09T00:00:00.000Z').length, 1);
+  assert.equal(n.deleted, true);
+  assert.equal(n.title, '');
+  assert.deepEqual(n.items, []);
+});
+
+test('moverItem y moverItemUnPuesto cambian el orden y lo marcan como cambio de la nota', () => {
+  const n = lista();
+  n.items.push({ id: 'c', text: 'Huevos', done: false, updatedAt: T1 });
+  assert.equal(NotasCore.moverItem(n, 'c', 'a', false, T2), true);
+  assert.deepEqual(n.items.map(i => i.id), ['c', 'a', 'b']);
+  assert.equal(n.metaAt, T2);
+  assert.equal(NotasCore.moverItemUnPuesto(n, 'c', 1, T3), true);
+  assert.deepEqual(n.items.map(i => i.id), ['a', 'c', 'b']);
+  assert.equal(NotasCore.moverItemUnPuesto(n, 'a', -1, T3), false); // ya es el primero
+  // El orden viaja: la versión con el orden más nuevo gana
+  const otra = lista();
+  assert.deepEqual(NotasCore.mezclar(otra, n).items.map(i => i.id), ['a', 'c', 'b']);
+});
+
+test('duplicar: copia título, color y pendientes con ids nuevos, sin fijar', () => {
+  const n = lista({ color: 'menta', pinned: true, labels: ['casa'] });
+  n.items[1].done = true;
+  const copia = NotasCore.duplicar(n, T2);
+  assert.notEqual(copia.id, n.id);
+  assert.equal(copia.title, 'Compras');
+  assert.equal(copia.color, 'menta');
+  assert.equal(copia.pinned, false);
+  assert.deepEqual(copia.labels, ['casa']);
+  assert.deepEqual(copia.items.map(i => [i.text, i.done]), [['Pan', false], ['Leche', true]]);
+  assert.ok(copia.items.every(i => !['a', 'b'].includes(i.id)));
+});
