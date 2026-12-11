@@ -131,3 +131,9 @@ html.theme-light .on-light.text-slate-400 { color: #475569 !important; }
 .nota-color .text-slate-400 { opacity: 0.85; }
 .nota-color select option { color: #0f172a; }
 .theme-light .nota-color { background-image: linear-gradient(rgba(var(--nota-rgb), 0.22), rgba(var(--nota-rgb), 0.22)) !important; color: #0f172a !important; }
+
+/* Listas y notas: el título de la tarjeta es el botón que la abre y su ::after cubre la tarjeta entera
+   (la tarjeta no puede ser un botón porque lleva casillas dentro; las casillas van por encima con z-10) */
+.nota-abrir { outline: none; }
+.nota-abrir::after { content: ''; position: absolute; inset: 0; border-radius: 1rem; }
+.nota-abrir:focus-visible::after { outline: 2px solid #22d3ee; outline-offset: 2px; }

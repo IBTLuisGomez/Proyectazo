@@ -793,12 +793,16 @@ defineAppMethods({
           const vivos = NotasCore.itemsVivos(lista);
           const item = vivos.find(i => i.text.trim().toLowerCase() === buscado) || vivos.find(i => i.text.toLowerCase().includes(buscado));
           if (!item) return fail(`No encuentro "${str(input.elemento)}" en ${lista.title}.`);
-          item.deleted = true;
-          item.updatedAt = new Date().toISOString();
+          // Como quitarItemsNota: solo queda la marca, sin el texto; el texto vive en memoria para el Deshacer
+          const texto = item.text;
+          NotasCore.marcarBorrado(item);
           this.notaCambiada(lista);
           this.refrescarNotas();
-          this.jarvisPoderDeshacer(`Quitado de ${lista.title}: ${item.text}`, () => this.jarvisRestaurarItems(lista, [item], 'deleted', false));
-          return ok(`Quitado de ${lista.title}: ${item.text}`);
+          this.jarvisPoderDeshacer(`Quitado de ${lista.title}: ${texto}`, () => {
+            item.text = texto;
+            this.jarvisRestaurarItems(lista, [item], 'deleted', false);
+          });
+          return ok(`Quitado de ${lista.title}: ${texto}`);
         }
         case 'quitar_evento': {
           if (!this.moduloActivo('agenda')) return fail('El módulo Agenda está apagado. Se enciende en Repasar → Ajustes → Módulos.');
@@ -1004,7 +1008,7 @@ defineAppMethods({
           const archivar = call.name === 'archivar_lista';
           const valor = (archivar ? input.archivar : input.fijar) !== false;
           const n = str(input.lista, 300).toLowerCase();
-          const todas = (this.listaNotas() || []).filter(x => x && !x.deleted && !x.inBaul && x.kind === 'lista');
+          const todas = (this.listaNotas() || []).filter(x => x && !x.deleted && !x.trashedAt && !x.inBaul && x.kind === 'lista');
           const lista = n && (todas.find(x => String(x.title || '').toLowerCase() === n) || todas.find(x => String(x.title || '').toLowerCase().includes(n)));
           if (!lista) return fail(`No existe la lista "${str(input.lista)}".`);
           const campo = archivar ? 'archived' : 'pinned';

@@ -42,6 +42,28 @@
       "remota": {"id": "n1", "kind": "lista", "title": "", "text": "", "pinned": false, "archived": false, "deleted": true,
         "createdAt": "2026-01-01T10:00:00.000Z", "updatedAt": "2026-01-01T11:00:00.000Z", "metaAt": "2026-01-01T11:00:00.000Z", "items": []},
       "esperado": {"pinned": false, "deleted": true, "items": []}
+    },
+    {
+      "nombre": "las marcas de borrado de más de 30 días (desde el último cambio de la nota) se limpian",
+      "local": {"id": "n1", "kind": "lista", "title": "Compra", "text": "", "pinned": false, "archived": false, "deleted": false,
+        "createdAt": "2026-01-01T10:00:00.000Z", "updatedAt": "2026-03-01T10:00:00.000Z", "metaAt": "2026-01-01T10:00:00.000Z",
+        "items": [{"id": "x", "text": "", "done": false, "deleted": true, "updatedAt": "2026-01-01T10:00:00.000Z"},
+                  {"id": "y", "text": "", "done": false, "deleted": true, "updatedAt": "2026-02-20T10:00:00.000Z"},
+                  {"id": "a", "text": "Pan", "done": false, "updatedAt": "2026-03-01T10:00:00.000Z"}]},
+      "remota": {"id": "n1", "kind": "lista", "title": "Compra", "text": "", "pinned": false, "archived": false, "deleted": false,
+        "createdAt": "2026-01-01T10:00:00.000Z", "updatedAt": "2026-01-01T10:00:00.000Z", "metaAt": "2026-01-01T10:00:00.000Z",
+        "items": [{"id": "x", "text": "", "done": false, "deleted": true, "updatedAt": "2026-01-01T10:00:00.000Z"}]},
+      "esperado": {"items": [["y", "", false, true], ["a", "Pan", false, false]]}
+    },
+    {
+      "nombre": "la papelera la decide la versión más nueva",
+      "local": {"id": "n1", "kind": "lista", "title": "Compra", "text": "", "pinned": false, "archived": false, "deleted": false,
+        "createdAt": "2026-01-01T10:00:00.000Z", "updatedAt": "2026-01-02T10:00:00.000Z", "metaAt": "2026-01-02T10:00:00.000Z",
+        "trashedAt": "2026-01-02T10:00:00.000Z", "items": [{"id": "a", "text": "Pan", "done": false, "updatedAt": "2026-01-01T10:00:00.000Z"}]},
+      "remota": {"id": "n1", "kind": "lista", "title": "Compra", "text": "", "pinned": false, "archived": false, "deleted": false,
+        "createdAt": "2026-01-01T10:00:00.000Z", "updatedAt": "2026-01-03T10:00:00.000Z", "metaAt": "2026-01-03T10:00:00.000Z",
+        "items": [{"id": "a", "text": "Pan", "done": false, "updatedAt": "2026-01-01T10:00:00.000Z"}]},
+      "esperado": {"trashedAt": null, "items": [["a", "Pan", false, false]]}
     }
   ]
 }
