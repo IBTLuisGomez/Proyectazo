@@ -6,14 +6,14 @@ Recomendación: **empieza solo con Calendar**. Leer Gmail usa un permiso *restri
 
 ## 1. Proyecto
 1. Entra en <https://console.cloud.google.com/> con la cuenta cuyo calendario quieres usar.
-2. Selector de proyectos → **Proyecto nuevo** → `hive-brain` → Crear, y selecciónalo.
+2. Selector de proyectos → **Proyecto nuevo** → `nexus` → Crear, y selecciónalo.
 
 ## 2. Activar la API
 **APIs y servicios → Biblioteca** → *Google Calendar API* → **Habilitar**. (*Gmail API* solo si más adelante quieres leer correo.)
 
 ## 3. Pantalla de consentimiento
 En **Google Auth Platform** (o «Pantalla de consentimiento de OAuth»):
-1. **Información de la app:** nombre `Hive Brain` y tu correo.
+1. **Información de la app:** nombre `Nexus` y tu correo.
 2. **Público:**
    - Si te ofrece modo **Personal**, úsalo si solo tú vas a entrar: no pide verificación ni muestra la pantalla de «app no verificada». No se puede convertir después a otro tipo.
    - Si no, elige **Externo** y añádete en **Usuarios de prueba**. *Interno* solo existe en Google Workspace.
@@ -29,7 +29,7 @@ En **Acceso a los datos → Agregar permisos**:
 No añadas `gmail.readonly` por ahora.
 
 ## 5. Credenciales
-**Clientes → Crear cliente → Aplicación web**, nombre `hive-brain-web`. En **URIs de redireccionamiento autorizados**:
+**Clientes → Crear cliente → Aplicación web**, nombre `nexus-web`. En **URIs de redireccionamiento autorizados**:
 
 ```
 http://localhost:8080/api/google/callback
@@ -66,6 +66,21 @@ Empieza en Prueba. Cuando funcione, pásalo a producción para no reconectar cad
 - «Client ID listo en `.env`».
 - Qué modo quedó: Personal, Prueba o Producción.
 - El dominio, si ya lo hay.
+
+## 9. Cómo encaja la Agenda de Nexus con Google Calendar
+Para cuando se programe la conexión (estudio en el hilo de integraciones). Los eventos de la Agenda ya guardan lo mismo que la API de Google, así que no hará falta migrar nada:
+
+| Agenda (`events`) | Google Calendar API (`Event`) |
+|---|---|
+| `title`, `place`, `nota` | `summary`, `location`, `description` |
+| `start`, `end` (ISO UTC) + `allDay` | `start.dateTime` / `start.date` (todo el día), igual con `end` |
+| `rrule` (sin el prefijo) | `recurrence: ["RRULE:…"]` |
+| `exdates` (inicios quitados de la serie) | `recurrence: ["EXDATE:…"]` o instancias `cancelled` |
+| `free: true` | `transparency: "transparent"` |
+| `tipo: 'bloque'` (bloques de foco que agenda Nexus) | `eventType: "focusTime"` |
+| `origin` (nombre del calendario) | `organizer.displayName` / calendario de origen |
+
+Una fecha cambiada «solo esta» se guarda como evento suelto y la serie recibe esa fecha en `exdates`; en Google sería una instancia con `recurringEventId`. Al sincronizar habría que añadir un campo `gcalId` para no duplicar.
 
 ## Errores comunes
 

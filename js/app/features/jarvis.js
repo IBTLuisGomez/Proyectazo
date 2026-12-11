@@ -435,6 +435,37 @@ defineAppMethods({
   },
 
   // Contexto que acompaña a cada mensaje del usuario. Breve: Jarvis pide más con ver_tareas.
+  // La agenda se le enseña a Nexus solo con el módulo encendido y «Compartir la agenda con Nexus» sin apagar
+  jarvisAgendaCompartida() {
+    return this.moduloActivo('agenda') && this.state?.settings?.agenda?.nexus !== false;
+  },
+
+  // Fecha y hora locales para Nexus (en ISO UTC un evento de todo el día del 12 salía como del 11)
+  jarvisFechaEvento(e) {
+    const dia = new Date(e.start).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+    if (e.allDay) return `${dia} (todo el día)`;
+    return `${dia}, ${AgendaCore.hora(e.start)} a ${AgendaCore.hora(e.end)}`;
+  },
+
+  // Evento futuro por título: exacto primero, después por coincidencia parcial. Incluye fechas de series.
+  jarvisBuscarEvento(titulo) {
+    const n = String(titulo || '').trim().toLowerCase();
+    const futuros = AgendaCore.proximos(this.modVivos('events'), Date.now(), 90);
+    return (n && (futuros.find(e => e.title.toLowerCase() === n) || futuros.find(e => e.title.toLowerCase().includes(n)))) || null;
+  },
+
+  // Aplica un plan de AgendaCore y deja «Deshacer» en el chat
+  jarvisPlanAgenda(plan, texto) {
+    plan.guardar.forEach(d => this.modGuardar('events', d));
+    plan.borrar.forEach(id => this.modBorrar('events', id));
+    if (this.programarAvisosAgenda) this.programarAvisosAgenda();
+    this.jarvisPoderDeshacer(texto, () => {
+      plan.previo.forEach(d => this.modGuardar('events', { ...d, deleted: false }));
+      if (plan.creado) this.modBorrar('events', plan.creado.id);
+      if (this.programarAvisosAgenda) this.programarAvisosAgenda();
+    });
+  },
+
   jarvisContext(full = true) {
     const now = new Date();
     const projects = (this.state.projects || []).filter(p => !p.inBaul);
@@ -467,9 +498,12 @@ defineAppMethods({
       }
       if (this.moduloActivo('personas')) lines.push(`Personas: ${nombres('people')}`);
       if (this.moduloActivo('finanzas')) lines.push(`Finanzas rápidas: encendido${this.gastosVisiblesParaNexus && this.gastosVisiblesParaNexus() ? '' : ' (puedes apuntar gastos, pero no ver importes)'}`);
-      if ((this.moduloActivo('agenda') && this.state?.settings?.agenda?.nexus !== false)) {
+      if (this.jarvisAgendaCompartida()) {
         const hoy = AgendaCore.proximos(this.modVivos('events'), Date.now(), 1).slice(0, 5);
         lines.push(`Agenda de hoy: ${hoy.map(e => `${e.title}${e.allDay ? '' : ` ${AgendaCore.hora(e.start)}`}`).join('; ') || 'nada'}`);
+      } else if (this.moduloActivo('agenda')) {
+        // Apagar «Compartir con Nexus» quita la lectura, no la escritura: puede seguir apuntando citas
+        lines.push('Agenda: encendida (la persona prefiere que no la veas; sí puedes apuntar citas con apuntar_evento)');
       }
     }
     const memory = jarvisRead(jarvisClave(JARVIS.MEMORY_KEY), []);
@@ -776,15 +810,16 @@ defineAppMethods({
         }
         case 'apuntar_evento': {
           if (!this.moduloActivo('agenda')) return fail('El módulo Agenda está apagado. Se enciende en Repasar → Ajustes → Módulos.');
-          const evento = this.guardarEvento({ title: str(input.titulo, 120), start: input.cuando, minutos: Number(input.minutos) });
+          const repite = ['dia', 'laborables', 'semana', 'mes', 'mesdia', 'anio'].includes(input.repite) ? input.repite : '';
+          const evento = this.guardarEvento({ title: str(input.titulo, 120), start: input.cuando, minutos: Number(input.minutos), repite });
           return evento ? ok(`En la agenda: ${evento.title}, ${this.formatDue(evento.start)}.`) : fail('Falta el título o la fecha no es válida.');
         }
         case 'ver_agenda': {
           if (!this.moduloActivo('agenda')) return fail('El módulo Agenda está apagado. Se enciende en Repasar → Ajustes → Módulos.');
-          if (!(this.moduloActivo('agenda') && this.state?.settings?.agenda?.nexus !== false)) return fail('La persona pidió que Nexus no vea su agenda (se cambia en la ficha Agenda).');
+          if (!this.jarvisAgendaCompartida()) return fail('La persona pidió que Nexus no vea su agenda (se cambia en la ficha Agenda).');
           const dias = Math.min(30, Math.max(1, Math.round(Number(input.dias)) || 7));
           const lista = AgendaCore.proximos(this.modVivos('events'), Date.now(), dias).slice(0, 30);
-          return ok(lista.map(e => `${e.title}: ${e.allDay ? `${e.start.slice(0, 10)} (todo el día)` : `${e.start} a ${e.end}`}`).join('\n') || `Nada en ${dias} ${dias === 1 ? 'día' : 'días'}.`);
+          return ok(lista.map(e => `${e.title}: ${this.jarvisFechaEvento(e)}${e.place ? ` (${e.place})` : ''}${e.rrule ? `, ${AgendaCore.textoRepite(e.rrule).toLowerCase()}` : ''}`).join('\n') || `Nada en ${dias} ${dias === 1 ? 'día' : 'días'}.`);
         }
         // Fases 53 a 57: terminar tareas y consultar lo que ya hay, sin abrir la app
         case 'completar_tarea': {
@@ -905,20 +940,38 @@ defineAppMethods({
         }
         case 'quitar_evento': {
           if (!this.moduloActivo('agenda')) return fail('El módulo Agenda está apagado. Se enciende en Repasar → Ajustes → Módulos.');
-          if (!(this.moduloActivo('agenda') && this.state?.settings?.agenda?.nexus !== false)) return fail('La persona pidió que Nexus no vea su agenda (se cambia en la ficha Agenda).');
-          const n = str(input.titulo, 120).toLowerCase();
-          const futuros = AgendaCore.proximos(this.modVivos('events'), Date.now(), 90);
-          const evento = n && (futuros.find(e => e.title.toLowerCase() === n) || futuros.find(e => e.title.toLowerCase().includes(n)));
+          if (!this.jarvisAgendaCompartida()) return fail('La persona pidió que Nexus no vea su agenda (se cambia en la ficha Agenda).');
+          const evento = this.jarvisBuscarEvento(str(input.titulo, 120));
           if (!evento) return fail(`No encuentro "${str(input.titulo)}" en la agenda.`);
           // Sin el aviso de borrarEvento: quedaría detrás del panel. Se deshace desde el chat.
-          const copiaEvento = { ...evento };
-          this.modBorrar('events', evento.id);
-          if (this.programarAvisosAgenda) this.programarAvisosAgenda();
-          this.jarvisPoderDeshacer(`Quitado de la agenda: ${copiaEvento.title}`, () => {
-            this.modGuardar('events', { ...copiaEvento, deleted: false });
-            if (this.programarAvisosAgenda) this.programarAvisosAgenda();
-          });
-          return ok(`Quitado de la agenda: ${evento.title} (${this.formatDue(evento.start)}).`);
+          // Lo importado se oculta (si no, vuelve al reimportar) y en una serie solo se quita esa fecha.
+          const plan = AgendaCore.planQuitar(this.modVivos('events'), evento);
+          if (!plan) return fail(`No encuentro "${str(input.titulo)}" en la agenda.`);
+          this.jarvisPlanAgenda(plan, `Quitado de la agenda: ${evento.title}`);
+          return ok(`Quitado de la agenda: ${evento.title} (${this.jarvisFechaEvento(evento)}${evento.serie ? ', solo ese día; el resto de la serie sigue' : ''}).`);
+        }
+        case 'mover_evento': {
+          if (!this.moduloActivo('agenda')) return fail('El módulo Agenda está apagado. Se enciende en Repasar → Ajustes → Módulos.');
+          if (!this.jarvisAgendaCompartida()) return fail('La persona pidió que Nexus no vea su agenda (se cambia en la ficha Agenda).');
+          const evento = this.jarvisBuscarEvento(str(input.titulo, 120));
+          if (!evento) return fail(`No encuentro "${str(input.titulo)}" en la agenda.`);
+          let ini = new Date(input.cuando).getTime();
+          if (!Number.isFinite(ini)) return fail('La nueva fecha no es válida. Envíala en ISO 8601 con zona horaria.');
+          const antes = new Date(evento.end).getTime() - new Date(evento.start).getTime();
+          if (evento.allDay) ini = new Date(ini).setHours(0, 0, 0, 0);
+          const dura = !evento.allDay && Number(input.minutos) > 0 ? Math.min(24 * 60, Number(input.minutos)) * 60000 : antes;
+          const cambios = { start: new Date(ini).toISOString(), end: new Date(ini + dura).toISOString() };
+          const docs = this.modVivos('events');
+          let plan;
+          if (evento.serie) plan = AgendaCore.planSoloEste(docs, evento, AgendaCore.crear({ ...evento, ...cambios, rrule: '' }));
+          else {
+            const previo = docs.find(d => d.id === evento.id);
+            plan = previo && { guardar: [{ ...previo, ...cambios, ...(previo.origin ? { editado: true } : {}) }], borrar: [], previo: [previo] };
+          }
+          if (!plan) return fail(`No encuentro "${str(input.titulo)}" en la agenda.`);
+          const movido = { ...evento, ...cambios };
+          this.jarvisPlanAgenda(plan, `Movido: ${evento.title}`);
+          return ok(`Movido: ${evento.title}, ahora ${this.jarvisFechaEvento(movido)}${evento.serie ? ' (solo esa fecha; el resto de la serie no cambia)' : ''}.`);
         }
         case 'ver_energia': {
           const porDia = new Map(this.modVivos('energy').map(d => [d.id, d.level]));
@@ -972,7 +1025,7 @@ defineAppMethods({
         }
         case 'tiempo_libre': {
           if (!this.moduloActivo('agenda')) return fail('El módulo Agenda está apagado. Se enciende en Repasar → Ajustes → Módulos.');
-          if (!(this.moduloActivo('agenda') && this.state?.settings?.agenda?.nexus !== false)) return fail('La persona pidió que Nexus no vea su agenda (se cambia en la ficha Agenda).');
+          if (!this.jarvisAgendaCompartida()) return fail('La persona pidió que Nexus no vea su agenda (se cambia en la ficha Agenda).');
           const h = AgendaCore.hueco(this.modVivos('events'), Date.now());
           if (!h) return ok('No hay más eventos con hora hoy: el resto del día está libre.');
           if (h.ahora) return ok(`Ahora mismo estás en: ${h.ahora.title}.`);
@@ -1210,7 +1263,7 @@ defineAppMethods({
         }
         case 'buscar': {
           // Los gastos y las notas sobre personas no salen del dispositivo
-          const items = BuscarCore.indice(this.state, id => id === 'agenda' && (this.moduloActivo('agenda') && this.state?.settings?.agenda?.nexus !== false));
+          const items = BuscarCore.indice(this.state, id => id === 'agenda' && this.jarvisAgendaCompartida());
           const r = BuscarCore.buscar(items, str(input.texto, 100), 8);
           return ok(r.map(x => `${x.icono} ${x.texto.slice(0, 200)} (${x.extra.slice(0, 120)})`).join('\n') || 'Nada con eso.');
         }
