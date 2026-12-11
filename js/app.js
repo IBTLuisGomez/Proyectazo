@@ -2401,6 +2401,7 @@ class NexusHiveBrainApp {
 
     this.updateBadges();
     this.publicarAhoraEnWidget();
+    if (typeof this.publicarModulosEnWidget === 'function') this.publicarModulosEnWidget();
 
     let target = container;
     if (NexusHiveBrainApp.REPASAR_VIEWS.includes(this.currentView)) {

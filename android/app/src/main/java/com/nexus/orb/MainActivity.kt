@@ -63,6 +63,14 @@ class MainActivity : AppCompatActivity() {
         const val EXTRA_OPEN_NOTAS = "open_notas"
         const val EXTRA_OPEN_NOTA_ID = "open_nota_id"
         const val EXTRA_OPEN_VIEW = "open_view"
+        const val VISTA_AHORA = "ahora"
+        const val VISTA_HABITOS = "mod-habitos"
+        const val VISTA_AGENDA = "mod-agenda"
+
+        // Solo estas vistas fijas pueden abrirse desde un widget: nada más del intent llega al JavaScript
+        private val VISTAS_WIDGET = setOf(VISTA_AHORA, VISTA_HABITOS, VISTA_AGENDA)
+
+        fun vistaDeWidget(intent: Intent?): String? = intent?.getStringExtra(EXTRA_OPEN_VIEW)?.takeIf { it in VISTAS_WIDGET }
 
         /**
          * Normaliza lo que escribe el usuario: «192.168.1.20:8000» → «http://192.168.1.20:8000».
@@ -113,8 +121,8 @@ class MainActivity : AppCompatActivity() {
         if (intent?.getBooleanExtra(EXTRA_OPEN_NOTAS, false) == true) {
             pendingNotaId = safeId(intent.getStringExtra(EXTRA_OPEN_NOTA_ID))
             webView.loadUrl(if (url.contains("#")) url else "$url#notas")
-        } else if (intent?.getStringExtra(EXTRA_OPEN_VIEW) == "ahora") {
-            webView.loadUrl(if (url.contains("#")) url else "$url#ahora")
+        } else if (vistaDeWidget(intent) != null) {
+            webView.loadUrl(if (url.contains("#")) url else "$url#${vistaDeWidget(intent)}")
         } else {
             webView.loadUrl(url)
         }
@@ -124,9 +132,10 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getStringExtra(EXTRA_OPEN_VIEW) == "ahora") {
-            // Solo la vista fija «ahora»: nada que venga del intent llega al JavaScript
-            if (pageReady) webView.evaluateJavascript("if(typeof app!=='undefined'&&app&&app.navigate)app.navigate('ahora');", null)
+        val vista = vistaDeWidget(intent)
+        if (vista != null) {
+            // Solo vistas de la lista fija (VISTAS_WIDGET): nada más del intent llega al JavaScript
+            if (pageReady) webView.evaluateJavascript("if(typeof app!=='undefined'&&app&&app.navigate)app.navigate('$vista');", null)
             return
         }
         if (!intent.getBooleanExtra(EXTRA_OPEN_NOTAS, false)) return
