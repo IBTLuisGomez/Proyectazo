@@ -10,8 +10,8 @@ android {
         applicationId = "com.nexus.orb"
         minSdk = 24  // Android 7: tabletas antiguas (java.time con desugaring)
         targetSdk = 36  // Google Play lo exige desde el 31/08/2026
-        versionCode = 7
-        versionName = "1.5.0"
+        versionCode = 8
+        versionName = "1.6.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

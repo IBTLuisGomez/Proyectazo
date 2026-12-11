@@ -113,7 +113,7 @@ const FocoCore = (() => {
 
     let tachados = 0;
     (state.notas || []).forEach(n => {
-      if (!n || n.deleted) return;
+      if (!n || n.deleted || n.trashedAt) return;
       (n.items || []).forEach(i => { if (i && !i.deleted && i.done && enSemana(i.updatedAt)) tachados++; });
     });
 

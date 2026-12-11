@@ -440,98 +440,6 @@ defineAppMethods({
     if (this.shaderEngine) this.shaderEngine.pulseShockwave();
   },
 
-  // --- GRABACIÓN RÁPIDA EN EL GADGET AISLADO ---
-  startGadgetHoldRecording() {
-    const hint = document.getElementById('gadget-recording-hint');
-    const icon = document.getElementById('gadget-orb-icon');
-    const glow = document.getElementById('gadget-orb-glow');
-    if (hint) hint.textContent = '🔴 Grabando... Suelta para depositar';
-    if (icon) icon.textContent = '🔊';
-    if (glow) glow.style.opacity = '1';
-
-    if (navigator.vibrate) {
-      try { navigator.vibrate(60); } catch(e){}
-    }
-
-    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    this._gadgetTranscript = '';
-    if (SpeechRec) {
-      try {
-        this._gadgetRecognition = new SpeechRec();
-        this._gadgetRecognition.lang = this.idiomaDictado();
-        this._gadgetRecognition.continuous = true;
-        this._gadgetRecognition.interimResults = true;
-        this._gadgetRecognition.onresult = (e) => {
-          let t = '';
-          for (let i = e.resultIndex; i < e.results.length; ++i) {
-            t += e.results[i][0].transcript;
-          }
-          if (t) {
-            this._gadgetTranscript = t;
-            const txt = document.getElementById('gadget-dump-text');
-            if (txt) txt.value = t;
-          }
-        };
-        this._gadgetRecognition.start();
-      } catch(err) {
-        console.warn('Gadget speech start failed:', err);
-      }
-    } else {
-      if (hint) hint.textContent = 'Este navegador no permite dictar. Escribe abajo:';
-      const txt = document.getElementById('gadget-dump-text');
-      if (txt) txt.focus();
-    }
-  },
-
-  stopGadgetHoldRecording() {
-    const hint = document.getElementById('gadget-recording-hint');
-    const icon = document.getElementById('gadget-orb-icon');
-    const glow = document.getElementById('gadget-orb-glow');
-    if (hint) hint.textContent = 'Mantén presionado el Orbe para hablar';
-    if (icon) icon.textContent = '🎙️';
-    if (glow) glow.style.opacity = '0.7';
-
-    if (this._gadgetRecognition) {
-      try { this._gadgetRecognition.stop(); } catch(e){}
-      this._gadgetRecognition = null;
-    }
-
-    const text = (this._gadgetTranscript && this._gadgetTranscript.trim()) || 
-                 (document.getElementById('gadget-dump-text')?.value.trim()) || '';
-    if (text) {
-      this.captureThought(text, { source: 'gadget-voz' });
-      this.closeModal('nexus-orbe-quick-gadget-modal');
-      const txt = document.getElementById('gadget-dump-text');
-      if (txt) txt.value = '';
-    }
-  },
-
-  // --- GADGET DE VACIADO RÁPIDO DIRECTO AL ORBE ---
-  openOrbeQuickGadget() {
-    const modal = document.getElementById('nexus-orbe-quick-gadget-modal');
-    if (!modal) return;
-    modal.classList.remove('hidden');
-    const input = document.getElementById('gadget-dump-text');
-    if (input) {
-      input.value = '';
-      setTimeout(() => input.focus(), 60);
-    }
-  },
-
-  submitGadgetDump() {
-    const input = document.getElementById('gadget-dump-text');
-    if (!input) return;
-    const text = input.value.trim();
-    if (!text) {
-      input.focus();
-      return;
-    }
-    // Sin color: se clasifica solo (antes caía en «Luego» sin avisar)
-    this.captureThought(text, { source: 'gadget' });
-    this.closeModal('nexus-orbe-quick-gadget-modal');
-    input.value = '';
-  },
-
   // Almacenamiento de bajo nivel de un pensamiento ya interpretado. Usar captureThought().
   quickDumpToOrbe(text, customCategory = null, extra = {}) {
     if (!text || !text.trim()) return null;
@@ -704,15 +612,7 @@ defineAppMethods({
       if (cleanTitle.length < 3) cleanTitle = text;
       cleanTitle = cleanTitle.charAt(0).toUpperCase() + cleanTitle.slice(1);
 
-      if (!targetProject.tasks) targetProject.tasks = [];
-      targetProject.tasks.push({
-        id: this.uid(),
-        title: cleanTitle,
-        column: 'buzon',
-        effort: 'S',
-        originThoughtId: item.id,
-        createdAt: new Date().toISOString()
-      });
+      this.mandarATarea(targetProject, { title: cleanTitle, dueAt: item.dueAt, origen: item, alFinal: true });
 
       this.deletePensaderoItem(item.id);
       this.saveState();
@@ -788,14 +688,7 @@ defineAppMethods({
     if (targetProject) {
       const isNext = lower.includes('próximo') || lower.includes('proximo') || lower.includes('hoy') || lower.includes('foco');
       const col = isNext ? 'proximo' : 'buzon';
-      if (!targetProject.tasks) targetProject.tasks = [];
-      targetProject.tasks.push({
-        id: this.uid(),
-        title: item.content,
-        column: col,
-        effort: 'S',
-        createdAt: new Date().toISOString()
-      });
+      this.mandarATarea(targetProject, { title: item.content, column: col, dueAt: item.dueAt, origen: item, alFinal: true });
 
       this.deletePensaderoItem(item.id);
       this.saveState();
@@ -1057,17 +950,7 @@ defineAppMethods({
     const project = (this.state.projects || []).find(p => p.id === projectId);
     if (!project) return;
 
-    if (!project.tasks) project.tasks = [];
-    project.tasks.push({
-      id: this.uid(),
-      title: item.content,
-      column: column,
-      effort: 'S',
-      originThoughtId: item.id,
-      originThoughtContent: item.content,
-      dueAt: item.dueAt ? new Date(item.dueAt).toISOString() : null,
-      createdAt: new Date().toISOString()
-    });
+    this.mandarATarea(project, { title: item.content, column, dueAt: item.dueAt, origen: item, alFinal: true });
 
     // Eliminar del pensadero
     const idx = this.getPensaderoIndex(item.id);
@@ -1090,6 +973,25 @@ defineAppMethods({
     this.showToast(`🚀 Canalizado a ${project.name} (${column === 'proximo' ? 'Próximo Paso' : 'Buzón'})`, () => {
       this.openKanbanProject(project.id);
     }, 'Ver Tablero ➔');
+  },
+
+  // Puente Soltar → Agenda: el pensamiento pasa a un bloque de 30 min a su hora (si tiene una futura)
+  // o en el primer hueco libre. Sale de Soltar como cuando se manda a un proyecto; Deshacer lo devuelve.
+  pensamientoAAgenda(target) {
+    const item = this.getPensaderoItem(target);
+    if (!item || !this.moduloActivo('agenda')) return;
+    const due = item.dueAt ? new Date(item.dueAt).getTime() : NaN;
+    const evento = this.agendarBloque({ title: CapturaParser.quitarFecha(item.content), minutos: 30, inicioMs: Number.isFinite(due) && due > Date.now() ? due : null });
+    if (!evento) return;
+    const idx = this.getPensaderoIndex(item.id);
+    this.deletePensaderoItem(item.id, { diferido: true });
+    const cuando = this.textoAviso(evento.start).replace(' · ⏰ ', '');
+    this.showToast(`🗓️ En tu agenda: ${cuando}`, () => this.undoableRestore(() => {
+      this.modBorrar('events', evento.id);
+      this.programarAvisosAgenda();
+      this.cancelPendingDelete(item.id);
+      this.state.pensadero.splice(Math.min(idx, this.state.pensadero.length), 0, { ...item, updatedAt: new Date().toISOString() });
+    }), 'Deshacer');
   },
 
   // Renderiza únicamente la lista de pensamientos sin reiniciar el canvas WebGL ni causar parpadeo blanco
@@ -1161,10 +1063,10 @@ defineAppMethods({
     const idx = this.getPensaderoIndex(target);
     const item = idx >= 0 ? this.state.pensadero[idx] : null;
     if (!item) return;
-    this.deletePensaderoItem(target);
+    this.deletePensaderoItem(target, { diferido: true });
     this.showToast('🧹 Pensamiento archivado', () => this.undoableRestore(() => {
       this.cancelPendingDelete(item.id);
-      this.state.pensadero.splice(Math.min(idx, this.state.pensadero.length), 0, item);
+      this.state.pensadero.splice(Math.min(idx, this.state.pensadero.length), 0, { ...item, updatedAt: new Date().toISOString() });
     }), 'Deshacer');
   },
 
@@ -1268,6 +1170,7 @@ defineAppMethods({
             <div class="thought-more-panel absolute right-0 z-30 mt-1 w-64 p-1.5 rounded-xl theme-card border theme-border shadow-2xl space-y-0.5" style="max-height:min(70vh,28rem);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;">
               <p class="px-3 pt-1.5 text-[11px] font-bold uppercase tracking-wide theme-text-muted">Convertir en</p>
               <button data-on-click="${accion('quickDispatchThoughtToProject', id)}" class="${menuBtn}">✅ Tarea de un proyecto…</button>
+              ${this.moduloActivo('agenda') ? `<button data-on-click="${accion('pensamientoAAgenda', id)}" class="${menuBtn}">🗓️ Bloque en la Agenda</button>` : ''}
               <button data-on-click="${accion('pensamientoANota', id, 'nota')}" class="${menuBtn}">📝 Nota</button>
               <button data-on-click="${accion('pensamientoANota', id, 'lista')}" class="${menuBtn}">☑ Lista</button>
               ${notasVisibles.length ? `
@@ -1335,7 +1238,9 @@ defineAppMethods({
     this.render();
   },
 
-  deletePensaderoItem(target) {
+  // diferido: el borrado espera en la cola a que pase el plazo de «Deshacer» (ronda 2: si no, el
+  // servidor deja una marca de borrado y el siguiente sync volvía a quitar lo restaurado).
+  deletePensaderoItem(target, { diferido = false } = {}) {
     const idx = this.getPensaderoIndex(target);
     if (idx < 0 || !this.state.pensadero || idx >= this.state.pensadero.length) return;
     const item = this.state.pensadero[idx];
@@ -1343,7 +1248,8 @@ defineAppMethods({
     this.saveState();
     this.render();
 
-    this.deleteOnServer('pensadero', item.id); // encola si no hay red
+    if (diferido) this.borrarEnServidorDiferido('pensadero', item.id);
+    else this.deleteOnServer('pensadero', item.id); // encola si no hay red
   },
 
   // "Vaciar lista": quita de Soltar todo lo que no está fijado (📌). Los fijados y los del Baúl se quedan.
@@ -1361,10 +1267,11 @@ defineAppMethods({
     this.state.pensadero = antes.filter(item => item.isPinned || item.inBaul);
     this.saveState();
     this.render();
-    // Borrado real en el servidor (y en los otros dispositivos) cuando ya pasó el plazo de «Deshacer»
-    const temporizador = setTimeout(() => borrados.forEach(item => item.id && this.deleteOnServer('pensadero', item.id)), 8000);
+    // Borrado real en el servidor cuando ya pasó el plazo de «Deshacer». Va a la cola guardada
+    // (pendingDeletes), así que sobrevive a cerrar la app y un sync en medio no lo adelanta.
+    borrados.forEach(item => item.id && this.borrarEnServidorDiferido('pensadero', item.id, 8000));
     this.showToast(`🧹 ${quitados} pensamiento${quitados === 1 ? '' : 's'} sin fijar quitado${quitados === 1 ? '' : 's'}`, () => {
-      clearTimeout(temporizador);
+      borrados.forEach(item => this.cancelPendingDelete(item.id));
       this.state.pensadero = antes;
       this.saveState();
       this.render();
@@ -1462,16 +1369,7 @@ defineAppMethods({
     const pIndex = parseInt(res, 10) - 1;
     if (!isNaN(pIndex) && projects[pIndex]) {
       const p = projects[pIndex];
-      if (!p.tasks) p.tasks = [];
-      p.tasks.push({
-        id: this.uid(),
-        title: item.content,
-        column: 'buzon',
-        effort: 'S',
-        originThoughtId: item.id,
-        originThoughtContent: item.content,
-        createdAt: new Date().toISOString()
-      });
+      this.mandarATarea(p, { title: item.content, dueAt: item.dueAt, origen: item, alFinal: true });
       this.deletePensaderoItem(item.id);
       this.saveState();
       this.render();

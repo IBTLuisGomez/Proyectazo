@@ -242,10 +242,10 @@ test('Agenda: editar, ocultar, ajustes, Nexus y bloques', () => {
   a.borrarEvento(docs[0].id);
   assert.ok(docs[0].deleted, 'lo apuntado a mano se borra');
 
-  assert.deepEqual(a.ajustesAgenda(), { aviso: 15, nexus: true });
+  assert.deepEqual(a.ajustesAgenda(), { aviso: 15, nexus: true, inicio: 9, fin: 19, finde: false });
   a.setAjusteAgenda('aviso', '30');
   a.setAjusteAgenda('nexus', false);
-  assert.deepEqual(a.ajustesAgenda(), { aviso: 30, nexus: false });
+  assert.deepEqual(a.ajustesAgenda(), { aviso: 30, nexus: false, inicio: 9, fin: 19, finde: false });
   assert.equal(a.agendaParaNexus(), false);
 
   const b = a.agendarBloque({ title: 'Foco', minutos: 60, desdeMs: new Date(2030, 4, 3, 9, 30).getTime() });

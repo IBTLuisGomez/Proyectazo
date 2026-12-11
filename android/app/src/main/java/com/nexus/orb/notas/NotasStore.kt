@@ -190,6 +190,9 @@ object NotasStore {
         addOp(context, JSONObject().put("type", "tarea_hecha").put("projectId", projectId).put("taskId", taskId))
     }
 
+    /** Operación de otro widget (p. ej. marcar un hábito): misma cola, así la recoge la app web igual. */
+    fun addOperacion(context: Context, op: JSONObject) = addOp(context, op)
+
     private fun addOp(context: Context, op: JSONObject) = synchronized(lock) {
         op.put("opId", newId("op"))
         if (!op.has("at")) op.put("at", now())

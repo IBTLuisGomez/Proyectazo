@@ -8,6 +8,7 @@ Diferencias a propósito: se conservan todos los campos del documento (no solo l
 las fechas vuelven con zona (Z) y el id que manda el cliente se respeta.
 """
 import re
+from datetime import timedelta
 
 from .db import dumps, loads, normalize_dates, now, iso, parse_dt, short_id
 
@@ -137,13 +138,15 @@ def _pensadero_limpio(doc):
 
 # ---------------- Notas: limpieza y mezcla (la misma regla que js/notas-core.js) ----------------
 NOTA_TEXT_MAX = 2000
-NOTA_ITEMS_MAX = 500
+NOTA_ITEMS_MAX = 500          # pendientes vivos por lista (las marcas de borrado no cuentan)
+NOTA_MARCA_DIAS = 30          # las marcas de borrado de un pendiente se limpian pasado este tiempo
+NOTA_PAPELERA_DIAS = 7        # una nota en la papelera se borra de verdad pasado este tiempo
 NOTAS_POR_CUENTA_MAX = 5000  # notas y listas vivas por cuenta (las borradas no cuentan)
 NOTA_COLORES = ("ninguno", "coral", "naranja", "arena", "menta", "cielo", "azul", "lavanda", "rosa")  # js/notas-core.js
 # Lo único que se guarda de una nota: el resto de campos que mande un cliente se descarta.
 NOTA_CAMPOS = ("id", "kind", "title", "text", "color", "pinned", "archived", "deleted", "items", "labels",
-               "projectId", "inBaul", "baulSellado", "baulSal", "ocultoWidget", "createdAt", "updatedAt", "metaAt",
-               "lastActivity")
+               "trashedAt", "projectId", "inBaul", "baulSellado", "baulSal", "ocultoWidget", "createdAt", "updatedAt",
+               "metaAt", "lastActivity")
 EPOCH = parse_dt("1970-01-01T00:00:00Z")
 
 
@@ -157,6 +160,34 @@ def _latest(a, b):
 
 def _meta_stamp(nota):
     return _stamp(nota.get("metaAt") or nota.get("updatedAt"))
+
+
+def prune_items(items, reference=None):
+    """Quita las marcas de borrado antiguas y deja como mucho NOTA_ITEMS_MAX pendientes vivos
+    (los primeros). Como NotasCore.podarItems: sin esto una lista reutilizada dejaba de sincronizar.
+    «Antiguas» se cuenta desde el último cambio de la nota (reference), igual en todos los dispositivos."""
+    limit = (reference or now()) - timedelta(days=NOTA_MARCA_DIAS)
+    out, alive = [], 0
+    for item in items:
+        if item.get("deleted"):
+            if _stamp(item.get("updatedAt")) >= limit:
+                out.append(item)
+            continue
+        alive += 1
+        if alive <= NOTA_ITEMS_MAX:
+            out.append(item)
+    return out
+
+
+def _alive_count(items):
+    return sum(1 for i in items or [] if not i.get("deleted"))
+
+
+def _wipe_nota(doc, stamp):
+    """Borrar de verdad: solo queda la marca (como NotasCore.borrarDeVerdad)."""
+    doc.update({"deleted": True, "trashedAt": None, "title": "", "text": "", "items": [], "labels": [],
+                "updatedAt": stamp, "metaAt": stamp})
+    return doc
 
 
 def clean_labels(labels):
@@ -193,10 +224,15 @@ def clean_nota(incoming):
     doc["updatedAt"] = doc.get("updatedAt") or stamp
     doc["createdAt"] = doc.get("createdAt") or doc["updatedAt"]
     doc["metaAt"] = doc.get("metaAt") or doc["updatedAt"]
+    trashed = parse_dt(doc.get("trashedAt")) if doc.get("trashedAt") else None
+    doc["trashedAt"] = iso(trashed) if trashed and not doc["deleted"] else None
     items, seen = [], set()
-    for raw in (doc.get("items") if isinstance(doc.get("items"), list) else [])[:NOTA_ITEMS_MAX]:
+    # Recorte de seguridad del tamaño bruto; el tope real (vivos) lo pone prune_items
+    for raw in (doc.get("items") if isinstance(doc.get("items"), list) else [])[:NOTA_ITEMS_MAX * 10]:
         if not isinstance(raw, dict) or _no_id(raw.get("id")) or raw["id"] in seen:
             continue
+        if raw.get("deleted") is not True and not str(raw.get("text") or "").strip():
+            continue  # un pendiente vacío (Enter sin escribir) no se guarda
         seen.add(raw["id"])
         item = {"id": str(raw["id"]), "text": str(raw.get("text") or "")[:NOTA_TEXT_MAX], "done": raw.get("done") is True,
                 "updatedAt": iso(parse_dt(raw.get("updatedAt"))) or doc["updatedAt"]}
@@ -204,9 +240,11 @@ def clean_nota(incoming):
             item["deleted"] = True
             item["text"] = ""  # lo borrado no guarda su texto (como NotasCore.marcarBorrado)
         items.append(item)
-    doc["items"] = [] if doc["deleted"] else items
+    doc["items"] = [] if doc["deleted"] else prune_items(items, parse_dt(doc["updatedAt"]))
     if "labels" in doc:  # un dispositivo con la app antigua no las manda: no se tocan
         doc["labels"] = clean_labels(doc["labels"])
+    if trashed and not doc["deleted"] and trashed < now() - timedelta(days=NOTA_PAPELERA_DIAS):
+        _wipe_nota(doc, stamp)  # caducada en la papelera
     return doc
 
 
@@ -222,6 +260,7 @@ def merge_nota(existing, incoming):
     out = {**lose, **win}
     for flag in ("pinned", "archived", "deleted"):
         out[flag] = win.get(flag) is True
+    out["trashedAt"] = win.get("trashedAt") or None
     by_id, order = {}, []
     for item in list(win.get("items") or []) + list(lose.get("items") or []):
         current = by_id.get(item.get("id"))
@@ -230,7 +269,7 @@ def merge_nota(existing, incoming):
             order.append(item["id"])
         elif _stamp(item.get("updatedAt")) > _stamp(current.get("updatedAt")):
             by_id[item["id"]] = item
-    out["items"] = [] if out["deleted"] else [by_id[i] for i in order][:NOTA_ITEMS_MAX]
+    out["items"] = [] if out["deleted"] else [by_id[i] for i in order]
     for item in out["items"]:
         if item.get("deleted") and item.get("text"):
             item["text"] = ""  # notas guardadas antes de esta regla
@@ -238,7 +277,11 @@ def merge_nota(existing, incoming):
     created = [c for c in (existing.get("createdAt"), incoming.get("createdAt")) if c]
     out["createdAt"] = min(created, key=_stamp) if created else None
     out["updatedAt"] = _latest(existing.get("updatedAt"), incoming.get("updatedAt"))
+    out["items"] = prune_items(out["items"], parse_dt(out["updatedAt"]))
     out["metaAt"] = win.get("metaAt") or win.get("updatedAt")
+    trashed = parse_dt(out.get("trashedAt"))
+    if trashed and not out["deleted"] and trashed < now() - timedelta(days=NOTA_PAPELERA_DIAS):
+        _wipe_nota(out, iso(now()))  # caducada en la papelera
     return out
 
 
@@ -645,7 +688,7 @@ class Store:
         if not row or row["owner_id"] != owner:
             raise NotFound(f"Lista no encontrada: {nota_id}")
         doc = loads(row["doc"])
-        if doc.get("deleted"):
+        if doc.get("deleted") or doc.get("trashedAt"):
             raise NotFound(f"Lista no encontrada: {nota_id}")
         return doc
 
@@ -658,7 +701,7 @@ class Store:
         docs = [loads(r["doc"]) for r in self.db.query("SELECT doc FROM notas WHERE owner_id = ?", (owner,))]
         if include_deleted:
             return docs
-        docs = [nota_public(d) for d in docs if not d.get("deleted")]
+        docs = [nota_public(d) for d in docs if not d.get("deleted") and not d.get("trashedAt")]
         docs.sort(key=lambda d: _stamp(d.get("createdAt")), reverse=True)
         docs.sort(key=lambda d: bool(d.get("pinned")), reverse=True)
         return docs
@@ -709,6 +752,8 @@ class Store:
             items = doc.setdefault("items", [])
             item_id = body.get("id") if not _no_id(body.get("id")) else short_id("i")
             if not any(i.get("id") == item_id for i in items):  # reintento del mismo envío: idempotente
+                if _alive_count(items) >= NOTA_ITEMS_MAX:
+                    raise BadRequest(f"Esta lista está llena ({NOTA_ITEMS_MAX} pendientes). Quita los completados o empieza otra.")
                 stamp = iso(parse_dt(body.get("updatedAt"))) or iso(now())
                 items.append({"id": str(item_id), "text": text[:NOTA_TEXT_MAX], "done": False, "updatedAt": stamp})
                 doc["kind"] = "lista"
