@@ -3,7 +3,7 @@
 // queda libre hasta el próximo y avisos de transición. No necesita cuenta de Google ni sale a internet.
 // Arriba la lógica sin DOM (AgendaCore); abajo la ficha de Repasar.
 // Documento (colección «events»): { id, title, start, end, allDay, free, place, origin, nota?, tipo?, rrule?, exdates?,
-// oculto?, editado?, createdAt, updatedAt, deleted? }. `rrule` es una regla RFC 5545 sin «RRULE:» (la misma que usa
+// enlace?: { tipo, id }, oculto?, editado?, createdAt, updatedAt, deleted? }. `rrule` es una regla RFC 5545 sin «RRULE:» (la misma que usa
 // Google Calendar en `recurrence`), `exdates` los inicios (ISO) que se quitaron de la serie y `tipo: 'bloque'` marca
 // los bloques de foco que agenda la app (en Google serían `eventType: focusTime`). Ver docs/GUIA_GOOGLE.md.
 const AgendaCore = (() => {
@@ -42,6 +42,9 @@ const AgendaCore = (() => {
     const nota = String(datos.nota || '').trim().slice(0, 500);
     if (nota) ev.nota = nota;
     if (datos.tipo === 'bloque') ev.tipo = 'bloque';
+    // Enlace con lo que lo creó (un elemento de lista, una tarea, un gasto), para los puentes entre módulos
+    const enlace = datos.enlace;
+    if (enlace && typeof enlace === 'object' && enlace.tipo && enlace.id) ev.enlace = { tipo: String(enlace.tipo).slice(0, 20), id: String(enlace.id).slice(0, 80) };
     const regla = reglaValida(datos.rrule);
     if (regla) {
       ev.rrule = regla;
@@ -762,7 +765,7 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
   },
 
   // Fechas y duración → evento listo para guardar (o null). `dias`: duración de un evento de todo el día.
-  armarEvento({ title, start, minutos, allDay = false, place = '', repite = undefined, rrule = undefined, nota = '', tipo = '', dias = 1 }, base = {}) {
+  armarEvento({ title, start, minutos, allDay = false, place = '', repite = undefined, rrule = undefined, nota = '', tipo = '', dias = 1, enlace = null }, base = {}) {
     let ini = new Date(start).getTime();
     if (allDay && Number.isFinite(ini)) ini = new Date(ini).setHours(0, 0, 0, 0);
     let fin = NaN;
@@ -773,7 +776,7 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
     const regla = rrule !== undefined ? rrule : repite === undefined || repite === 'otra' ? base.rrule : AgendaCore.reglaRepite(repite, ini);
     return AgendaCore.crear({
       ...base, title, start: Number.isFinite(ini) ? new Date(ini).toISOString() : '', end: Number.isFinite(fin) ? new Date(fin).toISOString() : '',
-      allDay: !!allDay, place, rrule: regla, nota: nota || base.nota, tipo: tipo || base.tipo
+      allDay: !!allDay, place, rrule: regla, nota: nota || base.nota, tipo: tipo || base.tipo, enlace: enlace || base.enlace
     });
   },
 

@@ -30,6 +30,7 @@ test('series propias: reglas del formulario, fechas en hora local y fechas quita
   assert.equal(AgendaCore.reglaRepite('mesdia', local(12, 29)), 'FREQ=MONTHLY;BYDAY=-1TU', 'la última semana es «el último»');
   assert.equal(AgendaCore.textoRepite('FREQ=MONTHLY;BYDAY=-1TU'), 'Cada mes, el último martes');
   assert.equal(AgendaCore.claveRepite('FREQ=WEEKLY;INTERVAL=2'), 'otra');
+  assert.deepEqual(AgendaCore.crear({ title: 'x', start: iso(martes), enlace: { tipo: 'lista', id: 'i1' } }).enlace, { tipo: 'lista', id: 'i1' });
   assert.equal(AgendaCore.crear({ title: 'x', start: iso(martes), rrule: 'FREQ=MONTHLY;BYWEEKNO=3' }).rrule, undefined, 'una regla que no se sabe repetir no se guarda');
 
   const gym = ev('Gym', martes, 60, { rrule: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR' });
