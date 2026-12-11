@@ -491,13 +491,14 @@ defineAppMethods({
     return listas.find(x => titulo(x) === n) || listas.find(x => titulo(x) && (titulo(x).includes(n) || n.includes(titulo(x)))) || null;
   },
 
-  // Nota de texto por título, igual que las listas: exacto primero, después parcial
+  // Nota de texto por título: exacto primero, después una nota cuyo título contiene lo dicho («ideas» → «Ideas de negocio»).
+  // Solo en ese sentido: «ideas para la boda» no cae en «Ideas»; crea su propia nota.
   jarvisFindNota(nombre) {
     const n = String(nombre || '').trim().toLowerCase();
     if (!n) return null;
     const notas = NotasCore.visibles(this.listaNotas()).filter(x => x.kind === 'nota');
     const titulo = x => String(x.title || '').trim().toLowerCase();
-    return notas.find(x => titulo(x) === n) || notas.find(x => titulo(x) && (titulo(x).includes(n) || n.includes(titulo(x)))) || null;
+    return notas.find(x => titulo(x) === n) || notas.find(x => titulo(x).includes(n)) || null;
   },
 
   // ---------- Destinos externos (punto de enganche) ----------

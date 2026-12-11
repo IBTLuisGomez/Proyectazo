@@ -651,6 +651,8 @@ test('apuntar_nota crea una nota de texto o añade a la existente, y se puede de
   // «ideas» encuentra la nota «Ideas» y añade una línea al final
   assert.match(run(app, 'apuntar_nota', { nota: 'ideas', texto: 'Podcast de TDAH' }).content, /Añadido a la nota Ideas/);
   assert.equal(app.state.notas[1].text, 'App para regar plantas\nPodcast de TDAH');
+  // Lo dicho más largo que el título no cae en otra nota: crea la suya
+  assert.match(run(app, 'apuntar_nota', { nota: 'Ideas para la boda', texto: 'Flores' }).content, /Nota nueva en Notas: Ideas para la boda/);
   // Una lista con el mismo nombre no cuenta como nota
   run(app, 'anadir_a_lista', { lista: 'Viaje', elementos: ['pasaporte'] });
   assert.match(run(app, 'apuntar_nota', { nota: 'Viaje', texto: 'Hotel junto a la estación' }).content, /Nota nueva/);
@@ -658,6 +660,7 @@ test('apuntar_nota crea una nota de texto o añade a la existente, y se puede de
   // Deshace todo lo del turno: la línea añadida, la lista nueva y la nota nueva
   assert.equal(app.state.notas[1].text, 'App para regar plantas');
   assert.equal(app.state.notas.filter(n => !n.deleted).length, 2);
+  assert.ok(app.state.notas.find(n => n.title === 'Ideas para la boda').deleted);
 });
 
 test('anadir_a_lista se puede deshacer: quita lo añadido o la lista nueva', () => {
