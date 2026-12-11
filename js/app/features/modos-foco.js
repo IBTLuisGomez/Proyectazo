@@ -132,12 +132,8 @@ defineAppMethods({
       if (t?.isBureaucratic && this.state.settings?.vibration && navigator.vibrate) {
         try { navigator.vibrate([120, 50, 160]); } catch (e) {}
       }
-      if (t?.isBureaucratic) {
-        this.completeBureaucraticTask(cur.projectId, cur.taskId);
-      } else {
-        this.moveTaskToColumn(cur.projectId, cur.taskId, 'victorias');
-        this.triggerDopamineReward();
-      }
+      // Recompensa (doble si es trámite), doneAt y Deshacer: js/app/views/hacer.js
+      if (t) this.marcarHecha(cur.projectId, cur.taskId);
 
       // Animar barra al 100% momentáneamente
       const progBar = document.getElementById('onething-progress-bar');
