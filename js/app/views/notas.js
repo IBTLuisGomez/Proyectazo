@@ -122,7 +122,9 @@ defineAppMethods({
         </div>
         <p class="-mt-2 text-xs text-slate-400 ${archivo ? 'hidden' : ''}">o
           <button type="button" data-on-click="${accion('crearNotaDesdeBarra', 'nota')}"
-            class="min-h-[32px] underline underline-offset-2 hover:text-slate-200">una nota de texto</button></p>
+            class="min-h-[32px] underline underline-offset-2 hover:text-slate-200">una nota de texto</button>
+          · <label class="inline-flex items-center min-h-[32px] underline underline-offset-2 hover:text-slate-200 cursor-pointer" title="Con la descarga de Google Takeout (Keep): el .zip o los .json">traer de Keep
+            <input type="file" multiple accept=".zip,.json,application/zip,application/json" data-on-change="${accion('traerDeKeep', '$event')}" class="sr-only"></label></p>
 
         ${vista === 'papelera' ? '' : html`<input id="notas-buscar" type="search" autocomplete="off" placeholder="Buscar en listas y notas" value="${this.notasBusqueda || ''}"
           data-on-input="${accion('setNotasBusqueda', '$value')}" aria-label="Buscar en listas y notas"
@@ -214,6 +216,53 @@ defineAppMethods({
         ${this.nombreProyecto(nota.projectId) ? html`<p class="mt-2 text-xs font-semibold text-slate-400 break-words">${this.nombreProyecto(nota.projectId)}</p>` : ''}
         ${NotasCore.etiquetas(nota).length ? html`<p class="mt-2 text-xs text-slate-400 break-words">${NotasCore.etiquetas(nota).map(e => `#${e}`).join(' ')}</p>` : ''}
       </article>`;
+  },
+
+  // ---------------- Traer de Keep (Google Takeout) ----------------
+  // Keep no tiene API para cuentas personales: se lee la descarga de Takeout. Traer una descarga más nueva
+  // pone al día lo que cambió en Keep sin duplicar (KeepImport.plan).
+  async traerDeKeep(ev) {
+    const input = ev?.target;
+    const archivos = input?.files;
+    if (!archivos || !archivos.length) return;
+    this.showToast('Leyendo tus notas de Keep…');
+    let keep;
+    try {
+      keep = await KeepImport.leerArchivos(archivos);
+    } catch (e) {
+      this.showToast('No pude leer ese archivo. Elige el .zip de Takeout o los .json de la carpeta Keep.');
+      return;
+    } finally {
+      if (input) input.value = ''; // poder elegir el mismo archivo otra vez
+    }
+    if (!keep.length) { this.showToast('No encontré notas de Keep. En Takeout marca solo «Keep» y elige el .zip.'); return; }
+    const notas = this.listaNotas();
+    const r = KeepImport.plan(keep, notas);
+    if (!r.guardar.length) { this.showToast(`Keep: tus ${keep.length} notas ya estaban al día.`); return; }
+    const copias = new Map();
+    for (const nueva of r.guardar) {
+      const i = notas.findIndex(n => n.id === nueva.id);
+      if (i >= 0) { copias.set(nueva.id, JSON.parse(JSON.stringify(notas[i]))); notas[i] = nueva; } else notas.push(nueva);
+    }
+    this.guardarNotas();
+    this.repintarVistaNotas();
+    const partes = [r.nuevas && `${r.nuevas} nuevas`, r.actualizadas && `${r.actualizadas} actualizadas`].filter(Boolean).join(' y ');
+    this.showToast(`📥 Keep: ${partes}.`, () => this.deshacerKeep(r.guardar.map(n => n.id), copias), 'Deshacer');
+  },
+
+  // Deshacer: lo nuevo se borra (con marca, para que no vuelva al sincronizar) y lo actualizado vuelve a como estaba
+  deshacerKeep(ids, copias) {
+    const notas = this.listaNotas();
+    const now = new Date().toISOString();
+    for (const id of ids) {
+      const i = notas.findIndex(n => n.id === id);
+      if (i < 0) continue;
+      const antes = copias.get(id);
+      notas[i] = antes ? { ...antes, updatedAt: now, metaAt: now, items: (antes.items || []).map(it => ({ ...it, updatedAt: now })) }
+        : { ...notas[i], deleted: true, items: [], updatedAt: now, metaAt: now };
+    }
+    this.guardarNotas();
+    this.repintarVistaNotas();
   },
 
   // ---------------- Papelera ----------------
