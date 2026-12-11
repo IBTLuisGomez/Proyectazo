@@ -246,7 +246,7 @@ defineAppMethods({
     const conAgenda = typeof this.moduloActivo === 'function' && this.moduloActivo('agenda');
 
     let inicio = null;
-    if (conAgenda) inicio = AgendaCore.primerHueco(this.modVivos('events'), Date.now(), total);
+    if (conAgenda) inicio = AgendaCore.primerHueco(this.modVivos('events'), Date.now(), total, this.opcionesHueco());
     if (inicio === null) {
       const manana = new Date();
       manana.setDate(manana.getDate() + 1);
@@ -292,8 +292,8 @@ defineAppMethods({
     this.closeModal('modal-gap-filling');
 
     if (destino === 'agenda') {
-      const evento = this.agendarBloque({ title, minutos: total, inicioMs: baseMs });
-      if (evento) { this.avisarBloqueAgendado(evento, details); return; }
+      const evento = this.agendarBloque({ title, minutos: total, inicioMs: baseMs, nota: details });
+      if (evento) { this.avisarBloqueAgendado(evento); return; }
     }
     this.abrirEnGoogle({ title, inicioMs: baseMs, finMs: baseMs + total * 60000, details });
     this.showNotification('📅 Bloque abierto en Google Calendar.', 'success');
@@ -578,18 +578,20 @@ defineAppMethods({
     const eventDetails = `Bloque de foco de 90 min para el siguiente paso.\n\n🎯 ${taskTitle}\n☕ Al terminar, 15 min de descanso.`;
 
     // Con la Agenda encendida: primer hueco libre desde ese día, con aviso como cualquier evento
-    const evento = this.agendarBloque({ title: eventTitle, minutos: 90, desdeMs: targetDate.getTime() });
-    if (evento) { this.avisarBloqueAgendado(evento, eventDetails); return; }
+    // false: no había hueco y ya se ofreció elegir la hora
+    const evento = this.agendarBloque({ title: eventTitle, minutos: 90, desdeMs: targetDate.getTime(), nota: eventDetails });
+    if (evento) { this.avisarBloqueAgendado(evento); return; }
+    if (evento === false) return;
 
     const endDate = new Date(targetDate.getTime() + 90 * 60 * 1000);
     this.abrirEnGoogle({ title: eventTitle, inicioMs: targetDate.getTime(), finMs: endDate.getTime(), details: eventDetails });
 
     // Descargar .ics (texto escapado y líneas CRLF, como pide RFC 5545)
     const f = d => d.toISOString().replace(/-|:|\.\d\d\d/g, '');
-    const esc = v => String(v).replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
-    const icsContent = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Hive Brain//Hive Brain//ES', 'BEGIN:VEVENT',
-      `UID:${Date.now().toString(36)}@hive-brain`, `DTSTAMP:${f(new Date())}`, `SUMMARY:${esc(eventTitle)}`, `DESCRIPTION:${esc(eventDetails)}`,
-      `DTSTART:${f(targetDate)}`, `DTEND:${f(endDate)}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    const esc = AgendaCore.escICS;
+    const icsContent = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Nexus//Nexus//ES', 'BEGIN:VEVENT',
+      `UID:${Date.now().toString(36)}@nexus`, `DTSTAMP:${f(new Date())}`, `SUMMARY:${esc(eventTitle)}`, `DESCRIPTION:${esc(eventDetails)}`,
+      `DTSTART:${f(targetDate)}`, `DTEND:${f(endDate)}`, 'END:VEVENT', 'END:VCALENDAR'].map(AgendaCore.lineaICS).join('\r\n');
     const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
@@ -655,8 +657,9 @@ defineAppMethods({
     const details = `Pendiente urgente de Soltar.\n\nCreado: ${new Date().toLocaleString('es-ES')}`;
     const desdeMs = Date.now() + 60 * 60 * 1000;
 
-    const evento = this.agendarBloque({ title, minutos: 30, desdeMs });
-    if (evento) { this.avisarBloqueAgendado(evento, details); return; }
+    const evento = this.agendarBloque({ title, minutos: 30, desdeMs, nota: details });
+    if (evento) { this.avisarBloqueAgendado(evento); return; }
+    if (evento === false) return;
     this.abrirEnGoogle({ title, inicioMs: desdeMs, finMs: desdeMs + 30 * 60000, details });
     this.avisar('✓ Se abrió Google Calendar para agendar este pendiente.');
   },
@@ -736,8 +739,9 @@ defineAppMethods({
       this.shaderEngine.pulseShockwave();
     }
 
-    const evento = this.agendarBloque({ title, minutos: 150, desdeMs });
-    if (evento) { this.avisarBloqueAgendado(evento, details); return; }
+    const evento = this.agendarBloque({ title, minutos: 150, desdeMs, nota: details });
+    if (evento) { this.avisarBloqueAgendado(evento); return; }
+    if (evento === false) return;
     this.abrirEnGoogle({ title, inicioMs: desdeMs, finMs: desdeMs + 150 * 60000, details });
     this.avisar('✓ Bloque de 2 h abierto en Google Calendar, con 15 min de margen antes y después.');
   },

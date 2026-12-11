@@ -1006,3 +1006,32 @@ def test_finanzas_ajustes_fijos_e_ingresos_se_validan(api):
     g = {d["id"]: d for d in data["expenses"]}
     assert (g["i1"]["ingreso"], g["i1"]["impulse"], g["i1"]["category"], "askImpulse" in g["i1"]) == (True, False, "otros", False)
     assert "ingreso" not in g["g1"]
+
+
+def test_notas_tope_cuenta_solo_vivos_papelera_y_vacios(api):
+    from datetime import timedelta
+    from server.db import iso, now
+    from server.store import NOTA_ITEMS_MAX
+    api.login()
+    reciente = iso(now())
+    viejo = iso(now() - timedelta(days=60))
+    # Una lista reutilizada: muchas marcas de borrado antiguas no impiden guardar lo nuevo
+    marcas = [{"id": f"m{i}", "text": "", "deleted": True, "updatedAt": viejo} for i in range(NOTA_ITEMS_MAX + 50)]
+    nueva = {"id": "z", "text": "Café", "done": False, "updatedAt": reciente}
+    vacio = {"id": "v", "text": "   ", "done": False, "updatedAt": reciente}
+    lista = _lista(id="n7", updatedAt=reciente, metaAt=reciente)
+    lista["items"] = marcas + [nueva, vacio]
+    synced = next(n for n in api.call("POST", "/api/sync", {"notas": [lista]})[1]["notas"] if n["id"] == "n7")
+    assert [i["id"] for i in synced["items"]] == ["z"]  # marcas antiguas limpias y el pendiente vacío no se guarda
+    # Lista llena: el widget recibe un error claro en vez de un recorte silencioso
+    llena = _lista(id="n8", items=[{"id": f"p{i}", "text": "x", "updatedAt": T1} for i in range(NOTA_ITEMS_MAX)])
+    api.call("POST", "/api/notas", llena)
+    status = api.call("POST", "/api/notas/n8/items", {"text": "uno más"})[0]
+    assert status == 400
+    # Papelera: no sale en la lista de los widgets; caducada (más de 7 días) se borra de verdad
+    api.call("POST", "/api/notas", _lista(id="n5", trashedAt=reciente, updatedAt=reciente, metaAt=reciente))
+    assert "n5" not in [n["id"] for n in api.call("GET", "/api/notas")[1]]
+    api.call("POST", "/api/notas", _lista(id="n6", trashedAt=viejo, updatedAt=reciente, metaAt=reciente))
+    todas = {n["id"]: n for n in api.call("GET", "/api/sync")[1]["notas"]}
+    assert todas["n5"]["trashedAt"] and todas["n5"]["items"]
+    assert todas["n6"]["deleted"] is True and todas["n6"]["items"] == [] and todas["n6"]["title"] == ""

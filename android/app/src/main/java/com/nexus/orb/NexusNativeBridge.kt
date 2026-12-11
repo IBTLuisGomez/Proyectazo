@@ -125,6 +125,20 @@ class NexusNativeBridge(private val context: Context) {
         com.nexus.orb.notas.AhoraWidget.guardar(context, json)
     }
 
+    /** Módulo Hábitos para su widget: {"activo": bool, "habits": [documentos]}. */
+    @JavascriptInterface
+    fun publishHabitos(json: String) {
+        com.nexus.orb.notas.ModulosStore.publicarHabitos(context, json)
+        com.nexus.orb.notas.ModulosWidgets.refrescarHabitos(context)
+    }
+
+    /** Módulo Agenda para el widget «Lo próximo»: {"activo": bool, "events": [próximos eventos]}. */
+    @JavascriptInterface
+    fun publishAgenda(json: String) {
+        com.nexus.orb.notas.ModulosStore.publicarAgenda(context, json)
+        com.nexus.orb.notas.ModulosWidgets.refrescarAgenda(context)
+    }
+
     /** Dirección de la API y sesión, para que el widget pueda sincronizar con la app cerrada. Vacío = sin sesión. */
     @JavascriptInterface
     fun setSession(apiBase: String, token: String) {

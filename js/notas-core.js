@@ -3,7 +3,8 @@
 // Lo usan la vista (js/app/views/notas.js) y los tests de Node. La misma regla de mezcla está en
 // server/store.py (merge_nota) y en el widget de Android (NotasStore.kt): si cambias una, cambia las tres.
 //
-// Nota:  { id, kind: 'lista'|'nota', title, text, color, pinned, archived, deleted, items, createdAt, updatedAt, metaAt }
+// Nota:  { id, kind: 'lista'|'nota', title, text, color, pinned, archived, deleted, trashedAt, items, createdAt, updatedAt, metaAt }
+//   trashedAt = en la papelera desde esa fecha (se recupera durante DIAS_PAPELERA; después se borra de verdad)
 // Item:  { id, text, done, updatedAt, deleted? }
 //   updatedAt = último cambio de cualquier tipo (decide qué se envía al sincronizar)
 //   metaAt    = último cambio de título, texto, color, fijada, archivada, borrada u orden
@@ -22,6 +23,11 @@ const NotasCore = (() => {
   };
   // Los que ofrece el selector. Los demás siguen pintándose en las notas que ya los tienen.
   const COLORES_SELECTOR = ['ninguno', 'coral', 'arena', 'menta', 'cielo', 'lavanda'];
+  // Mismos valores en server/store.py (NOTA_ITEMS_MAX, NOTA_MARCA_DIAS, NOTA_PAPELERA_DIAS)
+  const MAX_ITEMS = 500;      // pendientes vivos por lista (las marcas de borrado no cuentan)
+  const DIAS_MARCA = 30;      // las marcas de borrado de un pendiente se limpian pasado este tiempo
+  const DIAS_PAPELERA = 7;    // lo que está en la papelera se borra de verdad pasado este tiempo
+  const DIA_MS = 24 * 3600 * 1000;
 
   function tiempo(value) {
     if (!value) return 0;
@@ -52,11 +58,29 @@ const NotasCore = (() => {
 
   const tiempoMeta = n => tiempo(n.metaAt || n.updatedAt);
 
+  // Quita las marcas de borrado antiguas y, si hay más de MAX_ITEMS vivos, deja los primeros.
+  // Sin esto una lista reutilizada (la compra de cada semana) llegaba al tope y dejaba de sincronizar.
+  // «Antiguas» se cuenta desde el último cambio de la nota (`referencia`), no desde el reloj del equipo:
+  // así da lo mismo en todos los dispositivos y en el servidor.
+  function podarItems(items, referencia = ahora()) {
+    const limite = tiempo(referencia) - DIAS_MARCA * DIA_MS;
+    let vivos = 0;
+    return (items || []).filter(i => {
+      if (!i) return false;
+      if (i.deleted) return tiempo(i.updatedAt) >= limite;
+      vivos += 1;
+      return vivos <= MAX_ITEMS;
+    });
+  }
+
+  const estaLlena = n => itemsVivos(n).length >= MAX_ITEMS;
+
   // Mezcla dos versiones de la misma nota. Con fechas iguales gana `local`.
   function mezclar(local, remota) {
     const [gana, pierde] = tiempoMeta(remota) > tiempoMeta(local) ? [remota, local] : [local, remota];
     const out = { ...pierde, ...gana };
     for (const flag of ['pinned', 'archived', 'deleted']) out[flag] = gana[flag] === true;
+    out.trashedAt = gana.trashedAt || null;
     const porId = new Map();
     for (const item of [...(gana.items || []), ...(pierde.items || [])]) {
       if (!item || !item.id) continue;
@@ -65,11 +89,11 @@ const NotasCore = (() => {
       if (!actual || tiempo(item.updatedAt) > tiempo(actual.updatedAt)) porId.set(item.id, item);
     }
     // Lo borrado no conserva su texto (también en notas guardadas antes de esta regla)
-    out.items = out.deleted ? [] : [...porId.values()].map(i => (i.deleted && i.text ? { ...i, text: '' } : i));
     out.id = local.id;
     const creadas = [local.createdAt, remota.createdAt].filter(Boolean);
     out.createdAt = creadas.sort((a, b) => tiempo(a) - tiempo(b))[0] || null;
     out.updatedAt = tiempo(remota.updatedAt) > tiempo(local.updatedAt) ? remota.updatedAt : local.updatedAt;
+    out.items = out.deleted ? [] : podarItems([...porId.values()].map(i => (i.deleted && i.text ? { ...i, text: '' } : i)), out.updatedAt);
     out.metaAt = gana.metaAt || gana.updatedAt;
     return out;
   }
@@ -154,13 +178,90 @@ const NotasCore = (() => {
   function visibles(notas, { archivo = false, busqueda = '', etiqueta = '', baul = false, proyecto = '' } = {}) {
     const q = busqueda.trim().toLowerCase();
     return ordenar((notas || []).filter(n => {
-      if (!n || n.deleted || (n.inBaul === true) !== baul) return false;
+      if (!n || n.deleted || n.trashedAt || (n.inBaul === true) !== baul) return false;
       if (!baul && (n.archived === true) !== archivo) return false;
       if (proyecto && n.projectId !== proyecto) return false;
       if (etiqueta && !etiquetas(n).includes(etiqueta)) return false;
       if (!q) return true;
       return [n.title, n.text, ...etiquetas(n), ...itemsVivos(n).map(i => i.text)].some(t => String(t || '').toLowerCase().includes(q));
     }));
+  }
+
+  // ---------------- Papelera ----------------
+  // Borrar una nota la deja aquí DIAS_PAPELERA días con todo su contenido; después se borra de verdad.
+  function aPapelera(n, now = ahora()) {
+    n.trashedAt = now;
+    n.pinned = false;
+    n.updatedAt = now;
+    n.metaAt = now;
+  }
+
+  function sacarDePapelera(n, now = ahora()) {
+    n.trashedAt = null;
+    n.updatedAt = now;
+    n.metaAt = now;
+  }
+
+  // Borrar de verdad: solo queda la marca, sin contenido (otro dispositivo no la resucita)
+  function borrarDeVerdad(n, now = ahora()) {
+    Object.assign(n, { deleted: true, trashedAt: null, title: '', text: '', items: [], labels: [], updatedAt: now, metaAt: now });
+  }
+
+  const enPapelera = n => !!(n && !n.deleted && n.trashedAt);
+
+  // La más reciente arriba
+  function papelera(notas) {
+    return (notas || []).filter(enPapelera).sort((a, b) => tiempo(b.trashedAt) - tiempo(a.trashedAt));
+  }
+
+  // Días que le quedan antes de borrarse (mínimo 0)
+  function diasEnPapelera(n, now = ahora()) {
+    return Math.max(0, Math.ceil((tiempo(n.trashedAt) + DIAS_PAPELERA * DIA_MS - tiempo(now)) / DIA_MS));
+  }
+
+  // Borra de verdad lo que lleva más de DIAS_PAPELERA en la papelera. Devuelve las que cambió.
+  function vaciarCaducadas(notas, now = ahora()) {
+    const limite = tiempo(now) - DIAS_PAPELERA * DIA_MS;
+    const caducadas = (notas || []).filter(n => enPapelera(n) && tiempo(n.trashedAt) < limite);
+    caducadas.forEach(n => borrarDeVerdad(n, now));
+    return caducadas;
+  }
+
+  // ---------------- Orden y copia ----------------
+  // Mueve un pendiente delante (o detrás) de otro. Cambiar el orden es un cambio de la nota (metaAt):
+  // la mezcla toma el orden de la versión más reciente.
+  function moverItem(n, itemId, destinoId, despues = false, now = ahora()) {
+    if (itemId === destinoId) return false;
+    const lista = [...(n.items || [])];
+    const desde = lista.findIndex(i => i && i.id === itemId);
+    if (desde < 0 || !lista.some(i => i && i.id === destinoId)) return false;
+    const [item] = lista.splice(desde, 1);
+    const hasta = lista.findIndex(i => i && i.id === destinoId) + (despues ? 1 : 0);
+    lista.splice(hasta, 0, item);
+    n.items = lista;
+    n.updatedAt = now;
+    n.metaAt = now;
+    return true;
+  }
+
+  // Sube o baja un pendiente un puesto entre los pendientes sin marcar (Alt+↑ / Alt+↓)
+  function moverItemUnPuesto(n, itemId, delta, now = ahora()) {
+    const vivos = pendientes(n);
+    const i = vivos.findIndex(x => x.id === itemId);
+    const destino = vivos[i + (delta < 0 ? -1 : 1)];
+    if (i < 0 || !destino) return false;
+    return moverItem(n, itemId, destino.id, delta > 0, now);
+  }
+
+  // «Hacer una copia» (Keep): la misma nota con ids nuevos, sin fijar ni archivar
+  function duplicar(n, now = ahora()) {
+    const copia = crear({ kind: n.kind, title: n.title || '', text: n.text || '' }, now);
+    copia.color = n.color || 'ninguno';
+    if (Array.isArray(n.labels)) copia.labels = limpiarEtiquetas(n.labels);
+    if (n.projectId) copia.projectId = n.projectId;
+    copia.items = itemsVivos(n).filter(i => String(i.text || '').trim())
+      .map(i => ({ ...crearItem(i.text, now), done: i.done === true }));
+    return copia;
   }
 
   // Lista ↔ nota de texto (el botón "casillas" de Keep): cada línea es un elemento y al revés
@@ -191,7 +292,7 @@ const NotasCore = (() => {
   // Añade un texto a una nota existente: en una lista, como pendiente; en una nota, como línea nueva
   function anadirTexto(n, texto, now = ahora()) {
     const t = String(texto || '').trim();
-    if (!t || !n || n.deleted) return false;
+    if (!t || !n || n.deleted || (n.kind === 'lista' && estaLlena(n))) return false;
     if (n.kind === 'lista') n.items = [...(n.items || []), crearItem(t.slice(0, 2000), now)];
     else n.text = [n.text, t].filter(Boolean).join('\n').slice(0, 20000);
     n.updatedAt = now;
@@ -228,7 +329,9 @@ const NotasCore = (() => {
   }
 
   return {
-    COLORES, COLORES_SELECTOR, marcarBorrado, desmarcarTodo, insertarItemDespues, tiempo, uid, crear, crearItem, mezclar, mezclarListas, itemsVivos, pendientes, hechos,
+    COLORES, COLORES_SELECTOR, MAX_ITEMS, DIAS_MARCA, DIAS_PAPELERA, podarItems, estaLlena,
+    aPapelera, sacarDePapelera, borrarDeVerdad, enPapelera, papelera, diasEnPapelera, vaciarCaducadas,
+    moverItem, moverItemUnPuesto, duplicar, marcarBorrado, desmarcarTodo, insertarItemDespues, tiempo, uid, crear, crearItem, mezclar, mezclarListas, itemsVivos, pendientes, hechos,
     limpiarEtiquetas, etiquetas, todasEtiquetas, estaVacia, ordenar, visibles, aLista, aTexto, aplicarOperacion,
     desdePensamiento, anadirTexto
   };

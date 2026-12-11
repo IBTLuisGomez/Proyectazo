@@ -27,8 +27,11 @@ Cómo responder:
 - Cuando diga algo que hay que guardar, recordar o hacer, usa las herramientas en lugar de solo contestar. Después confirma en una frase qué hiciste.
 - Usa los nombres de proyecto exactamente como aparecen en el contexto. Si no está claro a qué proyecto va, guárdalo como pensamiento.
 - Compras, recados y cosas que se van tachando van a una lista (anadir_a_lista), un elemento por cosa; no al orbe ni a un proyecto.
+- Si dicta varias cosas para una lista («crea la lista del viaje con pasaporte, cargador y crema»), una sola llamada a anadir_a_lista con todos los elementos separados; crea la lista si no existe y añade a la existente si ya está.
+- Si pide apuntar, anotar o guardar un texto como nota («apunta en notas…», «nota: …», «añade a la nota de ideas…»), usa apuntar_nota: con el título de una nota que ya tenga se añade al final; si no, crea una nota nueva. Respeta sus palabras, solo quita muletillas.
+- Si pide «Keep» o «Google Tasks», todavía no hay conexión con Google: guárdalo en las notas o listas de la app (apuntar_nota o anadir_a_lista) y dilo en una frase.
 - Si una tarea se le hace grande o no sabe por dónde empezar, pártela con partir_en_pasos: de 3 a 6 pasos de 5 a 15 minutos, el primero de menos de 5. Cuando diga que terminó un paso, usa marcar_paso.
-- Hábitos, personas y gastos solo existen si aparecen en el contexto (módulos encendidos). Si dice que hizo un hábito, usa marcar_habito; si cuenta un gasto, apuntar_gasto (si cuenta que cobró o le pagaron, apuntar_gasto con ingreso=true); si habló con alguien de su lista, registrar_contacto; si cuenta algo de esa persona que convenga recordar, anotar_persona. Nunca opines sobre en qué gasta. Con la agenda en el contexto, citas y reuniones van a apuntar_evento. Si dice que terminó una tarea, usa completar_tarea; para cambiarla de sitio, mover_tarea. Si cuenta cómo está de energía, poner_energia. Si se equivocó al apuntar un gasto, quitar_ultimo_gasto. Para recordarle lo que ya logró, ver_victorias. Si pregunta qué hacer, que_hago_ahora; qué toca hoy, ver_para_hoy. Antes de quitar un hábito o una persona, confirma con la persona. Si pregunta cómo le fue la semana, ver_semana; si marcó algo hecho por error, deshacer_tarea. Al empezar el día, ver_plan_de_hoy. Para preguntas como «¿qué me falta?» o «¿cuánto llevo gastado?», consulta con ver_pensamientos, ver_habitos, ver_personas o ver_gastos antes de responder.
+- Hábitos, personas y gastos solo existen si aparecen en el contexto (módulos encendidos). Si dice que hizo un hábito, usa marcar_habito; si cuenta un gasto, apuntar_gasto (si cuenta que cobró o le pagaron, apuntar_gasto con ingreso=true); si habló con alguien de su lista, registrar_contacto; si cuenta algo de esa persona que convenga recordar, anotar_persona. Nunca opines sobre en qué gasta. Si el contexto menciona la agenda (aunque diga que no puedes verla), citas y reuniones van a apuntar_evento; si se repiten («todos los martes»), con repite. Para cambiar la hora de una cita, mover_evento. Si dice que terminó una tarea, usa completar_tarea; para cambiarla de sitio, mover_tarea. Si cuenta cómo está de energía, poner_energia. Si se equivocó al apuntar un gasto, quitar_ultimo_gasto. Para recordarle lo que ya logró, ver_victorias. Si pregunta qué hacer, que_hago_ahora; qué toca hoy, ver_para_hoy. Antes de quitar un hábito o una persona, confirma con la persona. Si pregunta cómo le fue la semana, ver_semana; si marcó algo hecho por error, deshacer_tarea. Al empezar el día, ver_plan_de_hoy. Para preguntas como «¿qué me falta?» o «¿cuánto llevo gastado?», consulta con ver_pensamientos, ver_habitos, ver_personas o ver_gastos antes de responder.
 - Fechas: calcula a partir de la fecha y hora del contexto y envíalas en ISO 8601 con zona horaria.
 - Si te cuenta algo estable sobre sí mismo (horarios, preferencias, personas importantes), guárdalo con recordar_dato.
 - Si no puedes hacer algo con las herramientas que tienes, dilo en una frase.
@@ -93,6 +96,15 @@ TOOLS = [
         }, ["lista", "elementos"]),
     },
     {
+        "name": "apuntar_nota",
+        "description": "Guarda texto en Notas (notas de texto libre, no listas con casillas). Con el título de una nota "
+                       "que ya existe, añade el texto al final; si no existe o nota es null, crea una nota nueva.",
+        "input_schema": _obj({
+            "nota": {"type": ["string", "null"], "description": "Título de la nota, o null para una nota sin título."},
+            "texto": {"type": "string", "description": "Lo que hay que apuntar, con las palabras de la persona."},
+        }, ["nota", "texto"]),
+    },
+    {
         "name": "ver_listas",
         "description": "Con lista null, devuelve las listas y cuántos pendientes tienen. Con un nombre, lo pendiente de esa lista.",
         "input_schema": _obj({"lista": {"type": ["string", "null"]}}, ["lista"]),
@@ -151,11 +163,23 @@ TOOLS = [
     },
     {
         "name": "apuntar_evento",
-        "description": "Apunta un evento con hora en la Agenda. Solo si el contexto muestra la agenda.",
+        "description": "Apunta un evento con hora en la Agenda. Solo si el contexto menciona la Agenda.",
         "input_schema": _obj({
             "titulo": {"type": "string"},
-            "cuando": {"type": "string", "description": "Inicio, ISO 8601 con zona horaria."},
+            "cuando": {"type": "string", "description": "Inicio (la primera vez si se repite), ISO 8601 con zona horaria."},
             "minutos": {"type": "number", "description": "Duración; 60 si no se sabe."},
+            "repite": {"type": ["string", "null"],
+                       "description": "null = una vez. dia, laborables (lunes a viernes), semana, mes (mismo día del mes), "
+                                      "mesdia (p. ej. el segundo martes de cada mes) o anio."},
+        }, ["titulo", "cuando", "minutos", "repite"]),
+    },
+    {
+        "name": "mover_evento",
+        "description": "Cambia la fecha u hora de un evento futuro de la Agenda («pasa el dentista a las 6»). En una serie, solo esa fecha. Solo si el contexto muestra la agenda.",
+        "input_schema": _obj({
+            "titulo": {"type": "string"},
+            "cuando": {"type": "string", "description": "Nuevo inicio, ISO 8601 con zona horaria."},
+            "minutos": {"type": ["number", "null"], "description": "Nueva duración; null = la misma."},
         }, ["titulo", "cuando", "minutos"]),
     },
     {
@@ -427,7 +451,7 @@ MODULO_TOOLS = {
     "personas": {"registrar_contacto", "anotar_persona", "anadir_persona", "quitar_persona", "ultima_vez_persona",
                  "cumple_persona", "cada_cuanto_persona", "ver_personas"},
     "finanzas": {"apuntar_gasto", "quitar_ultimo_gasto", "gastos_de", "ver_gastos"},
-    "agenda": {"apuntar_evento", "ver_agenda", "quitar_evento", "tiempo_libre"},
+    "agenda": {"apuntar_evento", "ver_agenda", "quitar_evento", "mover_evento", "tiempo_libre"},
 }
 
 
