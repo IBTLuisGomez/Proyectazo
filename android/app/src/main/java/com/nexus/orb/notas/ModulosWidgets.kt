@@ -260,13 +260,14 @@ class HabitosWidgetService : RemoteViewsService() {
         override fun getCount(): Int = filas.size
 
         override fun getViewAt(position: Int): RemoteViews {
-            val views = RemoteViews(context.packageName, R.layout.widget_habitos_item)
-            val h = filas.getOrNull(position) ?: return views
+            val h = filas.getOrNull(position) ?: return RemoteViews(context.packageName, R.layout.widget_habitos_item)
+            // Dos plantillas (pendiente / hecho) para que los colores sigan el tema claro u oscuro del móvil
+            val views = RemoteViews(context.packageName,
+                if (h.hechoHoy) R.layout.widget_habitos_item_hecho else R.layout.widget_habitos_item)
             views.setTextViewText(R.id.habito_texto, ModulosWidgets.textoHabito(context, h))
             views.setImageViewResource(R.id.habito_check, if (h.hechoHoy) R.drawable.ic_widget_check_on else R.drawable.ic_widget_check_off)
             views.setInt(R.id.habito_texto, "setPaintFlags",
                 Paint.ANTI_ALIAS_FLAG or (if (h.hechoHoy) Paint.STRIKE_THRU_TEXT_FLAG else 0))
-            views.setTextColor(R.id.habito_texto, context.getColor(if (h.hechoHoy) R.color.widget_text_muted else R.color.widget_text))
             if (h.racha > 1) {
                 val unidad = context.resources.getQuantityString(
                     if (h.porSemana) R.plurals.widget_habitos_semanas else R.plurals.widget_habitos_dias, h.racha, h.racha)
@@ -285,7 +286,7 @@ class HabitosWidgetService : RemoteViewsService() {
 
         override fun getLoadingView(): RemoteViews? = null
 
-        override fun getViewTypeCount(): Int = 1
+        override fun getViewTypeCount(): Int = 2
 
         override fun getItemId(position: Int): Long = filas.getOrNull(position)?.id?.hashCode()?.toLong() ?: position.toLong()
 

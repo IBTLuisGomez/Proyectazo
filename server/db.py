@@ -108,7 +108,7 @@ CREATE TABLE IF NOT EXISTS client_errors (
 """
 
 # Campos de fecha que se normalizan a ISO UTC al guardar
-DATE_FIELDS = ("createdAt", "updatedAt", "lastActivity", "dueAt", "date", "metaAt")
+DATE_FIELDS = ("createdAt", "updatedAt", "lastActivity", "dueAt", "date", "metaAt", "followUpAt", "doneAt")
 
 
 def now():

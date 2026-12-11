@@ -32,10 +32,15 @@ defineAppMethods({
     const nextAction = document.getElementById('checkout-next-action').value.trim();
     const actionType = document.getElementById('checkout-action-type').value;
     const energy = document.getElementById('checkout-energy').value;
-    const status = document.querySelector('input[name="checkout-status"]:checked').value;
-
     const p = this.state.projects.find(x => x.id === projectId);
     if (!p) return;
+    // Sin estado elegido (p. ej. el proyecto era «Idea»), el estado no cambia. Antes esto rompía al guardar.
+    const status = document.querySelector('input[name="checkout-status"]:checked')?.value || p.status || 'activo';
+    if (status === 'en_ejecucion' && p.status !== 'en_ejecucion'
+        && (this.state.projects || []).filter(x => !x.inBaul && x.status === 'en_ejecucion' && x.id !== p.id).length >= 3) {
+      this.avisar('Ya hay 3 proyectos en marcha. Elige «Activo» o pasa otro a pausa antes.');
+      return;
+    }
 
     const newLog = {
       id: this.uid(),
@@ -116,6 +121,8 @@ defineAppMethods({
       this.selectProjectColor('#10b981');
       deleteBtn.classList.add('hidden');
     }
+    // Plantillas: solo al crear. Tres primeros pasos para no empezar en blanco.
+    this.elegirPlantillaProyecto(projectId ? null : 'vacio');
 
     // Crear: solo nombre y primer paso a la vista. Editar: los detalles abiertos.
     const mas = document.getElementById('project-form-mas');
@@ -130,7 +137,7 @@ defineAppMethods({
     e.preventDefault();
     const id = document.getElementById('project-form-id').value;
     // Un emoji (o dos símbolos como mucho): el campo es texto libre
-    const emoji = Array.from(document.getElementById('project-form-emoji').value.trim()).slice(0, 2).join('') || '⚡';
+    const emoji = this.primerGrafema(document.getElementById('project-form-emoji').value.trim()) || '⚡';
     const name = document.getElementById('project-form-name').value.trim();
     const color = this.colorSeguro(document.getElementById('project-form-color').value);
     const objective = document.getElementById('project-form-objective').value.trim();
@@ -144,9 +151,9 @@ defineAppMethods({
 
     // Límite TDAH: Máximo 3 proyectos "en_ejecucion" simultáneamente
     if (status === 'en_ejecucion') {
-      const currentExecution = (this.state.projects || []).filter(p => p.status === 'en_ejecucion' && p.id !== id);
+      const currentExecution = (this.state.projects || []).filter(p => !p.inBaul && p.status === 'en_ejecucion' && p.id !== id);
       if (currentExecution.length >= 3) {
-        this.avisar('⚠️ Máximo 3 proyectos en ejecución. Pasa uno a "Activo (En Radar)" o a "Incubadora" antes.');
+        this.avisar('Ya hay 3 proyectos en marcha. Pasa uno a «Activo» o a «En pausa» antes.');
         return;
       }
     }
@@ -190,10 +197,9 @@ defineAppMethods({
         ambito: ambito,
         lastActivity: new Date().toISOString(),
         logs: [],
-        // El primer paso solo se convierte en tarea si se escribió (nada de tareas de relleno)
-        tasks: nextAction
-          ? [{ id: this.uid(), title: nextAction, column: 'proximo', effort: 'S', createdAt: new Date().toISOString() }]
-          : []
+        // El primer paso solo se convierte en tarea si se escribió (nada de tareas de relleno);
+        // con plantilla, sus pasos van detrás y el primero (o el escrito) queda primero en Siguiente
+        tasks: this.tareasDePlantilla(nextAction)
       };
       this.state.projects.unshift(newProject);
 
@@ -210,6 +216,53 @@ defineAppMethods({
     this.closeModal('modal-project');
     this.render();
     this.showToast(id ? `✓ ${emoji} ${name} actualizado` : `✓ ${emoji} ${name} creado`);
+  },
+
+  // Fila de plantillas del formulario de proyecto (null la oculta: al editar no se ofrecen)
+  elegirPlantillaProyecto(id) {
+    const caja = document.getElementById('project-form-plantillas');
+    const campo = document.getElementById('project-form-plantilla');
+    if (!caja || !campo) return;
+    caja.classList.toggle('hidden', id === null);
+    if (id === null) { campo.value = 'vacio'; return; }
+    const elegida = ProyectosCore.plantilla(id);
+    const anterior = ProyectosCore.plantilla(campo.value);
+    campo.value = elegida.id;
+    const lista = document.getElementById('project-form-plantillas-lista');
+    if (lista) {
+      lista.innerHTML = ProyectosCore.PLANTILLAS.map(t => html`<button type="button" data-on-click="${accion('elegirPlantillaProyecto', t.id)}"
+          aria-pressed="${String(t.id === elegida.id)}"
+          class="min-h-[40px] px-3 rounded-xl border text-xs font-semibold ${t.id === elegida.id ? 'border-brand-500 bg-brand-500/10' : 'theme-card-subtle theme-border'}">${t.icon} ${t.label}</button>`).join('');
+    }
+    const pasos = document.getElementById('project-form-plantilla-pasos');
+    if (pasos) pasos.textContent = elegida.pasos.length ? `Empieza con: ${elegida.pasos.join(' · ')}` : '';
+    // El emoji de la plantilla solo si no se cambió a mano
+    const emoji = document.getElementById('project-form-emoji');
+    if (emoji && elegida.emoji && (emoji.value === '⚡' || emoji.value === (anterior.emoji || '⚡'))) emoji.value = elegida.emoji;
+    if (emoji && !elegida.emoji && anterior.emoji && emoji.value === anterior.emoji) emoji.value = '⚡';
+    this.updateProjectFormPreview();
+  },
+
+  tareasDePlantilla(primerPaso) {
+    const plantilla = ProyectosCore.plantilla(document.getElementById('project-form-plantilla')?.value);
+    const ahora = new Date().toISOString();
+    const titulos = [primerPaso, ...plantilla.pasos].filter(Boolean)
+      .filter((t, i, todos) => todos.findIndex(x => x.toLowerCase() === t.toLowerCase()) === i);
+    return titulos.map((title, i) => ({
+      id: this.uid(), title, column: 'proximo', effort: 'S', rank: (i + 1) * 10,
+      isBureaucratic: !!plantilla.tramite, createdAt: ahora
+    }));
+  },
+
+  // Un solo emoji aunque sea compuesto (👨‍👩‍👧, 🏳️‍🌈): cortar por puntos de código los rompía
+  primerGrafema(texto) {
+    const t = String(texto || '');
+    if (!t) return '';
+    if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
+      const primero = new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(t)[Symbol.iterator]().next();
+      return primero.done ? '' : primero.value.segment;
+    }
+    return Array.from(t).slice(0, 2).join('');
   },
 
   async deleteCurrentProject() {
@@ -260,7 +313,7 @@ defineAppMethods({
   promoteToEjecucion(projectId) {
     const enEjecucion = (this.state.projects || []).filter(p => p.status === 'en_ejecucion');
     if (enEjecucion.length >= 3) {
-      this.showToast('⚠️ Límite TDAH: Ya tienes 3 proyectos en ejecución. Pasa uno a Activo o Incubadora primero.');
+      this.showToast('Ya hay 3 proyectos en marcha. Pasa uno a Activo o a pausa primero.');
       return;
     }
     const p = (this.state.projects || []).find(x => x.id === projectId);
@@ -268,7 +321,9 @@ defineAppMethods({
       p.status = 'en_ejecucion';
       this.saveState();
       this.render();
-      this.showToast(`🔥 ${p.name} ahora está En Ejecución Inmediata`);
+      p.updatedAt = new Date().toISOString();
+      this.saveState();
+      this.showToast(`🔥 ${p.name} ahora está en marcha`);
     }
   },
 
@@ -276,9 +331,10 @@ defineAppMethods({
     const p = (this.state.projects || []).find(x => x.id === projectId);
     if (p) {
       p.status = 'activo';
+      p.updatedAt = new Date().toISOString();
       this.saveState();
       this.render();
-      this.showToast(`⚡ ${p.name} ahora está en el Radar Activo`);
+      this.showToast(`⚡ ${p.name} ahora está activo`);
     }
   },
 
@@ -343,7 +399,8 @@ defineAppMethods({
   // TASK CRUD (CREAR / EDITAR / BORRAR TAREAS)
   // ==========================================
   openCreateTaskModal(projectId = null, columnKey = 'proximo') {
-    const projects = this.state.projects || [];
+    // Lo del Baúl no se ofrece: una tarea creada ahí entraría en un proyecto cifrado sin que se note
+    const projects = (this.state.projects || []).filter(p => !p.inBaul);
     if (projects.length === 0) {
       this.avisar('Primero crea un proyecto para poder añadir tareas.');
       this.openProjectModal();
@@ -424,7 +481,7 @@ defineAppMethods({
     const task = (project.tasks || []).find(t => t.id === taskId);
     if (!task) return;
 
-    const projects = this.state.projects || [];
+    const projects = (this.state.projects || []).filter(p => !p.inBaul || p.id === projectId);
     const projSelect = document.getElementById('edit-task-project-id');
     if (projSelect) {
       projSelect.innerHTML = projects.map(p => `
@@ -443,6 +500,13 @@ defineAppMethods({
     document.getElementById('edit-task-notes').value = task.notes || '';
     document.getElementById('edit-task-code').value = task.codeSnippet || '';
     document.getElementById('edit-task-due').value = this.dueToInput(task.dueAt);
+    // Más opciones: enlace, repetir y a quién se espera (plegadas si están vacías)
+    document.getElementById('edit-task-link').value = task.link || '';
+    document.getElementById('edit-task-repeat').value = ProyectosCore.REPETICIONES[task.repeat] ? task.repeat : '';
+    document.getElementById('edit-task-waiting').value = task.waitingFor || '';
+    document.getElementById('edit-task-followup').value = this.dueToInput(task.followUpAt);
+    const mas = document.getElementById('edit-task-mas');
+    if (mas) mas.open = !!(task.link || task.repeat || task.waitingFor || task.followUpAt);
     const stepInput = document.getElementById('edit-task-step-input');
     if (stepInput) stepInput.value = '';
     this.cargarPasosEdicion(task);
@@ -462,8 +526,18 @@ defineAppMethods({
     const notes = document.getElementById('edit-task-notes').value.trim();
     const codeSnippet = document.getElementById('edit-task-code').value.trim();
     const dueAt = this.dueFromInput(document.getElementById('edit-task-due').value);
+    const linkEscrito = document.getElementById('edit-task-link').value.trim();
+    const link = ProyectosCore.enlaceSeguro(linkEscrito);
+    const repeatSel = document.getElementById('edit-task-repeat').value;
+    const repeat = ProyectosCore.REPETICIONES[repeatSel] ? repeatSel : null;
+    const waitingFor = document.getElementById('edit-task-waiting').value.trim().slice(0, 120) || null;
+    const followUpAt = this.dueFromInput(document.getElementById('edit-task-followup').value);
 
     if (!title) return;
+    if (linkEscrito && !link) {
+      this.avisar('El enlace tiene que ser una dirección web (https://…).');
+      return;
+    }
 
     const origProject = (this.state.projects || []).find(p => p.id === origProjId);
     if (!origProject) return;
@@ -480,8 +554,12 @@ defineAppMethods({
     if (taskIndex === -1) return;
 
     const task = origProject.tasks[taskIndex];
+    const columnaAntes = task.column;
+    // «Hecho» elegido en el selector pasa por marcarHecha (recompensa, doneAt, repetir y Deshacer)
+    const marcarComoHecha = column === 'victorias' && columnaAntes !== 'victorias';
     task.title = title;
-    task.column = column;
+    task.column = marcarComoHecha ? columnaAntes : column;
+    if (columnaAntes === 'victorias' && column !== 'victorias') task.doneAt = null;
     task.effort = effort;
     task.isBureaucratic = isBureaucratic;
     task.notes = notes || null;
@@ -492,6 +570,13 @@ defineAppMethods({
     // Fecha nueva → mover el aviso push (el servidor reemplaza el pendiente de esta tarea)
     if (dueAt && dueAt !== task.dueAt && this.backendAvailable) this.scheduleBackgroundPush(task.id, title, dueAt).catch(() => {});
     task.dueAt = dueAt;
+    task.link = link;
+    task.repeat = repeat;
+    task.waitingFor = waitingFor;
+    if (followUpAt && followUpAt !== task.followUpAt && this.backendAvailable) {
+      this.scheduleBackgroundPush(task.id, `Preguntar${waitingFor ? ' a ' + waitingFor : ''}: ${title}`, followUpAt).catch(() => {});
+    }
+    task.followUpAt = followUpAt;
     task.updatedAt = new Date().toISOString();
 
     // Si cambió de proyecto asignado:
@@ -503,18 +588,19 @@ defineAppMethods({
 
     this.saveState();
     this.closeModal('modal-edit-task');
-    this.showToast('✓ Tarea actualizada');
     this.render();
 
-    // Antes los cambios de la tarea solo llegaban al servidor con la sincronización completa
-    if (this.backendAvailable) {
-      const { id: _id, ...campos } = task;
-      fetch(`${this.API_BASE}/tasks/${task.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(campos) // el cambio de proyecto lo lleva la sincronización (projectId es reservado)
-      }).catch(() => {});
+    // Antes los cambios de la tarea solo llegaban al servidor con la sincronización completa.
+    // Los campos vacíos van como null: el servidor los quita (antes volvía el texto viejo con el sync).
+    const { id: _id, ...campos } = task;
+    for (const k of ['notes', 'codeSnippet', 'dueAt', 'link', 'repeat', 'waitingFor', 'followUpAt', 'doneAt']) {
+      if (campos[k] === undefined || campos[k] === '') campos[k] = null;
     }
+    if (marcarComoHecha) delete campos.column; // la columna la manda marcarHecha (evita dos PUT cruzados)
+    this.enviarTarea(task, campos); // el cambio de proyecto lo lleva la sincronización (projectId es reservado)
+
+    if (marcarComoHecha) this.marcarHecha(targetProject.id, task.id);
+    else this.showToast('✓ Tarea actualizada');
   },
 
   deleteTaskFromEditModal() {

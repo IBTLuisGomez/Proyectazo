@@ -18,6 +18,7 @@ const ASSETS_TO_CACHE = [
   './js/keep-import.js',
   './js/foco-core.js',
   './js/pasos-core.js',
+  './js/proyectos-core.js',
   './js/energia-core.js',
   './js/modulos-core.js',
   './js/orb-shader-engine.js',

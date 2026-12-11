@@ -67,6 +67,14 @@ defineAppMethods({
     const pares = [];
     const meter = (p, t) => { if (t && t.id && !vistas.has(t.id)) { vistas.add(t.id); pares.push({ project: p, task: t }); } };
     const activo = p => p && p.status !== 'hibernado' && p.status !== 'completado';
+    // 0. La tarea que se pulsó con «▶ Empezar» va primera, aunque sea de otro contexto (js/app/views/hacer.js)
+    const elegida = this.ahoraTareaElegida;
+    if (elegida) {
+      const p = (this.state.projects || []).find(x => x.id === elegida.projectId && !x.inBaul);
+      const t = (p?.tasks || []).find(x => x.id === elegida.taskId);
+      if (t && t.column !== 'victorias') meter(p, t);
+      else this.ahoraTareaElegida = null;
+    }
     // 1. Lo que vence hoy (o quedó de antes), de cualquier proyecto del contexto
     const conFecha = [];
     for (const p of delContexto.filter(activo)) {
@@ -112,7 +120,10 @@ defineAppMethods({
   },
 
   elegirTareaAhora(i) {
-    this.ahoraOffset = Number(i) || 0;
+    // La elegida en la hoja pasa a ser la primera (manda sobre la de «Empezar»)
+    const par = ((this.propuestaAhora() || {}).pares || [])[Number(i) || 0];
+    this.ahoraTareaElegida = par && par.task && par.task.id !== 'task-temp' ? { projectId: par.project.id, taskId: par.task.id } : null;
+    this.ahoraOffset = this.ahoraTareaElegida ? 0 : Number(i) || 0;
     this.cerrarHoja('elegir-tarea-ahora');
     this.render();
   },
@@ -128,9 +139,12 @@ defineAppMethods({
     if (!nativo || typeof nativo.publishAhora !== 'function') return;
     try {
       const p = this.propuestaAhora();
+      // Con ids reales el widget muestra «✓ Hecho» (ver recogerCambiosDelWidget en notas.js)
+      const real = p && p.project && p.task.id && p.task.id !== 'task-temp' && p.project.id !== 'focus-temp';
       const datos = p && p.project ? {
         title: String(p.task.title || ''), project: String(p.project.name || ''), emoji: String(p.project.emoji || '🎯'),
-        energy: p.energy, minutes: NexusAhora.EFFORT_MINUTES[p.task.effort] || 15
+        energy: p.energy, minutes: NexusAhora.EFFORT_MINUTES[p.task.effort] || 15,
+        taskId: real ? String(p.task.id) : '', projectId: real ? String(p.project.id) : ''
       } : { title: '', project: '', emoji: '🎯', energy: this.getEnergyToday(), minutes: 0 };
       const json = JSON.stringify(datos);
       if (json === this._ahoraWidget) return;
@@ -435,35 +449,20 @@ defineAppMethods({
 
   completeSprintAndRegisterVictory(projectId, taskId, taskTitle) {
     this.stopBrownNoise();
-    const decodedTitle = decodeURIComponent(taskTitle || 'Tarea completada');
+    let decodedTitle = String(taskTitle || 'Tarea completada');
+    try { decodedTitle = decodeURIComponent(decodedTitle); } catch (e) { /* título con «%» suelto */ }
 
+    // Una sola «Hecha» para toda la app (js/app/views/hacer.js): doneAt, estimación, repetir y Deshacer.
+    // Ya no abre el cierre del proyecto tras cada tarea: el cierre queda para «⏸️ Pausar».
+    const p = (this.state.projects || []).find(x => x.id === projectId);
+    const t = (p?.tasks || []).find(x => x.id === taskId);
+    if (t && t.column !== 'victorias') {
+      this.marcarHecha(projectId, taskId);
+      return;
+    }
     // Sonido, vibración y confeti respetan los ajustes y el modo calma (js/app/features/temporizador.js)
     this.triggerDopamineReward();
-
-    // Mover tarea a victorias si existe
-    const p = (this.state.projects || []).find(x => x.id === projectId);
-    if (p && p.tasks) {
-      const t = p.tasks.find(x => x.id === taskId);
-      if (t) {
-        t.column = 'victorias';
-        t.updatedAt = new Date().toISOString();
-        this.registrarEstimacion(t); // lo estimado frente al foco real (js/app/features/acompanamiento.js)
-        this.saveState();
-        if (this.backendAvailable) {
-          fetch(`${this.API_BASE}/tasks/${taskId}/move`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ column: 'victorias' })
-          }).catch(() => {});
-        }
-      }
-    }
-
-    if (projectId && projectId !== 'focus-temp') {
-      setTimeout(() => this.openCheckout(projectId), 400);
-    } else {
-      this.showToast(`🎉 ¡Victoria registrada: "${decodedTitle}"!`);
-    }
+    this.showToast(`🎉 Hecho: «${decodedTitle}»`);
   },
 
   // «Listo» en Ahora. Con micro-pasos pendientes marca el siguiente; sin ellos pregunta si la tarea

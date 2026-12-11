@@ -44,7 +44,7 @@ test('con energía baja va primero lo pequeño; el Baúl no cuenta; no repite en
   app.publicarAhoraEnWidget();
   app.publicarAhoraEnWidget();
   assert.equal(enviados.length, 1);
-  assert.deepEqual(enviados[0], { title: 'Tirar la basura', project: 'Casa', emoji: '🏠', energy: 'baja', minutes: 5 });
+  assert.deepEqual(enviados[0], { title: 'Tirar la basura', project: 'Casa', emoji: '🏠', energy: 'baja', minutes: 5, taskId: 'c', projectId: 'p' });
 });
 
 test('un fallo del puente no rompe la pantalla', () => {
