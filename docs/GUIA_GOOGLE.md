@@ -1,5 +1,7 @@
 # Guía para conectar Google (Fase 5)
 
+> **Atajo sin Google Cloud (ya funciona):** Agenda → «Conectar calendario y ajustes» → pega la *dirección secreta en formato iCal* de tu calendario (Google Calendar web → Configuración → tu calendario → «Integrar el calendario»). Nexus la guarda cifrada (hace falta `NEXUS_SECRET_KEY`), la lee al volver a la app como mucho cada 15 min y no escribe nada en Google. Lo de abajo es para la conexión completa por OAuth (escribir bloques de foco en un calendario «Nexus»).
+
 Unos 20 minutos. Al terminar tendrás un **Client ID** y un **Client secret**. La app **todavía no tiene el código de OAuth**: esto es lo que hace falta para programarlo y probarlo. Los nombres de los menús pueden variar un poco.
 
 Recomendación: **empieza solo con Calendar**. Leer Gmail usa un permiso *restringido*, con más requisitos.

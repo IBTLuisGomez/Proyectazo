@@ -2176,6 +2176,7 @@ class NexusHiveBrainApp {
       this.renderCuandoNoEscriba();
       if (pillText) pillText.textContent = 'En todos';
       if (showNotification) this.showToast('Listo. Este equipo quedó al día con los demás.');
+      if (typeof this.refrescarSuscripcionAgenda === 'function') this.refrescarSuscripcionAgenda(); // calendario conectado, cada 15 min como mucho
     } catch (err) {
       console.warn('Fallo al sincronizar con backend:', err);
       if (pillText) pillText.textContent = 'Solo aquí';

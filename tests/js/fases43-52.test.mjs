@@ -253,3 +253,58 @@ test('Agenda: editar, ocultar, ajustes, Nexus y bloques', () => {
   activo = false;
   assert.equal(a.agendarBloque({ title: 'Foco', minutos: 60 }), null);
 });
+
+test('Agenda: calendario conectado por dirección iCal', async () => {
+  const docs = [];
+  const futuro = new Date(Date.now() + 2 * 864e5).toISOString().replace(/[-:]|\.\d+/g, '');
+  let respuesta = { status: 200, body: { activa: true, servicio: 'Google Calendar', ics: ics(['UID:g1', 'SUMMARY:Dentista', `DTSTART:${futuro}`]) } };
+  const pedidas = [];
+  globalThis.fetch = async (url, init = {}) => {
+    pedidas.push(`${init.method || 'GET'} ${url}`);
+    return { ok: respuesta.status < 300, status: respuesta.status, json: async () => respuesta.body };
+  };
+  const a = Object.assign(Object.create(methods), {
+    API_BASE: '/api', backendAvailable: true,
+    state: { modulos: { events: docs }, settings: {} }, timer: {}, moduloActivo: () => true,
+    modVivos: () => a.state.modulos.events.filter(d => !d.deleted), modDocs: () => a.state.modulos.events,
+    showToast(m) { a.aviso = m; }, saveState() {}, render() {}, programarAvisosAgenda() {}
+  });
+  const c = {};
+  a._agendaMas = true;
+  a._agendaSus = { activa: false, cifrado: true };
+  a.renderViewAgenda(c);
+  assert.match(String(c.innerHTML), /Dirección secreta en formato iCal/);
+  els['agenda-ical-url'] = { value: 'https://calendar.google.com/calendar/ical/x/private-y/basic.ics' };
+  await a.conectarSuscripcionAgenda({ preventDefault() {} });
+  assert.match(a.aviso, /Casa: 1 eventos.*Se actualizará solo/);
+  assert.equal(a.modVivos()[0].title, 'Dentista');
+  assert.equal(a.state.settings.agendaSusOrigen, 'Casa');
+  a.renderViewAgenda(c);
+  assert.match(String(c.innerHTML), /Conectado a Google Calendar/);
+  assert.doesNotMatch(String(c.innerHTML), /private-y/, 'la dirección no se enseña');
+
+  // Sin forzar no vuelve a pedir antes de 15 min; forzado trae los cambios
+  pedidas.length = 0;
+  await a.refrescarSuscripcionAgenda();
+  assert.equal(pedidas.length, 0);
+  respuesta = { status: 200, body: { ics: ics(['UID:g1', 'SUMMARY:Dentista (cambiado)', `DTSTART:${futuro}`]) } };
+  await a.refrescarSuscripcionAgenda(true);
+  assert.deepEqual(pedidas, ['POST /api/agenda/suscripcion/leer']);
+  assert.equal(a.modVivos()[0].title, 'Dentista (cambiado)');
+  await a.refrescarSuscripcionAgenda(true);
+  assert.match(a.aviso, /ya estaba al día/);
+  respuesta = { status: 502, body: { error: 'No se pudo descargar el calendario. Se intentará más tarde.' } };
+  await a.refrescarSuscripcionAgenda(true);
+  assert.match(a.aviso, /más tarde/);
+  assert.equal(a.modVivos().length, 1, 'un fallo no borra nada');
+
+  // Desconectar quita lo que trajo y deja lo apuntado a mano
+  a.state.modulos.events.push(AgendaCore.crear({ title: 'Mío', start: new Date(Date.now() + 864e5) }));
+  respuesta = { status: 204, body: null };
+  await a.quitarSuscripcionAgenda();
+  assert.deepEqual(a.modVivos().map(d => d.title), ['Mío']);
+  assert.match(a.aviso, /desconectado: se quitaron 1/);
+  await a.refrescarSuscripcionAgenda();
+  assert.equal(a._agendaSus.activa, false);
+  delete globalThis.fetch;
+});

@@ -336,7 +336,7 @@ if (typeof module !== 'undefined' && module.exports) {
 
 if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function') ModulosCore.registrar({
   id: 'agenda', nombre: 'Agenda', icono: '🗓️', coleccion: 'events', render: 'renderViewAgenda',
-  descripcion: 'Tus eventos (a mano o desde un archivo .ics), cuánto te queda libre y un aviso antes de cada uno.',
+  descripcion: 'Tus eventos (a mano, desde un archivo .ics o conectando Google Calendar), cuánto te queda libre y un aviso antes de cada uno.',
   resumen: (docs, ahoraMs) => {
     const hoy = AgendaCore.proximos(docs, ahoraMs, 1);
     if (!hoy.length) return '';
@@ -405,6 +405,7 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
 
   toggleAgendaMas() {
     this._agendaMas = !this._agendaMas;
+    if (this._agendaMas && this._agendaSus === undefined) this.cargarSuscripcionAgenda();
     this.render();
   },
 
@@ -468,11 +469,12 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
         ${lista.length ? html`<div class="space-y-2">${lista.map(fila)}</div>` : html`<p class="p-4 rounded-2xl theme-card-subtle border theme-border text-sm theme-text-muted">Nada en dos semanas.${siguiente ? ` Lo siguiente: ${new Date(siguiente.start).toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}, ${siguiente.title}.` : ''}</p>`}
         <section class="rounded-2xl theme-card-subtle border theme-border">
           <button type="button" data-on-click="${accion('toggleAgendaMas')}" aria-expanded="${this._agendaMas ? 'true' : 'false'}" class="w-full min-h-[44px] px-3.5 text-left text-sm font-semibold flex items-center justify-between">
-            <span>Importar calendario y ajustes</span><span aria-hidden="true">${this._agendaMas ? '▴' : '▾'}</span></button>
+            <span>Conectar calendario y ajustes</span><span aria-hidden="true">${this._agendaMas ? '▴' : '▾'}</span></button>
           ${this._agendaMas ? html`
           <div class="px-3.5 pb-3 space-y-3">
+            ${this.renderSuscripcionAgenda()}
             <div class="text-sm">
-              <p>Importar un calendario (.ics)</p>
+              <p>Importar un archivo (.ics)</p>
               <p class="text-[11px] theme-text-muted mt-1">Google Calendar: Configuración → Importar y exportar → Exportar. Outlook y Apple: «Exportar» o «Compartir calendario». Al volver a importar el mismo calendario se actualiza; lo que quitaste o cambiaste aquí se respeta. Entran los próximos ${AgendaCore.VENTANA} días.</p>
               <label class="mt-2 inline-flex items-center min-h-[44px] px-4 rounded-xl theme-card border theme-border text-sm font-semibold cursor-pointer">Elegir archivo
                 <input type="file" accept=".ics,text/calendar" data-on-change="${accion('importarICS', '$event')}" class="sr-only"></label>
@@ -486,6 +488,32 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
           </div>` : ''}
         </section>
       </div>`;
+  },
+
+  // Conectar Google Calendar (u Outlook, iCloud) por su dirección iCal: se actualiza solo, sin cuenta de Google
+  renderSuscripcionAgenda() {
+    const sus = this._agendaSus;
+    if (sus === undefined) return html`<p class="text-[11px] theme-text-muted">Mirando si hay un calendario conectado…</p>`;
+    if (sus && sus.activa) return html`
+      <div class="text-sm">
+        <p>✅ Conectado a ${sus.servicio || 'tu calendario'}</p>
+        <p class="text-[11px] theme-text-muted mt-1">Se actualiza solo cada 15 minutos mientras usas Nexus. Google tarda a veces unas horas en publicar los cambios.</p>
+        <div class="mt-2 flex gap-2">
+          <button type="button" data-on-click="${accion('refrescarSuscripcionAgenda', true)}" class="min-h-[44px] px-4 rounded-xl theme-card border theme-border text-sm font-semibold">Actualizar ahora</button>
+          <button type="button" data-on-click="${accion('quitarSuscripcionAgenda')}" class="min-h-[44px] px-4 rounded-xl theme-card border theme-border text-sm">Desconectar</button>
+        </div>
+      </div>`;
+    const ocupado = this._agendaSusOcupado;
+    return html`
+      <form data-on-submit="${accion('conectarSuscripcionAgenda', '$event')}" class="text-sm">
+        <p>Conectar Google Calendar</p>
+        <p class="text-[11px] theme-text-muted mt-1">En Google Calendar (web): Configuración → tu calendario → «Dirección secreta en formato iCal». Cópiala y pégala aquí. Nexus solo la lee, no cambia nada en Google, y la guarda cifrada. También sirve un enlace de Outlook o iCloud.</p>
+        ${sus && sus.cifrado === false ? html`<p class="text-[11px] text-amber-400 mt-1">El servidor no tiene NEXUS_SECRET_KEY: hace falta para guardar la dirección.</p>` : ''}
+        <div class="mt-2 flex gap-2">
+          <input id="agenda-ical-url" type="url" inputmode="url" autocomplete="off" spellcheck="false" maxlength="2000" placeholder="https://calendar.google.com/calendar/ical/…" aria-label="Dirección iCal del calendario" class="min-w-0 flex-1 min-h-[44px] px-3 rounded-xl bg-transparent border theme-border text-sm">
+          <button type="submit" ${ocupado ? raw('disabled') : ''} class="min-h-[44px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold">${ocupado ? 'Conectando…' : 'Conectar'}</button>
+        </div>
+      </form>`;
   },
 
   crearEvento(ev) {
@@ -580,9 +608,17 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
     try {
       const contenido = await archivo.text();
       if (!/BEGIN:VCALENDAR/i.test(contenido)) { this.showToast('No parece un calendario .ics.'); return; }
-      const leido = AgendaCore.leerICS(contenido);
-      const origen = leido.nombre || archivo.name.replace(/\.ics$/i, '').slice(0, 100) || 'Calendario';
-      const plan = AgendaCore.planImportar(this.modDocs('events'), leido, origen);
+      this.showToast(this.aplicarICS(contenido, archivo.name.replace(/\.ics$/i, '').slice(0, 100)).mensaje);
+    } catch (e) { this.showToast('No pude leer ese archivo.'); }
+  },
+
+  // Deja la agenda como el calendario (archivo o suscripción). Devuelve el origen y un mensaje para el usuario.
+  aplicarICS(contenido, nombre = '') {
+    const leido = AgendaCore.leerICS(contenido);
+    const origen = leido.nombre || nombre || 'Calendario';
+    const plan = AgendaCore.planImportar(this.modDocs('events'), leido, origen);
+    const cambia = plan.guardar.length || plan.quitar.length;
+    if (cambia) {
       const docs = new Map(this.modDocs('events').map(d => [d.id, d]));
       const ahora = new Date().toISOString();
       plan.guardar.forEach(d => docs.set(d.id, d));
@@ -591,13 +627,103 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
       this.saveState();
       this.programarAvisosAgenda();
       this.render();
-      const notas = [
-        plan.quitar.length && `${plan.quitar.length} ya no estaban y se quitaron`,
-        leido.parciales && `${leido.parciales} repetidos solo se añadieron una vez; revísalos en tu calendario`,
-        leido.recortados && `${leido.recortados} no caben (máximo 300)`
-      ].filter(Boolean);
-      this.showToast(leido.eventos.length ? `🗓️ ${origen}: ${leido.eventos.length} eventos${notas.length ? ` (${notas.join('; ')})` : ''}.` : 'No hay eventos en los próximos días.');
-    } catch (e) { this.showToast('No pude leer ese archivo.'); }
+    }
+    const notas = [
+      plan.quitar.length && `${plan.quitar.length} ya no estaban y se quitaron`,
+      leido.parciales && `${leido.parciales} repetidos solo se añadieron una vez; revísalos en tu calendario`,
+      leido.recortados && `${leido.recortados} no caben (máximo 300)`
+    ].filter(Boolean);
+    const mensaje = leido.eventos.length ? `🗓️ ${origen}: ${leido.eventos.length} eventos${notas.length ? ` (${notas.join('; ')})` : ''}.` : 'No hay eventos en los próximos días.';
+    return { origen, cambia: !!cambia, mensaje };
+  },
+
+  // ---------------- Suscripción por dirección iCal (se actualiza sola) ----------------
+  // La dirección la guarda el servidor cifrada; aquí solo se sabe si hay una y de qué servicio es.
+
+  async cargarSuscripcionAgenda() {
+    if (!this.backendAvailable) return;
+    try {
+      const res = await fetch(`${this.API_BASE}/agenda/suscripcion`, { headers: { 'Accept': 'application/json' } });
+      if (res.ok) { this._agendaSus = await res.json(); this.render(); }
+    } catch (e) { /* sin red: se mira la próxima vez */ }
+  },
+
+  async conectarSuscripcionAgenda(ev) {
+    if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+    const campo = /** @type {HTMLInputElement|null} */ (document.getElementById('agenda-ical-url'));
+    const url = String(campo?.value || '').trim();
+    if (!url) { this.showToast('Pega la dirección del calendario.'); return; }
+    if (!this.backendAvailable) { this.showToast('Hace falta conexión con el servidor para conectar el calendario.'); return; }
+    this._agendaSusOcupado = true;
+    this.render();
+    try {
+      const res = await fetch(`${this.API_BASE}/agenda/suscripcion`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { this.showToast(data.error || 'No pude conectar ese calendario.'); return; }
+      const hecho = this.aplicarICS(data.ics, data.servicio);
+      this._agendaSus = { activa: true, servicio: data.servicio, cifrado: true };
+      this._agendaSusAt = Date.now();
+      this.guardarOrigenSuscripcion(hecho.origen);
+      this.showToast(`${hecho.mensaje} Se actualizará solo.`);
+    } catch (e) {
+      this.showToast('La red falló. Prueba otra vez.');
+    } finally {
+      this._agendaSusOcupado = false;
+      this.render();
+    }
+  },
+
+  guardarOrigenSuscripcion(origen) {
+    if (!this.state.settings) this.state.settings = {};
+    this.state.settings.agendaSusOrigen = String(origen || '').slice(0, 100);
+    this.saveState();
+  },
+
+  // Trae los cambios del calendario suscrito. Sin `forzar`, como mucho cada 15 min y en silencio.
+  async refrescarSuscripcionAgenda(forzar = false) {
+    if (!this.backendAvailable || !this.moduloActivo('agenda')) return;
+    if (this._agendaSus && !this._agendaSus.activa && !forzar) return;
+    if (!forzar && this._agendaSusAt && Date.now() - this._agendaSusAt < 15 * 60000) return;
+    this._agendaSusAt = Date.now();
+    try {
+      const res = await fetch(`${this.API_BASE}/agenda/suscripcion/leer`, { method: 'POST' });
+      if (res.status === 204) { this._agendaSus = { ...(this._agendaSus || {}), activa: false }; return; }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { if (forzar) this.showToast(data.error || 'No pude actualizar el calendario.'); return; }
+      if (!this._agendaSus?.activa) this._agendaSus = { ...(this._agendaSus || {}), activa: true };
+      const hecho = this.aplicarICS(data.ics, this._agendaSus.servicio);
+      this.guardarOrigenSuscripcion(hecho.origen);
+      if (forzar) this.showToast(hecho.cambia ? hecho.mensaje : '🗓️ Tu calendario ya estaba al día.');
+    } catch (e) {
+      if (forzar) this.showToast('La red falló. Se intentará más tarde.');
+    }
+  },
+
+  // Quita la suscripción y los eventos que trajo (lo pasado y lo que cambiaste a mano se quedan)
+  async quitarSuscripcionAgenda() {
+    if (!this.backendAvailable) { this.showToast('Hace falta conexión con el servidor.'); return; }
+    try {
+      const res = await fetch(`${this.API_BASE}/agenda/suscripcion/quitar`, { method: 'POST' });
+      if (!res.ok) { this.showToast('No pude desconectar el calendario.'); return; }
+    } catch (e) { this.showToast('La red falló. Prueba otra vez.'); return; }
+    const origen = this.state.settings?.agendaSusOrigen;
+    let quitados = 0;
+    if (origen) {
+      const ahora = Date.now();
+      const iso = new Date(ahora).toISOString();
+      this.state.modulos.events = this.modDocs('events').map(d => {
+        if (!d || d.deleted || d.editado || d.origin !== origen || new Date(d.start).getTime() <= ahora) return d;
+        quitados++;
+        return { id: d.id, deleted: true, createdAt: d.createdAt, updatedAt: iso };
+      });
+      this.saveState();
+      this.programarAvisosAgenda();
+    }
+    this._agendaSus = { activa: false, cifrado: this._agendaSus?.cifrado };
+    this.render();
+    this.showToast(`Calendario desconectado${quitados ? `: se quitaron ${quitados} eventos próximos` : ''}.`);
   },
 
   // Como programarAvisosHabitos: sustituye en el servidor los avisos de la agenda
