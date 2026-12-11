@@ -764,6 +764,7 @@ defineAppMethods({
     if (!nativo || typeof nativo.getWidgetOps !== 'function') return;
     let ops = [];
     try { ops = JSON.parse(nativo.getWidgetOps() || '[]'); } catch (e) {}
+    let habitos = false;
     if (Array.isArray(ops) && ops.length) {
       let cambios = false;
       for (const op of ops) {
@@ -772,10 +773,19 @@ defineAppMethods({
           if (String(op.text || '').trim()) this.captureThought(String(op.text), { source: 'widget', silent: true });
           continue;
         }
+        if (op && op.type === 'habito') {
+          // Widget «Hábitos de hoy»: la marca entra como si se hubiera tocado en la ficha
+          if (typeof this.aplicarMarcaDelWidget === 'function' && this.aplicarMarcaDelWidget(op)) {
+            if (typeof this.programarAvisosHabitos === 'function') this.programarAvisosHabitos();
+            habitos = true;
+          }
+          continue;
+        }
         cambios = NotasCore.aplicarOperacion(this.listaNotas(), op) || cambios;
       }
       this.saveState();
       try { nativo.ackWidgetOps(JSON.stringify(ops.map(op => op.opId))); } catch (e) {}
+      if (habitos) this.render();
       if (cambios) {
         this.guardarNotas();
         this.refrescarNotas();

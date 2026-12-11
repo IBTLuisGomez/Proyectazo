@@ -47,6 +47,46 @@ defineAppMethods({
     if (this.moduloActivo('personas') && this.programarAvisosPersonas) this.programarAvisosPersonas();
   },
 
+  // ---------------- Widgets de Android «Hábitos de hoy» y «Lo próximo» (en el navegador no hace nada) ----------------
+  // Se envía solo lo que cambió. Los hábitos van enteros: el widget calcula «hoy» y la racha por su cuenta
+  // (al cambiar de día no hace falta abrir la app) y devuelve el documento con la marca al servidor.
+  publicarModulosEnWidget() {
+    const nativo = typeof window !== 'undefined' && window.NexusNative;
+    if (!nativo) return;
+    try {
+      if (typeof nativo.publishHabitos === 'function') {
+        const json = JSON.stringify({ activo: this.moduloActivo('habitos'), habits: this.modVivos('habits') });
+        if (json !== this._habitosWidget) {
+          this._habitosWidget = json;
+          nativo.publishHabitos(json);
+        }
+      }
+      if (typeof nativo.publishAgenda === 'function' && typeof AgendaCore !== 'undefined') {
+        const events = AgendaCore.proximos(this.modDocs('events'), Date.now(), 7).slice(0, 40)
+          .map(e => ({ id: e.id, title: e.title, start: e.start, end: e.end, allDay: e.allDay === true, free: e.free === true, place: e.place || '' }));
+        const json = JSON.stringify({ activo: this.moduloActivo('agenda'), events });
+        if (json !== this._agendaWidget) {
+          this._agendaWidget = json;
+          nativo.publishAgenda(json);
+        }
+      }
+    } catch (e) {
+      console.warn('No se pudieron actualizar los widgets de módulos:', e);
+    }
+  },
+
+  // Marca hecha en el widget de hábitos (operación «habito» de la cola del widget). true si cambió algo.
+  aplicarMarcaDelWidget(op) {
+    const habito = this.modVivos('habits').find(h => h.id === op.habitId);
+    if (!habito || !/^\d{4}-\d{2}-\d{2}$/.test(String(op.day || ''))) return false;
+    const actual = habito.marks && habito.marks[op.day];
+    const at = String(op.at || new Date().toISOString());
+    // Gana la marca más reciente, como al mezclar entre dispositivos
+    if (actual && (Date.parse(actual.at) || 0) > (Date.parse(at) || 0)) return false;
+    this.modGuardar('habits', HabitosCore.marcar(habito, op.day, op.done !== false, at));
+    return true;
+  },
+
   cambiosDeModulos(desdeMs) {
     return ModulosCore.cambiados(this.state.modulos, desdeMs);
   },
