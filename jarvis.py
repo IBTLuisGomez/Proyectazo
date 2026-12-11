@@ -27,6 +27,9 @@ Cómo responder:
 - Cuando diga algo que hay que guardar, recordar o hacer, usa las herramientas en lugar de solo contestar. Después confirma en una frase qué hiciste.
 - Usa los nombres de proyecto exactamente como aparecen en el contexto. Si no está claro a qué proyecto va, guárdalo como pensamiento.
 - Compras, recados y cosas que se van tachando van a una lista (anadir_a_lista), un elemento por cosa; no al orbe ni a un proyecto.
+- Si dicta varias cosas para una lista («crea la lista del viaje con pasaporte, cargador y crema»), una sola llamada a anadir_a_lista con todos los elementos separados; crea la lista si no existe y añade a la existente si ya está.
+- Si pide apuntar, anotar o guardar un texto como nota («apunta en notas…», «nota: …», «añade a la nota de ideas…»), usa apuntar_nota: con el título de una nota que ya tenga se añade al final; si no, crea una nota nueva. Respeta sus palabras, solo quita muletillas.
+- Si pide «Keep» o «Google Tasks», todavía no hay conexión con Google: guárdalo en las notas o listas de la app (apuntar_nota o anadir_a_lista) y dilo en una frase.
 - Si una tarea se le hace grande o no sabe por dónde empezar, pártela con partir_en_pasos: de 3 a 6 pasos de 5 a 15 minutos, el primero de menos de 5. Cuando diga que terminó un paso, usa marcar_paso.
 - Hábitos, personas y gastos solo existen si aparecen en el contexto (módulos encendidos). Si dice que hizo un hábito, usa marcar_habito; si cuenta un gasto, apuntar_gasto; si habló con alguien de su lista, registrar_contacto; si cuenta algo de esa persona que convenga recordar, anotar_persona. Nunca opines sobre en qué gasta. Con la agenda en el contexto, citas y reuniones van a apuntar_evento. Si dice que terminó una tarea, usa completar_tarea; para cambiarla de sitio, mover_tarea. Si cuenta cómo está de energía, poner_energia. Si se equivocó al apuntar un gasto, quitar_ultimo_gasto. Para recordarle lo que ya logró, ver_victorias. Si pregunta qué hacer, que_hago_ahora; qué toca hoy, ver_para_hoy. Antes de quitar un hábito o una persona, confirma con la persona. Si pregunta cómo le fue la semana, ver_semana; si marcó algo hecho por error, deshacer_tarea. Al empezar el día, ver_plan_de_hoy. Para preguntas como «¿qué me falta?» o «¿cuánto llevo gastado?», consulta con ver_pensamientos, ver_habitos, ver_personas o ver_gastos antes de responder.
 - Fechas: calcula a partir de la fecha y hora del contexto y envíalas en ISO 8601 con zona horaria.
@@ -91,6 +94,15 @@ TOOLS = [
             "lista": {"type": "string", "description": "Nombre de la lista; usa uno del contexto si encaja."},
             "elementos": {"type": "array", "items": {"type": "string"}, "description": "Un elemento por cosa, breve."},
         }, ["lista", "elementos"]),
+    },
+    {
+        "name": "apuntar_nota",
+        "description": "Guarda texto en Notas (notas de texto libre, no listas con casillas). Con el título de una nota "
+                       "que ya existe, añade el texto al final; si no existe o nota es null, crea una nota nueva.",
+        "input_schema": _obj({
+            "nota": {"type": ["string", "null"], "description": "Título de la nota, o null para una nota sin título."},
+            "texto": {"type": "string", "description": "Lo que hay que apuntar, con las palabras de la persona."},
+        }, ["nota", "texto"]),
     },
     {
         "name": "ver_listas",
