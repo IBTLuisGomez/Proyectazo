@@ -648,10 +648,15 @@ defineAppMethods({
         }
         case 'apuntar_gasto': {
           if (!this.moduloActivo('finanzas')) return fail('El módulo Finanzas rápidas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
-          const gasto = this.apuntarGasto({ amount: input.cantidad, note: str(input.concepto, 80) }, { silent: true });
+          const dia = String(input.dia || '').toLowerCase();
+          const diasAtras = dia === 'ayer' ? 1 : (dia === 'anteayer' || dia === 'antier') ? 2 : 0;
+          const ingreso = input.ingreso === true;
+          const gasto = this.apuntarGasto({ amount: input.cantidad, note: str(input.concepto, 80), diasAtras, ingreso }, { silent: true });
           if (!gasto) return fail('Importe no válido.');
+          const cuando = diasAtras === 1 ? ' (ayer)' : diasAtras === 2 ? ' (anteayer)' : '';
           // Sin permiso en Ajustes de Finanzas, ningún total sale del dispositivo
-          if (!this._nexusVeGastos()) return ok('Gasto apuntado.');
+          if (!this._nexusVeGastos()) return ok(`${ingreso ? 'Ingreso' : 'Gasto'} apuntado${cuando}.`);
+          if (ingreso) return ok(`Ingreso apuntado${cuando}: ${FinanzasCore.dinero(gasto.amount)} de ${gasto.note}.`);
           const t = FinanzasCore.totales(this.modVivos('expenses'), Date.now());
           return ok(`Gasto apuntado: ${FinanzasCore.dinero(gasto.amount)} en ${gasto.note}. Esta semana: ${FinanzasCore.dinero(t.semana)}.`);
         }
@@ -970,7 +975,7 @@ defineAppMethods({
           const n = str(input.texto, 80).toLowerCase();
           if (!n) return fail('Falta qué buscar.');
           const desde = FinanzasCore.inicioMes(Date.now());
-          const lista = this.modVivos('expenses').filter(g => new Date(g.createdAt).getTime() >= desde && (g.category === n || String(g.note).toLowerCase().includes(n)));
+          const lista = this.modVivos('expenses').filter(g => !g.ingreso && new Date(g.createdAt).getTime() >= desde && (g.category === n || String(g.note).toLowerCase().includes(n)));
           if (!lista.length) return ok(`Nada de "${str(input.texto)}" este mes.`);
           const total = lista.reduce((s, g) => s + FinanzasCore.importe(g), 0);
           return ok(`${lista.length} ${lista.length === 1 ? 'gasto' : 'gastos'} este mes, ${FinanzasCore.dinero(total)} en total.`);
@@ -1100,10 +1105,14 @@ defineAppMethods({
         case 'ver_gastos': {
           if (!this.moduloActivo('finanzas')) return fail('El módulo Finanzas rápidas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
           if (!this._nexusVeGastos()) return fail(SIN_PERMISO_GASTOS);
+          if (this.finanzasPreparar) this.finanzasPreparar();
           const t = FinanzasCore.totales(this.modVivos('expenses'), Date.now());
           const mayores = FinanzasCore.mayores(this.modVivos('expenses'), Date.now(), 3).map(g => `${g.note} ${FinanzasCore.dinero(g.amount)}`).join(', ');
           const cats = t.porCategoria.slice(0, 5).map(c => `${c.categoria} ${FinanzasCore.dinero(c.total)} (${c.pct}%)`).join(', ');
-          return ok(`Semana: ${FinanzasCore.dinero(t.semana)}. Mes: ${FinanzasCore.dinero(t.mes)} (${FinanzasCore.dinero(t.mediaDia)} al día). ${FinanzasCore.comparacion(t)}${cats ? `\nPor categoría este mes: ${cats}.` : ''}${mayores ? `\nLos más altos: ${mayores}.` : ''}`.trim());
+          const tope = FinanzasCore.tope(t.mes, this.finanzasAjustes ? this.finanzasAjustes().tope : null);
+          const lineaTope = tope ? `\nTope del mes ${FinanzasCore.dinero(tope.tope)}: ${tope.pasado ? `${FinanzasCore.dinero(tope.pasado)} por encima` : `quedan ${FinanzasCore.dinero(tope.queda)}`}.` : '';
+          const lineaSaldo = t.ingresos ? `\nIngresos del mes: ${FinanzasCore.dinero(t.ingresos)}. Saldo: ${t.saldo < 0 ? '-' : ''}${FinanzasCore.dinero(Math.abs(t.saldo))}.` : '';
+          return ok(`Semana: ${FinanzasCore.dinero(t.semana)}. Mes: ${FinanzasCore.dinero(t.mes)} (${FinanzasCore.dinero(t.mediaDia)} al día). ${FinanzasCore.comparacion(t)}${cats ? `\nPor categoría este mes: ${cats}.` : ''}${mayores ? `\nLos más altos: ${mayores}.` : ''}${lineaTope}${lineaSaldo}`.trim());
         }
         case 'buscar': {
           // Los gastos y las notas sobre personas no salen del dispositivo

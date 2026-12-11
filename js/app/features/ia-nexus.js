@@ -801,8 +801,9 @@ defineAppMethods({
       aceptar: 'Seguir'
     });
     if (res === null) return;
-    const amount = Number(String(res).replace(/[^\d.,]/g, '').replace(/,(?=\d{3}(?:\D|$))/g, '').replace(',', '.'));
-    if (!Number.isFinite(amount) || amount <= 0) { this.avisar('No veo el importe. Escribe solo el número, p. ej. 65.'); return; }
+    // Miles con punto o coma («1.200», «1,200») y calculadora («45+20»): la misma lectura que en Finanzas
+    const amount = FinanzasCore.soloImporte(res) || 0;
+    if (!amount) { this.avisar('No veo el importe. Escribe solo el número, p. ej. 65.'); return; }
 
     if (this.shaderEngine) {
       this.shaderEngine.setSmokeState('humo_naranja');

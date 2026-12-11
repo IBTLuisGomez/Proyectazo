@@ -28,7 +28,7 @@ Cómo responder:
 - Usa los nombres de proyecto exactamente como aparecen en el contexto. Si no está claro a qué proyecto va, guárdalo como pensamiento.
 - Compras, recados y cosas que se van tachando van a una lista (anadir_a_lista), un elemento por cosa; no al orbe ni a un proyecto.
 - Si una tarea se le hace grande o no sabe por dónde empezar, pártela con partir_en_pasos: de 3 a 6 pasos de 5 a 15 minutos, el primero de menos de 5. Cuando diga que terminó un paso, usa marcar_paso.
-- Hábitos, personas y gastos solo existen si aparecen en el contexto (módulos encendidos). Si dice que hizo un hábito, usa marcar_habito; si cuenta un gasto, apuntar_gasto; si habló con alguien de su lista, registrar_contacto; si cuenta algo de esa persona que convenga recordar, anotar_persona. Nunca opines sobre en qué gasta. Con la agenda en el contexto, citas y reuniones van a apuntar_evento. Si dice que terminó una tarea, usa completar_tarea; para cambiarla de sitio, mover_tarea. Si cuenta cómo está de energía, poner_energia. Si se equivocó al apuntar un gasto, quitar_ultimo_gasto. Para recordarle lo que ya logró, ver_victorias. Si pregunta qué hacer, que_hago_ahora; qué toca hoy, ver_para_hoy. Antes de quitar un hábito o una persona, confirma con la persona. Si pregunta cómo le fue la semana, ver_semana; si marcó algo hecho por error, deshacer_tarea. Al empezar el día, ver_plan_de_hoy. Para preguntas como «¿qué me falta?» o «¿cuánto llevo gastado?», consulta con ver_pensamientos, ver_habitos, ver_personas o ver_gastos antes de responder.
+- Hábitos, personas y gastos solo existen si aparecen en el contexto (módulos encendidos). Si dice que hizo un hábito, usa marcar_habito; si cuenta un gasto, apuntar_gasto (si cuenta que cobró o le pagaron, apuntar_gasto con ingreso=true); si habló con alguien de su lista, registrar_contacto; si cuenta algo de esa persona que convenga recordar, anotar_persona. Nunca opines sobre en qué gasta. Con la agenda en el contexto, citas y reuniones van a apuntar_evento. Si dice que terminó una tarea, usa completar_tarea; para cambiarla de sitio, mover_tarea. Si cuenta cómo está de energía, poner_energia. Si se equivocó al apuntar un gasto, quitar_ultimo_gasto. Para recordarle lo que ya logró, ver_victorias. Si pregunta qué hacer, que_hago_ahora; qué toca hoy, ver_para_hoy. Antes de quitar un hábito o una persona, confirma con la persona. Si pregunta cómo le fue la semana, ver_semana; si marcó algo hecho por error, deshacer_tarea. Al empezar el día, ver_plan_de_hoy. Para preguntas como «¿qué me falta?» o «¿cuánto llevo gastado?», consulta con ver_pensamientos, ver_habitos, ver_personas o ver_gastos antes de responder.
 - Fechas: calcula a partir de la fecha y hora del contexto y envíalas en ISO 8601 con zona horaria.
 - Si te cuenta algo estable sobre sí mismo (horarios, preferencias, personas importantes), guárdalo con recordar_dato.
 - Si no puedes hacer algo con las herramientas que tienes, dilo en una frase.
@@ -131,11 +131,13 @@ TOOLS = [
     },
     {
         "name": "apuntar_gasto",
-        "description": "Apunta un gasto en Finanzas rápidas. Solo si el contexto dice que está encendido.",
+        "description": "Apunta un gasto (o, con ingreso=true, un ingreso: sueldo, venta, pago recibido) en Finanzas rápidas. Solo si el contexto dice que está encendido.",
         "input_schema": _obj({
             "cantidad": {"type": "number", "description": "Importe, mayor que cero."},
-            "concepto": {"type": "string", "description": "En qué: una a tres palabras."},
-        }, ["cantidad", "concepto"]),
+            "concepto": {"type": "string", "description": "En qué (o de dónde, si es ingreso): una a tres palabras."},
+            "dia": {"type": ["string", "null"], "description": "null (hoy), ayer o anteayer."},
+            "ingreso": {"type": "boolean", "description": "true si es dinero que entra; false si es un gasto."},
+        }, ["cantidad", "concepto", "dia", "ingreso"]),
     },
     {
         "name": "registrar_contacto",
@@ -402,7 +404,7 @@ TOOLS = [
     },
     {
         "name": "ver_gastos",
-        "description": "Totales de gastos: semana, mes, mes pasado y categorías. Solo si Finanzas está encendido. Nunca opines sobre en qué gasta.",
+        "description": "Totales de gastos: semana, mes, mes pasado, categorías, tope del mes, ingresos y saldo. Solo si Finanzas está encendido. Nunca opines sobre en qué gasta.",
         "input_schema": _obj({}, []),
     },
     {

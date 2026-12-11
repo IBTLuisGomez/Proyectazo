@@ -1,25 +1,92 @@
 /* exported FinanzasCore */
 // Módulo Finanzas rápidas (Fase 24). Arriba la lógica sin DOM (FinanzasCore); abajo la ficha de Repasar.
-// Apuntar un gasto en dos toques («café 65») desde la ficha o desde Soltar. Sin presupuestos ni
-// números rojos: solo ver por dónde se va el dinero. En gastos altos, una pregunta suave.
-// Documento (colección «expenses»):
-//   { id, amount, note, category, impulse, askImpulse?, createdAt, updatedAt, deleted? }
-// askImpulse: la pregunta «¿dopamina rápida o necesidad?» sigue en la fila hasta que se responde.
+// Apuntar un gasto en dos toques («café 65», o tocar la categoría y escribir el importe) desde la ficha o
+// desde Soltar. Sin números rojos: solo ver por dónde se va el dinero. En gastos altos, una pregunta suave.
+// Documentos:
+//   «expenses»: { id, amount, note, category, impulse, askImpulse?, fijoId?, createdAt, updatedAt, deleted? }
+//   «finance»:  { id: 'ajustes', tipo: 'ajustes', moneda, gastoAlto, gastosNexus, tope } y gastos fijos
+//               { id, tipo: 'fijo', note, amount, category, dia, … } (ver crearFijo)
+// askImpulse: la pregunta «¿dopamina rápida o necesidad?» sigue en la fila (una semana como mucho).
 const FinanzasCore = (() => {
   const UMBRAL_ALTO = 500;
   const MAX_IMPORTE = 10000000;
-  const NUMERO = '(\\d{1,8}(?:[.,]\\d{1,2})?)';
+  // Importe con separador de miles («1,200», «1.200», «25.000», «1.200,50») o sin él («65», «120.50»)
+  const NUM = '\\d{1,3}(?:[.,]\\d{3})+(?:[.,]\\d{1,2})?|\\d{1,8}(?:[.,]\\d{1,2})?';
+  // Con calculadora: «45+20», «3x25», «300/2» (Fase 100, como el teclado de Monefy)
+  const OPERADOR = '\\s*[-+*/×x÷]\\s*';
+  const NUMERO = `((?:${NUM})(?:${OPERADOR}(?:${NUM}))*)`;
   const MONEDA = '(?:\\s*(?:pesos|euros?|eur|mxn|usd|d[oó]lares|€|\\$))?';
+  const VERBO = '(?:gast[eé]|pagu[eé]|compr[eé])';
   // «gasté 200 en café», «pagué $1,200.50 de luz», «compré 80 pan»
-  const CON_VERBO = new RegExp(`^(?:gast[eé]|pagu[eé]|compr[eé])\\s+\\$?\\s*${NUMERO}${MONEDA}\\s*(?:en|de|por|para)?\\s*(.*)$`, 'i');
+  const CON_VERBO = new RegExp(`^${VERBO}\\s+\\$?\\s*${NUMERO}(${MONEDA})\\s*(en|de|por|para)?\\s*(.*)$`, 'i');
   // «café 65», «uber $120»: de una a tres palabras y, al final, el importe
   const CORTO = new RegExp(`^([^\\d$€]{2,40}?)\\s+\\$?\\s*${NUMERO}${MONEDA}$`, 'i');
+  const VERBO_INICIAL = new RegExp(`^${VERBO}\\s+`, 'i');
+  // Ingresos (Fase 100): «cobré 15,000 sueldo», «me pagaron 2.500 de un trabajo», «+ 800 venta»
+  const VERBO_INGRESO = '(?:cobr[eé]|me pagaron|me depositaron|recib[ií]|ingreso(?:\\s+de)?)';
+  const INGRESO = new RegExp(`^(?:${VERBO_INGRESO}\\s+|\\+\\s*)\\$?\\s*${NUMERO}${MONEDA}\\s*(?:en|de|por|del)?\\s*(.*)$`, 'i');
+  const INGRESO_CON_VERBO = new RegExp(`^${VERBO_INGRESO}\\s`, 'i');
   // Palabras que, delante de un número, casi nunca son un gasto («llamar 5», «reunión 10»)
   const NO_GASTO = /\b(llamar|llamada|reuni[oó]n|cita|a las|minutos?|min|horas?|d[ií]as?|p[aá]gina|cap[ií]tulo|versi[oó]n|tel[eé]fono|n[uú]mero|piso|sala|talla)\b/i;
-  // «ayer café 65», «gasté 200 en super ayer»
-  const DIAS_ATRAS = { ayer: 1, antier: 2, anteayer: 2 };
-  const DIA_AL_INICIO = /^(ayer|antier|anteayer)\s+/i;
-  const DIA_AL_FINAL = /\s+(ayer|antier|anteayer)$/i;
+  // «ayer café 65», «gasté 200 ayer en super», «hoy uber 80»: la palabra suelta, en cualquier sitio
+  const DIAS_ATRAS = { hoy: 0, ayer: 1, antier: 2, anteayer: 2 };
+  const DIA = /(?:^|\s)(hoy|ayer|antier|anteayer)(?=\s|$)/i;
+
+  // Umbral de la pregunta de impulso mientras la persona no lo cambie: depende de la moneda
+  const UMBRALES = { MXN: 500, USD: 30, EUR: 30, COP: 100000, ARS: 30000, CLP: 25000, PEN: 100 };
+
+  // Dinero exacto: se cuenta en centavos (enteros) para que 0.1 + 0.2 no dé 0.30000000000000004
+  const centavos = n => Math.round(Number(n) * 100);
+  const deCentavos = c => c / 100;
+
+  // «1.200» → 1200, «1,200.50» → 1200.5, «1.200,50» → 1200.5, «120.5» → 120.5, «0.500» → 0.5.
+  // Un punto o una coma seguidos de exactamente tres cifras son miles; con una o dos, decimales.
+  function leerNumero(texto) {
+    const t = String(texto ?? '').replace(/[\s$€]/g, '');
+    if (!/^\d+(?:[.,]\d+)*$/.test(t)) return NaN;
+    const partes = t.split(/[.,]/);
+    if (partes.length === 1) return Number(t);
+    const ultimo = partes[partes.length - 1];
+    const separadores = t.replace(/\d/g, '');
+    const mixto = separadores.includes('.') && separadores.includes(',');
+    const decimalAlFinal = ultimo.length <= 2 && (mixto || partes.length === 2 || separadores[separadores.length - 1] !== separadores[0]);
+    if (decimalAlFinal) return Number(partes.slice(0, -1).join('') + '.' + ultimo);
+    // Todo miles: cada grupo después del primero tiene tres cifras
+    if (partes.slice(1).every(p => p.length === 3) && partes[0] !== '0') return Number(partes.join(''));
+    return partes.length === 2 ? Number(partes[0] + '.' + ultimo) : NaN;
+  }
+
+  // Calculadora: «45+20» → 65, «3x25» → 75, «1.200/2» → 600. Sin eval; × y ÷ antes que + y −.
+  function calcular(texto) {
+    const t = String(texto ?? '').replace(/[$€]/g, '').trim();
+    if (!t) return NaN;
+    const piezas = t.split(/\s*([-+*/×x÷])\s*/i);
+    if (piezas.length % 2 === 0) return NaN;
+    const nums = [];
+    const ops = [];
+    for (let i = 0; i < piezas.length; i++) {
+      if (i % 2 === 0) {
+        const n = leerNumero(piezas[i]);
+        if (!Number.isFinite(n)) return NaN;
+        nums.push(n);
+      } else ops.push(piezas[i].toLowerCase());
+    }
+    // Primero × y ÷
+    const sumandos = [nums[0]];
+    const signos = [];
+    for (let i = 0; i < ops.length; i++) {
+      const op = ops[i];
+      const n = nums[i + 1];
+      if (op === '*' || op === '×' || op === 'x') sumandos[sumandos.length - 1] *= n;
+      else if (op === '/' || op === '÷') {
+        if (!n) return NaN;
+        sumandos[sumandos.length - 1] /= n;
+      } else { signos.push(op); sumandos.push(n); }
+    }
+    let c = centavos(sumandos[0]);
+    for (let i = 0; i < signos.length; i++) c += signos[i] === '-' ? -centavos(sumandos[i + 1]) : centavos(sumandos[i + 1]);
+    return deCentavos(c);
+  }
 
   // Palabras completas (con plural): «pan» no es «pantalones», «agua» no es «aguacate», «bar» no es «barbería».
   const PALABRAS = {
@@ -37,6 +104,7 @@ const FinanzasCore = (() => {
 
   // Moneda de la persona (Ajustes de la ficha). Por defecto, pesos mexicanos como hasta ahora.
   const MONEDAS = { MXN: 'es-MX', USD: 'en-US', EUR: 'es-ES', COP: 'es-CO', ARS: 'es-AR', CLP: 'es-CL', PEN: 'es-PE' };
+  const NOMBRES_MONEDA = { MXN: 'peso mexicano', USD: 'dólar', EUR: 'euro', COP: 'peso colombiano', ARS: 'peso argentino', CLP: 'peso chileno', PEN: 'sol' };
   let moneda = 'MXN';
   let formato = null;
   function setMoneda(codigo) {
@@ -56,9 +124,10 @@ const FinanzasCore = (() => {
     return Number.isFinite(t) ? t : 0;
   }
 
-  function numero(texto) {
-    const n = Number(String(texto).replace(',', '.'));
-    return Number.isFinite(n) && n > 0 && n < MAX_IMPORTE ? Math.round(n * 100) / 100 : null;
+  // Importe válido (número o texto, también con calculadora) → número con dos decimales como mucho, o null
+  function numero(valor) {
+    const n = typeof valor === 'number' ? valor : calcular(valor);
+    return Number.isFinite(n) && n > 0 && n < MAX_IMPORTE ? deCentavos(centavos(n)) : null;
   }
 
   // Importe de un documento llegado de otro dispositivo: siempre número (o 0)
@@ -72,59 +141,79 @@ const FinanzasCore = (() => {
     return hit ? hit[0] : 'otros';
   }
 
-  // Texto libre → { amount, note, diasAtras? } o null si no parece un gasto.
-  // estricto: solo la forma con verbo («gasté…»); es lo que se usa al capturar en Soltar por voz.
+  // Texto libre → { amount, note, diasAtras?, ingreso? } o null si no parece un gasto ni un ingreso.
+  // estricto: solo la forma con verbo («gasté…», «cobré…»); es lo que se usa al capturar en Soltar por voz.
   function interpretar(texto, { estricto = false } = {}) {
-    // «1,200.50» → «1200.50»: la coma de millares se quita antes de buscar el importe
-    let t = String(texto || '').trim().replace(/\s+/g, ' ').replace(/(\d),(?=\d{3}(?:\D|$))/g, '$1');
+    let t = String(texto || '').trim().replace(/\s+/g, ' ');
     if (!t || t.length > 120) return null;
     let diasAtras = 0;
-    const dia = DIA_AL_INICIO.exec(t) || DIA_AL_FINAL.exec(t);
+    const dia = DIA.exec(t);
     if (dia) {
       diasAtras = DIAS_ATRAS[dia[1].toLowerCase()];
-      t = t.replace(dia[0], '').trim();
+      t = (t.slice(0, dia.index) + ' ' + t.slice(dia.index + dia[0].length)).replace(/\s+/g, ' ').trim();
     }
     const con = datos => (datos && diasAtras ? { ...datos, diasAtras } : datos);
-    let m = CON_VERBO.exec(t);
-    if (m) {
+    let m = INGRESO.exec(t);
+    if (m && (!estricto || INGRESO_CON_VERBO.test(t))) {
       const amount = numero(m[1]);
-      return amount ? con({ amount, note: (m[2] || '').trim().slice(0, 80) || 'Gasto' }) : null;
+      return amount ? con({ amount, note: (m[2] || '').trim().slice(0, 80) || 'Ingreso', ingreso: true }) : null;
+    }
+    m = CON_VERBO.exec(t);
+    if (m) {
+      const [, cifra, moneda, preposicion, resto] = m;
+      // «compré 2 cafés»: el número cuenta cosas, no dinero. Mejor no apuntar que apuntar $2.
+      if (!moneda.trim() && !preposicion && /^[a-záéíóúüñ]+s(?:\s|$)/i.test(resto || '')) return null;
+      const amount = numero(cifra);
+      return amount ? con({ amount, note: (resto || '').trim().slice(0, 80) || 'Gasto' }) : null;
     }
     if (estricto) return null;
     m = CORTO.exec(t);
     if (!m) return null;
-    const note = m[1].trim();
+    // «pagué la luz 450» → «la luz»
+    const sinVerbo = m[1].trim().replace(VERBO_INICIAL, '');
+    const note = (sinVerbo === m[1].trim() ? sinVerbo : sinVerbo.replace(/^(?:el|la|los|las|un|una)\s+/i, '')).trim() || 'Gasto';
     if (note.split(' ').length > 3 || NO_GASTO.test(t)) return null;
     const amount = numero(m[2]);
     return amount ? con({ amount, note: note.slice(0, 80) }) : null;
   }
 
+  // Solo un importe (con calculadora): «65», «45+20», «1.200». Para cuando ya se eligió la categoría.
+  function soloImporte(texto) {
+    const t = String(texto || '').trim();
+    return new RegExp(`^\\$?\\s*${NUMERO}${MONEDA}$`, 'i').test(t) ? numero(t.replace(/\s*(pesos|euros?|eur|mxn|usd|d[oó]lares)$/i, '')) : null;
+  }
+
+  const umbralPorDefecto = (codigo = moneda) => UMBRALES[codigo] || UMBRAL_ALTO;
+
   // datos: { amount, note, category?, impulse?, diasAtras?, createdAt? }
   function crear(datos = {}, ahoraIso = new Date().toISOString()) {
     const amount = numero(datos.amount);
     if (!amount) return null;
-    const note = String(datos.note || '').trim().slice(0, 80) || 'Gasto';
+    const ingreso = datos.ingreso === true;
+    const note = String(datos.note || '').trim().slice(0, 80) || (ingreso ? 'Ingreso' : 'Gasto');
     let createdAt = ahoraIso;
     if (datos.createdAt && tiempo(datos.createdAt)) createdAt = new Date(tiempo(datos.createdAt)).toISOString();
     else if (datos.diasAtras > 0) createdAt = new Date(tiempo(ahoraIso) - Math.min(31, datos.diasAtras) * 864e5).toISOString();
+    if (ingreso) return { id: datos.id || nuevoId(), amount, note, category: 'otros', ingreso: true, impulse: false, createdAt, updatedAt: ahoraIso };
     const cat = CATEGORIA_IDS.includes(datos.category) ? datos.category : (note === 'Gasto' ? 'otros' : categoria(note));
     return { id: datos.id || nuevoId(), amount, note, category: cat, impulse: datos.impulse === true, createdAt, updatedAt: ahoraIso };
   }
 
   // Cambios desde el editor de la ficha. Devuelve el documento nuevo o null si el importe no vale.
   // dia: «AAAA-MM-DD» (hora local); se conserva la hora a la que se apuntó.
-  function editar(gasto, cambios = {}) {
+  function editar(gasto, cambios = {}, ahoraMs = Date.now()) {
     if (!gasto) return null;
     const amount = cambios.amount === undefined ? gasto.amount : numero(cambios.amount);
     if (!amount) return null;
-    const note = cambios.note === undefined ? gasto.note : (String(cambios.note).trim().slice(0, 80) || 'Gasto');
+    const note = cambios.note === undefined ? gasto.note : (String(cambios.note).trim().slice(0, 80) || (gasto.ingreso ? 'Ingreso' : 'Gasto'));
     const category = CATEGORIA_IDS.includes(cambios.category) ? cambios.category : gasto.category;
     let createdAt = gasto.createdAt;
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(cambios.dia || ''));
     if (m) {
       const antes = new Date(tiempo(gasto.createdAt) || Date.now());
       const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), antes.getHours(), antes.getMinutes());
-      if (Number.isFinite(d.getTime())) createdAt = d.toISOString();
+      // Un gasto no puede ser del futuro: no sumaría en «Este mes» y confundiría
+      if (Number.isFinite(d.getTime())) createdAt = new Date(Math.min(d.getTime(), ahoraMs)).toISOString();
     }
     return { ...gasto, amount, note, category, createdAt };
   }
@@ -135,7 +224,7 @@ const FinanzasCore = (() => {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
 
-  const esAlto = (amount, umbral = UMBRAL_ALTO) => amount >= (Number(umbral) > 0 ? Number(umbral) : UMBRAL_ALTO);
+  const esAlto = (amount, umbral) => amount >= (Number(umbral) > 0 ? Number(umbral) : umbralPorDefecto());
 
   function inicioSemana(ms) {
     const d = new Date(ms);
@@ -149,10 +238,11 @@ const FinanzasCore = (() => {
     return new Date(d.getFullYear(), d.getMonth() + desplazamiento, 1).getTime();
   }
 
-  const redondear = n => Math.round(n * 100) / 100;
+  const redondear = n => deCentavos(Math.round(n * 100));
 
+  // cats y total en centavos
   function repartir(cats, total) {
-    return Object.entries(cats).map(([categoriaId, suma]) => ({ categoria: categoriaId, total: redondear(suma), pct: total ? Math.round((suma / total) * 100) : 0 })).sort((a, b) => b.total - a.total);
+    return Object.entries(cats).map(([categoriaId, suma]) => ({ categoria: categoriaId, total: deCentavos(suma), pct: total ? Math.round((suma / total) * 100) : 0 })).sort((a, b) => b.total - a.total);
   }
 
   // Totales de la semana y del mes en curso, y el mes repartido por categoría (de mayor a menor).
@@ -167,12 +257,18 @@ const FinanzasCore = (() => {
     let mesAnterior = 0;
     let mesAnteriorHastaHoy = 0;
     let impulsos = 0;
+    let ingresos = 0;
     const cats = {};
     for (const g of gastos || []) {
-      const amount = importe(g);
+      const amount = centavos(importe(g));
       if (!g || g.deleted || !amount) continue;
       const at = tiempo(g.createdAt);
       if (at > ahoraMs) continue;
+      // Los ingresos no son gasto: solo cuentan para el saldo del mes
+      if (esIngreso(g)) {
+        if (at >= mesDesde) ingresos += amount;
+        continue;
+      }
       if (at >= semanaDesde) semana += amount;
       if (at >= antesDesde && at < mesDesde) {
         mesAnterior += amount;
@@ -188,29 +284,39 @@ const FinanzasCore = (() => {
     // Fase 69: media por día de lo que va de mes
     const diaDelMes = new Date(ahoraMs).getDate();
     return {
-      semana: redondear(semana), mes: redondear(mes), mediaDia: redondear(mes / diaDelMes),
-      mesAnterior: redondear(mesAnterior), mesAnteriorHastaHoy: redondear(mesAnteriorHastaHoy),
-      impulsos: redondear(impulsos), porCategoria: repartir(cats, mes)
+      semana: deCentavos(semana), mes: deCentavos(mes), mediaDia: deCentavos(Math.round(mes / diaDelMes)),
+      mesAnterior: deCentavos(mesAnterior), mesAnteriorHastaHoy: deCentavos(mesAnteriorHastaHoy),
+      impulsos: deCentavos(impulsos), porCategoria: repartir(cats, mes),
+      ingresos: deCentavos(ingresos), saldo: deCentavos(ingresos - mes)
     };
   }
 
-  // Un mes completo (0 = el actual, -1 = el anterior…): sus gastos de más nuevo a más viejo, total y categorías
+  const esIngreso = g => !!g && g.ingreso === true;
+
+  // Un mes completo (0 = el actual, -1 = el anterior…): sus gastos de más nuevo a más viejo, total y categorías.
+  // movimientos: gastos e ingresos juntos (para la lista); ingresos y saldo aparte.
   function delMes(gastos, ahoraMs, desplazamiento = 0) {
     const desde = inicioMes(ahoraMs, desplazamiento);
     const hasta = inicioMes(ahoraMs, desplazamiento + 1);
-    const lista = (gastos || []).filter(g => g && !g.deleted && importe(g) && tiempo(g.createdAt) >= desde && tiempo(g.createdAt) < hasta)
+    const movimientos = (gastos || []).filter(g => g && !g.deleted && importe(g) && tiempo(g.createdAt) >= desde && tiempo(g.createdAt) < hasta)
       .sort((a, b) => tiempo(b.createdAt) - tiempo(a.createdAt));
+    const lista = movimientos.filter(g => !esIngreso(g));
+    const ingresos = movimientos.filter(esIngreso).reduce((suma, g) => suma + centavos(importe(g)), 0);
     const cats = {};
     let total = 0;
     for (const g of lista) {
-      total += importe(g);
-      cats[g.category || 'otros'] = (cats[g.category || 'otros'] || 0) + importe(g);
+      const c = centavos(importe(g));
+      total += c;
+      cats[g.category || 'otros'] = (cats[g.category || 'otros'] || 0) + c;
     }
     const nombre = new Date(desde).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
-    return { desde, hasta, nombre, gastos: lista, total: redondear(total), porCategoria: repartir(cats, total) };
+    return {
+      desde, hasta, nombre, gastos: lista, movimientos, total: deCentavos(total), porCategoria: repartir(cats, total),
+      ingresos: deCentavos(ingresos), saldo: deCentavos(ingresos - total)
+    };
   }
 
-  const recientes = (gastos, n = 15) => (gastos || []).filter(g => g && !g.deleted).sort((a, b) => tiempo(b.createdAt) - tiempo(a.createdAt)).slice(0, n);
+  const recientes = (gastos, n = 15) => (gastos || []).filter(g => g && !g.deleted && !esIngreso(g)).sort((a, b) => tiempo(b.createdAt) - tiempo(a.createdAt)).slice(0, n);
 
   // Fase 58: el mes en curso frente al anterior, solo como dato y a igualdad de días
   // («$300 más que el mes pasado a estas alturas»)
@@ -225,7 +331,102 @@ const FinanzasCore = (() => {
   }
 
   // Fase 80: los gastos más altos del mes en curso
-  const mayores = (gastos, ahoraMs, n = 3) => (gastos || []).filter(g => g && !g.deleted && tiempo(g.createdAt) >= inicioMes(ahoraMs)).sort((a, b) => importe(b) - importe(a)).slice(0, n);
+  const mayores = (gastos, ahoraMs, n = 3) => (gastos || []).filter(g => g && !g.deleted && !esIngreso(g) && tiempo(g.createdAt) >= inicioMes(ahoraMs)).sort((a, b) => importe(b) - importe(a)).slice(0, n);
+
+  // ---------------- Ajustes que viajan entre dispositivos (colección «finance», id «ajustes») ----------------
+  // { id: 'ajustes', tipo: 'ajustes', moneda, gastoAlto?, gastosNexus, tope? }
+  // Antes vivían en state.settings (solo en el dispositivo); si aún no hay documento, se leen de ahí.
+  const AJUSTES_ID = 'ajustes';
+  function ajustes(docFinanzas, settingsViejos) {
+    const doc = (docFinanzas || []).find(d => d && d.id === AJUSTES_ID && !d.deleted);
+    const base = doc || settingsViejos || {};
+    const positivo = v => (Number(v) > 0 && Number(v) < MAX_IMPORTE ? Number(v) : null);
+    return {
+      moneda: MONEDAS[base.moneda] ? base.moneda : 'MXN',
+      gastoAlto: positivo(base.gastoAlto),
+      gastosNexus: base.gastosNexus === true,
+      tope: doc ? positivo(doc.tope) : null,
+      sincronizado: !!doc
+    };
+  }
+
+  // ---------------- Tope del mes (opcional, sin rojo ni culpa) ----------------
+  // gastado y tope en la moneda; devuelve null si no hay tope
+  function tope(gastado, limite) {
+    const l = Number(limite);
+    if (!(l > 0)) return null;
+    const g = centavos(gastado);
+    const lc = centavos(l);
+    return { tope: l, gastado: deCentavos(g), queda: deCentavos(Math.max(0, lc - g)), pasado: deCentavos(Math.max(0, g - lc)), pct: Math.round((g / lc) * 100) };
+  }
+
+  // ¿Este gasto cruzó el 80 % o el 100 % del tope? → 80, 100 o 0. Para avisar una sola vez, al cruzar.
+  function cruceDeTope(antes, despues, limite) {
+    const l = Number(limite);
+    if (!(l > 0)) return 0;
+    if (antes < l && despues >= l) return 100;
+    if (antes < l * 0.8 && despues >= l * 0.8) return 80;
+    return 0;
+  }
+
+  // ---------------- Gastos fijos del mes (renta, internet, Netflix…) ----------------
+  // Documento: { id, tipo: 'fijo', note, amount, category, dia (1-31), createdAt, updatedAt, deleted? }
+  // Se apuntan solos el día de cobro. El gasto creado tiene id «f-<fijo>-<AAAA-MM>»: si dos dispositivos
+  // lo apuntan a la vez, es el mismo documento y no se duplica.
+  function crearFijo(datos = {}, ahoraIso = new Date().toISOString()) {
+    const amount = numero(datos.amount);
+    const dia = Math.round(Number(datos.dia));
+    const note = String(datos.note || '').trim().slice(0, 80);
+    if (!amount || !note || !(dia >= 1 && dia <= 31)) return null;
+    const category = CATEGORIA_IDS.includes(datos.category) ? datos.category : categoria(note);
+    return { id: datos.id || 'fijo' + nuevoId().slice(1), tipo: 'fijo', note, amount, category, dia, createdAt: datos.createdAt || ahoraIso, updatedAt: ahoraIso };
+  }
+
+  const fijosVivos = docs => (docs || []).filter(d => d && !d.deleted && d.tipo === 'fijo' && numero(d.amount) && d.dia >= 1);
+  const claveMes = ms => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+  const idFijo = (fijo, ms) => `f-${fijo.id}-${claveMes(ms)}`;
+
+  // El cobro de este mes, si su día ya pasó (para ofrecer «Apuntar el de este mes» al crear el fijo)
+  function cobroPasadoDelMes(fijo, ahoraMs) {
+    const cuando = cobroDelMes(fijo, inicioMes(ahoraMs));
+    if (cuando > ahoraMs) return null;
+    return crear({ id: idFijo(fijo, ahoraMs), amount: fijo.amount, note: fijo.note, category: fijo.category, createdAt: new Date(cuando).toISOString() }, new Date(ahoraMs).toISOString());
+  }
+
+  // Día de cobro en un mes (el 31 en febrero es el último día de febrero), a las 9:00
+  function cobroDelMes(fijo, mesMs) {
+    const d = new Date(mesMs);
+    const ultimo = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    return new Date(d.getFullYear(), d.getMonth(), Math.min(fijo.dia, ultimo), 9, 0).getTime();
+  }
+
+  // Gastos que faltan por apuntar: los del mes en curso y el anterior cuyo día ya llegó, a partir del día
+  // en que se creó el fijo. Nunca repite uno que ya existe (aunque se haya quitado a mano).
+  function fijosPendientes(docsFinanzas, gastos, ahoraMs, ahoraIso = new Date(ahoraMs).toISOString()) {
+    const existentes = new Set((gastos || []).filter(g => g && g.id).map(g => g.id));
+    const out = [];
+    for (const fijo of fijosVivos(docsFinanzas)) {
+      const desde = new Date(tiempo(fijo.createdAt) || ahoraMs).setHours(0, 0, 0, 0);
+      for (const desplazamiento of [-1, 0]) {
+        const mes = inicioMes(ahoraMs, desplazamiento);
+        const cuando = cobroDelMes(fijo, mes);
+        const id = idFijo(fijo, mes);
+        if (cuando < desde || cuando > ahoraMs || existentes.has(id)) continue;
+        const g = crear({ id, amount: fijo.amount, note: fijo.note, category: fijo.category, createdAt: new Date(cuando).toISOString() }, ahoraIso);
+        if (g) out.push({ ...g, fijoId: fijo.id });
+      }
+    }
+    return out;
+  }
+
+  // Próximo cobro de cada fijo (para la lista de la ficha): [{ fijo, cuando }] ordenado por fecha
+  function proximosFijos(docsFinanzas, ahoraMs) {
+    return fijosVivos(docsFinanzas).map(fijo => {
+      let cuando = cobroDelMes(fijo, inicioMes(ahoraMs));
+      if (cuando <= ahoraMs) cuando = cobroDelMes(fijo, inicioMes(ahoraMs, 1));
+      return { fijo, cuando };
+    }).sort((a, b) => a.cuando - b.cuando);
+  }
 
   function dinero(n) {
     if (!formato) {
@@ -239,8 +440,9 @@ const FinanzasCore = (() => {
   }
 
   return {
-    UMBRAL_ALTO, ICONOS, NOMBRES, CATEGORIA_IDS, MONEDAS, interpretar, categoria, crear, editar, claveDia, esAlto,
-    totales, delMes, comparacion, mayores, recientes, dinero, importe, setMoneda, getMoneda, inicioSemana, inicioMes
+    UMBRAL_ALTO, UMBRALES, ICONOS, NOMBRES, CATEGORIA_IDS, MONEDAS, NOMBRES_MONEDA, AJUSTES_ID, interpretar, soloImporte, leerNumero, calcular,
+    categoria, crear, editar, esIngreso, claveDia, esAlto, umbralPorDefecto, totales, delMes, comparacion, mayores, recientes, dinero, importe,
+    setMoneda, getMoneda, inicioSemana, inicioMes, ajustes, tope, cruceDeTope, crearFijo, fijosVivos, fijosPendientes, proximosFijos, cobroPasadoDelMes
   };
 })();
 
@@ -256,14 +458,29 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
 // En los tests (sin app) no se define nada
 (typeof defineAppMethods === 'function' ? defineAppMethods : () => {})({
 
-  // Moneda elegida en Ajustes de la ficha; se aplica antes de pintar o de responder a Nexus
+  // Ajustes de Finanzas: documento «ajustes» de la colección «finance», que se sincroniza.
+  // Mientras no exista, se leen los antiguos de state.settings (solo de este dispositivo).
+  finanzasAjustes() {
+    return FinanzasCore.ajustes(this.modDocs('finance'), this.state.settings);
+  },
+
+  // Moneda elegida y gastos fijos al día; se llama antes de pintar o de responder a Nexus
   finanzasPreparar() {
-    FinanzasCore.setMoneda(this.state.settings?.moneda);
+    FinanzasCore.setMoneda(this.finanzasAjustes().moneda);
+    this.aplicarGastosFijos();
+  },
+
+  // Apunta los gastos fijos cuyo día ya llegó (renta, Netflix…). Sin toast: se ven en la lista con 🔁.
+  aplicarGastosFijos() {
+    if (!this.moduloActivo('finanzas')) return 0;
+    const nuevos = FinanzasCore.fijosPendientes(this.modDocs('finance'), this.modDocs('expenses'), Date.now());
+    for (const g of nuevos) this.modGuardar('expenses', g);
+    return nuevos.length;
   },
 
   // ¿Puede Nexus (IA en la nube) ver importes y conceptos? Apagado por defecto: los gastos no salen del dispositivo.
   gastosVisiblesParaNexus() {
-    return this.state.settings?.gastosNexus === true;
+    return this.finanzasAjustes().gastosNexus === true;
   },
 
   renderViewFinanzas(container) {
@@ -273,22 +490,31 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
     const t = FinanzasCore.totales(gastos, ahora);
     const desplazamiento = Math.min(0, Number(this._finMes) || 0);
     const mes = FinanzasCore.delMes(gastos, ahora, desplazamiento);
-    const ajustes = this.state.settings || {};
+    const ajustes = this.finanzasAjustes();
     const dinero = FinanzasCore.dinero;
     const boton = 'min-w-[44px] min-h-[44px] shrink-0 rounded-xl text-xs';
     const comparacion = FinanzasCore.comparacion(t);
+    const tope = FinanzasCore.tope(t.mes, ajustes.tope);
+    const catElegida = FinanzasCore.CATEGORIA_IDS.includes(this._finCat) || this._finCat === 'ingreso' ? this._finCat : null;
+    const nombreElegida = catElegida === 'ingreso' ? 'un ingreso' : FinanzasCore.NOMBRES[catElegida];
+    const filtro = FinanzasCore.CATEGORIA_IDS.includes(this._finFiltro) ? this._finFiltro : null;
+    const listaMes = filtro ? mes.gastos.filter(g => (g.category || 'otros') === filtro) : mes.movimientos;
+    const conSigno = n => (n < 0 ? `−${dinero(-n)}` : dinero(n));
+    const fijos = FinanzasCore.proximosFijos(this.modDocs('finance'), ahora);
+    const SIETE_DIAS = 7 * 864e5;
 
     const editor = g => html`
-      <form data-on-submit="${accion('guardarEdicionGasto', g.id, '$event')}" class="p-3 rounded-xl theme-card border theme-border space-y-2">
+      <form data-on-submit="${accion('guardarEdicionGasto', g.id, '$event')}" data-on-keydown="${accion('teclaEditorGasto', '$event')}" class="p-3 rounded-xl theme-card border theme-border space-y-2">
         <div class="flex gap-2">
           <input id="gasto-ed-nota" type="text" maxlength="80" value="${g.note}" aria-label="Concepto" class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-transparent border theme-border text-sm outline-none focus:border-emerald-500" />
-          <input id="gasto-ed-importe" type="text" inputmode="decimal" value="${String(g.amount)}" aria-label="Importe" class="w-28 px-3 py-2 rounded-xl bg-transparent border theme-border text-sm font-mono outline-none focus:border-emerald-500" />
+          <input id="gasto-ed-importe" type="text" inputmode="decimal" value="${String(g.amount)}" aria-label="Importe (vale sumar: 45+20)" class="w-28 px-3 py-2 rounded-xl bg-transparent border theme-border text-sm font-mono outline-none focus:border-emerald-500" />
         </div>
         <div class="flex gap-2 flex-wrap">
+          ${g.ingreso ? html`<span class="flex-1 min-w-[8rem] min-h-[44px] flex items-center text-sm theme-text-muted">💰 Ingreso</span>` : html`
           <select id="gasto-ed-cat" aria-label="Categoría" class="flex-1 min-w-[8rem] min-h-[44px] px-2 rounded-xl bg-transparent border theme-border text-sm">
             ${FinanzasCore.CATEGORIA_IDS.map(c => html`<option value="${c}" ${c === (g.category || 'otros') ? raw('selected') : ''}>${FinanzasCore.ICONOS[c]} ${FinanzasCore.NOMBRES[c]}</option>`)}
-          </select>
-          <input id="gasto-ed-dia" type="date" value="${FinanzasCore.claveDia(g.createdAt)}" aria-label="Día del gasto" class="min-h-[44px] px-2 rounded-xl bg-transparent border theme-border text-sm" />
+          </select>`}
+          <input id="gasto-ed-dia" type="date" value="${FinanzasCore.claveDia(g.createdAt)}" max="${FinanzasCore.claveDia(ahora)}" aria-label="Día del gasto" class="min-h-[44px] px-2 rounded-xl bg-transparent border theme-border text-sm" />
         </div>
         <div class="flex gap-2 justify-end">
           <button type="button" data-on-click="${accion('cancelarEdicionGasto')}" class="min-h-[44px] px-4 rounded-xl border theme-border text-sm">Cancelar</button>
@@ -296,19 +522,35 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
         </div>
       </form>`;
 
-    const fila = g => this._gastoEditando === g.id ? editor(g) : html`
+    // La pregunta de impulso caduca: pasada una semana ya no aporta
+    const preguntaImpulso = g => g.askImpulse && !g.impulse && ahora - new Date(g.createdAt).getTime() < SIETE_DIAS;
+
+    const filaIngreso = g => html`
+      <div class="p-2 rounded-xl theme-card-subtle border theme-border">
+        <div class="flex items-center gap-1.5">
+          <span class="text-base pl-1" aria-hidden="true">💰</span>
+          <button type="button" data-on-click="${accion('editarGasto', g.id)}" class="min-w-0 flex-1 min-h-[44px] text-left px-1" aria-label="Editar ${g.note}" title="Tocar para editar">
+            <span class="block text-sm font-semibold truncate">${g.note}</span>
+            <span class="block text-[11px] theme-text-muted">${new Date(g.createdAt).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' })} · ingreso</span>
+          </button>
+          <span class="font-mono text-sm shrink-0 text-emerald-400">+${dinero(g.amount)}</span>
+          <button type="button" data-on-click="${accion('borrarGasto', g.id)}" class="${boton} theme-text-muted hover:text-rose-400" aria-label="Quitar ${g.note}" title="Quitar">✕</button>
+        </div>
+      </div>`;
+
+    const fila = g => this._gastoEditando === g.id ? editor(g) : g.ingreso ? filaIngreso(g) : html`
       <div class="p-2 rounded-xl theme-card-subtle border theme-border">
         <div class="flex items-center gap-1.5">
           <span class="text-base pl-1" aria-hidden="true">${FinanzasCore.ICONOS[g.category] || FinanzasCore.ICONOS.otros}</span>
           <button type="button" data-on-click="${accion('editarGasto', g.id)}" class="min-w-0 flex-1 min-h-[44px] text-left px-1" aria-label="Editar ${g.note}" title="Tocar para editar">
             <span class="block text-sm font-semibold truncate">${g.note}</span>
-            <span class="block text-[11px] theme-text-muted">${new Date(g.createdAt).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' })}${g.impulse ? ' · ⚡ impulso' : ''}</span>
+            <span class="block text-[11px] theme-text-muted">${new Date(g.createdAt).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' })}${g.fijoId ? ' · 🔁 fijo' : ''}${g.impulse ? ' · ⚡ impulso' : ''}</span>
           </button>
           <span class="font-mono text-sm shrink-0">${dinero(g.amount)}</span>
           <button type="button" data-on-click="${accion('marcarImpulso', g.id, !g.impulse)}" aria-pressed="${String(!!g.impulse)}" class="${boton} ${g.impulse ? 'bg-amber-500/15 text-amber-300' : 'theme-text-muted'}" title="${g.impulse ? 'Fue necesidad' : 'Fue un impulso'}" aria-label="Marcar como impulso: ${g.note}">⚡</button>
           <button type="button" data-on-click="${accion('borrarGasto', g.id)}" class="${boton} theme-text-muted hover:text-rose-400" aria-label="Quitar ${g.note}" title="Quitar">✕</button>
         </div>
-        ${g.askImpulse && !g.impulse ? html`
+        ${preguntaImpulso(g) ? html`
           <div class="flex items-center gap-2 flex-wrap mt-1 pl-8 text-xs">
             <span class="theme-text-muted">¿Dopamina rápida o necesidad?</span>
             <button type="button" data-on-click="${accion('responderImpulso', g.id, true)}" class="min-h-[44px] px-3 rounded-xl border theme-border">⚡ Impulso</button>
@@ -316,13 +558,14 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
           </div>` : ''}
       </div>`;
 
+    // Tocar una categoría filtra la lista del mes (como el anillo de Monefy); otra vez, la quita
     const barras = cats => cats.length ? html`
-      <div class="p-3.5 rounded-2xl theme-card border theme-border space-y-2">
+      <div class="p-2 rounded-2xl theme-card border theme-border">
         ${cats.map(c => html`
-          <div>
-            <div class="flex justify-between text-xs"><span>${FinanzasCore.ICONOS[c.categoria] || '🧾'} ${FinanzasCore.NOMBRES[c.categoria] || c.categoria}</span><span class="font-mono theme-text-muted">${dinero(c.total)} · ${c.pct}%</span></div>
-            <div class="h-1.5 mt-1 rounded-full bg-slate-500/15 overflow-hidden"><span class="block h-full bg-cyan-500" style="width:${c.pct}%"></span></div>
-          </div>`)}
+          <button type="button" data-on-click="${accion('filtrarCategoriaGastos', c.categoria)}" aria-pressed="${String(filtro === c.categoria)}" class="block w-full min-h-[44px] px-1.5 py-1.5 rounded-xl text-left ${filtro === c.categoria ? 'bg-cyan-500/10' : ''} ${filtro && filtro !== c.categoria ? 'opacity-50' : ''}" aria-label="Ver solo ${FinanzasCore.NOMBRES[c.categoria] || c.categoria}">
+            <span class="flex justify-between text-xs"><span>${FinanzasCore.ICONOS[c.categoria] || '🧾'} ${FinanzasCore.NOMBRES[c.categoria] || c.categoria}</span><span class="font-mono theme-text-muted">${dinero(c.total)} · ${c.pct}%</span></span>
+            <span class="block h-1.5 mt-1 rounded-full bg-slate-500/15 overflow-hidden"><span class="block h-full bg-cyan-500" style="width:${c.pct}%"></span></span>
+          </button>`)}
       </div>` : '';
 
     const masDelMes = [
@@ -330,67 +573,119 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
       comparacion
     ].filter(Boolean);
 
+    // Tope del mes: barra neutra (cian, ámbar desde el 80 %). Nunca rojo.
+    const barraTope = tope ? html`
+      <div class="mt-2" aria-label="Tope del mes">
+        <div class="h-1.5 rounded-full bg-slate-500/15 overflow-hidden"><span class="block h-full ${tope.pct >= 80 ? 'bg-amber-400' : 'bg-cyan-500'}" style="width:${Math.min(100, tope.pct)}%"></span></div>
+        <p class="text-xs theme-text-muted mt-1">${tope.pasado ? `${dinero(tope.pasado)} por encima del tope de ${dinero(tope.tope)}` : `Quedan ${dinero(tope.queda)} de ${dinero(tope.tope)}`}</p>
+      </div>` : '';
+
+    const chips = html`
+      <div class="grid grid-cols-7 gap-1" role="group" aria-label="Elegir categoría antes del importe">
+        ${[...FinanzasCore.CATEGORIA_IDS, 'ingreso'].map(c => html`
+          <button type="button" data-on-click="${accion('elegirCategoriaGasto', c)}" aria-pressed="${String(catElegida === c)}" class="min-h-[44px] min-w-0 rounded-xl border text-center ${catElegida === c ? 'border-emerald-500 bg-emerald-500/10' : 'theme-border'}" title="${c === 'ingreso' ? 'Ingreso' : FinanzasCore.NOMBRES[c]}">
+            <span class="block text-base leading-none" aria-hidden="true">${c === 'ingreso' ? '💰' : FinanzasCore.ICONOS[c]}</span>
+            <span class="block text-[10px] mt-0.5 truncate">${c === 'ingreso' ? 'Ingreso' : c === 'transporte' ? 'Transp.' : FinanzasCore.NOMBRES[c]}</span>
+          </button>`)}
+      </div>`;
+
+    const listaFijos = html`
+      <details class="p-3.5 rounded-2xl theme-card-subtle border theme-border text-sm" ${this._finFijosAbierto ? raw('open') : ''}>
+        <summary class="cursor-pointer font-semibold min-h-[44px] flex items-center" data-on-click="${accion('alternarFijosFinanzas')}">🔁 Gastos fijos${fijos.length ? ` (${fijos.length})` : ''}</summary>
+        <p class="text-xs theme-text-muted mt-1">Renta, internet, suscripciones: se apuntan solos el día de cobro.</p>
+        ${fijos.length ? html`<div class="space-y-1.5 mt-2">${fijos.map(({ fijo, cuando }) => html`
+          <div class="flex items-center gap-2 p-2 rounded-xl theme-card border theme-border">
+            <span aria-hidden="true">${FinanzasCore.ICONOS[fijo.category] || '🧾'}</span>
+            <span class="min-w-0 flex-1"><span class="block font-semibold truncate">${fijo.note}</span><span class="block text-[11px] theme-text-muted">Día ${String(fijo.dia)} · próximo ${new Date(cuando).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}</span></span>
+            <span class="font-mono shrink-0">${dinero(fijo.amount)}</span>
+            <button type="button" data-on-click="${accion('borrarGastoFijo', fijo.id)}" class="${boton} theme-text-muted hover:text-rose-400" aria-label="Quitar el gasto fijo ${fijo.note}" title="Quitar">✕</button>
+          </div>`)}</div>` : ''}
+        <form data-on-submit="${accion('crearGastoFijo', '$event')}" class="flex gap-2 flex-wrap mt-3">
+          <input id="fijo-nota" type="text" maxlength="80" required placeholder="Netflix" aria-label="Concepto del gasto fijo" class="flex-1 min-w-[7rem] min-h-[44px] px-3 rounded-xl bg-transparent border theme-border outline-none focus:border-emerald-500" />
+          <input id="fijo-importe" type="text" inputmode="decimal" required placeholder="219" aria-label="Importe" class="w-24 min-h-[44px] px-3 rounded-xl bg-transparent border theme-border font-mono outline-none focus:border-emerald-500" />
+          <input id="fijo-dia" type="number" min="1" max="31" step="1" inputmode="numeric" required placeholder="día" aria-label="Día del mes en que se cobra" class="w-20 min-h-[44px] px-2 rounded-xl bg-transparent border theme-border font-mono" />
+          <button type="submit" class="min-h-[44px] px-4 rounded-xl border theme-border font-semibold">Añadir</button>
+        </form>
+      </details>`;
+
     container.innerHTML = html`
       <div class="max-w-2xl mx-auto space-y-4 py-2">
         <div>
           <h1 class="text-2xl font-display font-extrabold">💸 Finanzas rápidas</h1>
-          <p class="text-xs theme-text-muted mt-1">Sin presupuestos ni culpa: solo ver por dónde se va.</p>
+          <p class="text-xs theme-text-muted mt-1">Sin culpa: solo ver por dónde se va.</p>
         </div>
-        <form data-on-submit="${accion('apuntarGastoRapido', '$event')}" class="flex gap-2">
-          <input id="gasto-texto" type="text" maxlength="120" required placeholder="café 65 · ayer uber 120" aria-label="Gasto: concepto e importe" class="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-transparent border theme-border text-sm outline-none focus:border-emerald-500" />
-          <button type="submit" class="min-h-[44px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold">Apuntar</button>
-        </form>
+        <div class="space-y-2">
+          <form data-on-submit="${accion('apuntarGastoRapido', '$event')}" class="flex gap-2">
+            <input id="gasto-texto" type="text" maxlength="120" required placeholder="${catElegida ? `Importe para ${nombreElegida} · vale 45+20` : 'café 65 · ayer uber 120'}" aria-label="${catElegida ? `Importe para ${nombreElegida}` : 'Gasto: concepto e importe'}" class="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-transparent border theme-border text-sm outline-none focus:border-emerald-500" />
+            <button type="submit" class="min-h-[44px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold">Apuntar</button>
+          </form>
+          ${chips}
+        </div>
         <div class="grid grid-cols-2 gap-2.5">
           <div class="p-3.5 rounded-2xl theme-card border theme-border"><p class="text-[11px] font-mono uppercase tracking-wider theme-text-muted">Esta semana</p><p class="text-xl font-display font-bold mt-0.5">${dinero(t.semana)}</p></div>
           <div class="p-3.5 rounded-2xl theme-card border theme-border">
             <p class="text-[11px] font-mono uppercase tracking-wider theme-text-muted">Este mes</p>
             <p class="text-xl font-display font-bold mt-0.5">${dinero(t.mes)}</p>
             ${t.mes ? html`<p class="text-xs theme-text-muted">${dinero(t.mediaDia)} al día</p>` : ''}
-            ${masDelMes.length ? html`<details class="text-xs theme-text-muted mt-1"><summary class="cursor-pointer min-h-[32px] flex items-center">Más</summary>${masDelMes.map(l => html`<p class="mt-0.5">${l}</p>`)}</details>` : ''}
+            ${barraTope}
+            ${masDelMes.length ? html`<details class="text-xs theme-text-muted mt-1"><summary class="cursor-pointer min-h-[44px] flex items-center">Más</summary>${masDelMes.map(l => html`<p class="mt-0.5">${l}</p>`)}</details>` : ''}
           </div>
         </div>
         ${gastos.length ? html`
           <div class="flex items-center justify-between gap-2">
             <button type="button" data-on-click="${accion('cambiarMesFinanzas', -1)}" class="${boton} border theme-border" aria-label="Mes anterior">‹</button>
-            <p class="text-sm font-semibold capitalize">${mes.nombre}${desplazamiento < 0 ? html` · <span class="font-mono">${dinero(mes.total)}</span>` : ''}</p>
+            <p class="text-sm font-semibold text-center first-letter:uppercase">${mes.nombre}${desplazamiento < 0 ? html` · <span class="font-mono">${dinero(mes.total)}</span>` : ''}</p>
             <button type="button" data-on-click="${accion('cambiarMesFinanzas', 1)}" class="${boton} border theme-border ${desplazamiento < 0 ? '' : 'opacity-30'}" ${desplazamiento < 0 ? '' : raw('disabled')} aria-label="Mes siguiente">›</button>
           </div>
+          ${mes.ingresos ? html`<p class="text-xs text-center theme-text-muted">💰 Ingresos ${dinero(mes.ingresos)} · Gastos ${dinero(mes.total)} · <span class="font-semibold">Saldo ${conSigno(mes.saldo)}</span></p>` : ''}
+          ${desplazamiento < -1 ? html`<button type="button" data-on-click="${accion('volverMesActualFinanzas')}" class="w-full min-h-[44px] rounded-xl border theme-border text-xs">Volver a este mes</button>` : ''}
           ${barras(mes.porCategoria)}
-          ${mes.gastos.length ? html`<div class="space-y-1.5">${mes.gastos.map(fila)}</div>`
-            : html`<p class="p-4 rounded-2xl theme-card-subtle border theme-border text-sm theme-text-muted">Nada apuntado en ${mes.nombre}.</p>`}`
-          : html`<p class="p-4 rounded-2xl theme-card-subtle border theme-border text-sm theme-text-muted">Escribe el concepto y el importe: «café 65», «gasté 200 en super», «ayer uber 120». También vale desde Soltar con «gasté…».</p>`}
+          ${filtro ? html`<button type="button" data-on-click="${accion('filtrarCategoriaGastos', filtro)}" class="min-h-[44px] px-3 rounded-xl border theme-border text-xs">${FinanzasCore.ICONOS[filtro]} Solo ${FinanzasCore.NOMBRES[filtro]} · ver todas ✕</button>` : ''}
+          ${listaMes.length ? html`<div class="space-y-1.5">${listaMes.map(fila)}</div>`
+            : html`<p class="p-4 rounded-2xl theme-card-subtle border theme-border text-sm theme-text-muted">Nada apuntado en ${mes.nombre}${filtro ? ` en ${FinanzasCore.NOMBRES[filtro]}` : ''}.</p>`}`
+          : html`<p class="p-4 rounded-2xl theme-card-subtle border theme-border text-sm theme-text-muted">Escribe el concepto y el importe: «café 65», «gasté 1.200 en renta», «ayer uber 120». O toca una categoría y escribe solo el importe. Para un ingreso, «cobré 15,000 sueldo» o «+ Ingreso». También vale desde Soltar con «gasté…» o «cobré…».</p>`}
+        ${listaFijos}
         <details class="p-3.5 rounded-2xl theme-card-subtle border theme-border text-sm">
-          <summary class="cursor-pointer font-semibold min-h-[32px] flex items-center">⚙️ Ajustes de Finanzas</summary>
+          <summary class="cursor-pointer font-semibold min-h-[44px] flex items-center">⚙️ Ajustes de Finanzas</summary>
           <div class="space-y-3 mt-3">
             <label class="flex items-center justify-between gap-3">
               <span>Moneda</span>
               <select data-on-change="${accion('setAjusteFinanzas', 'moneda', '$value')}" aria-label="Moneda" class="min-h-[44px] px-2 rounded-xl bg-transparent border theme-border">
-                ${Object.keys(FinanzasCore.MONEDAS).map(c => html`<option value="${c}" ${c === FinanzasCore.getMoneda() ? raw('selected') : ''}>${c}</option>`)}
+                ${Object.keys(FinanzasCore.MONEDAS).map(c => html`<option value="${c}" ${c === ajustes.moneda ? raw('selected') : ''}>${c} · ${FinanzasCore.NOMBRES_MONEDA[c]}</option>`)}
               </select>
             </label>
             <label class="flex items-center justify-between gap-3">
+              <span>Tope del mes<span class="block text-[11px] theme-text-muted">Opcional. Una barra con lo que queda y un aviso suave al 80 %.</span></span>
+              <input type="text" inputmode="decimal" value="${ajustes.tope ? String(ajustes.tope) : ''}" placeholder="sin tope" data-on-change="${accion('setAjusteFinanzas', 'tope', '$value')}" aria-label="Tope de gasto del mes" class="w-28 min-h-[44px] px-2 rounded-xl bg-transparent border theme-border font-mono" />
+            </label>
+            <label class="flex items-center justify-between gap-3">
               <span>Preguntar «¿impulso o necesidad?» desde</span>
-              <input type="number" min="1" step="1" inputmode="numeric" value="${String(Number(ajustes.gastoAlto) > 0 ? Number(ajustes.gastoAlto) : FinanzasCore.UMBRAL_ALTO)}" data-on-change="${accion('setAjusteFinanzas', 'gastoAlto', '$value')}" aria-label="Importe a partir del cual preguntar" class="w-28 min-h-[44px] px-2 rounded-xl bg-transparent border theme-border font-mono" />
+              <input type="number" min="1" step="1" inputmode="numeric" value="${String(ajustes.gastoAlto || FinanzasCore.umbralPorDefecto(ajustes.moneda))}" data-on-change="${accion('setAjusteFinanzas', 'gastoAlto', '$value')}" aria-label="Importe a partir del cual preguntar" class="w-28 min-h-[44px] px-2 rounded-xl bg-transparent border theme-border font-mono" />
             </label>
             <label class="flex items-start justify-between gap-3">
               <span>Nexus puede ver mis gastos<span class="block text-[11px] theme-text-muted">Con la IA en la nube, importes y conceptos se envían al proveedor para responder «¿cuánto llevo gastado?». Apagado, Nexus solo puede apuntar.</span></span>
-              <input type="checkbox" ${this.gastosVisiblesParaNexus() ? raw('checked') : ''} data-on-change="${accion('setAjusteFinanzas', 'gastosNexus', '$checked')}" aria-label="Nexus puede ver mis gastos" class="w-5 h-5 mt-1 shrink-0 accent-emerald-500" />
+              <input type="checkbox" ${ajustes.gastosNexus ? raw('checked') : ''} data-on-change="${accion('setAjusteFinanzas', 'gastosNexus', '$checked')}" aria-label="Nexus puede ver mis gastos" class="w-5 h-5 mt-1 shrink-0 accent-emerald-500" />
             </label>
+            <p class="text-[11px] theme-text-muted">Estos ajustes se sincronizan entre tus dispositivos.</p>
           </div>
         </details>
       </div>`;
   },
 
+  // Guarda los ajustes como documento sincronizado (colección «finance»)
   setAjusteFinanzas(clave, valor) {
-    if (!this.state.settings) this.state.settings = {};
-    if (clave === 'moneda') this.state.settings.moneda = FinanzasCore.setMoneda(valor);
+    const actual = this.finanzasAjustes();
+    const doc = { id: FinanzasCore.AJUSTES_ID, tipo: 'ajustes', moneda: actual.moneda, gastoAlto: actual.gastoAlto, gastosNexus: actual.gastosNexus, tope: actual.tope };
+    if (clave === 'moneda') doc.moneda = FinanzasCore.setMoneda(valor);
     else if (clave === 'gastoAlto') {
       const n = Math.round(Number(valor));
-      if (Number.isFinite(n) && n > 0) this.state.settings.gastoAlto = n;
-      else delete this.state.settings.gastoAlto;
-    } else if (clave === 'gastosNexus') this.state.settings.gastosNexus = valor === true;
+      doc.gastoAlto = Number.isFinite(n) && n > 0 ? n : null;
+    } else if (clave === 'tope') {
+      doc.tope = String(valor || '').trim() ? FinanzasCore.soloImporte(valor) : null;
+      if (String(valor || '').trim() && !doc.tope) { this.showToast('Ese tope no vale. Escribe solo el número, p. ej. 8000.'); this.render(); return; }
+    } else if (clave === 'gastosNexus') doc.gastosNexus = valor === true;
     else return;
-    this.saveState();
+    this.modGuardar('finance', doc);
     this.render();
   },
 
@@ -400,33 +695,78 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
     this.render();
   },
 
+  volverMesActualFinanzas() {
+    this._finMes = 0;
+    this._gastoEditando = null;
+    this.render();
+  },
+
+  filtrarCategoriaGastos(categoria) {
+    this._finFiltro = this._finFiltro === categoria ? null : categoria;
+    this.render();
+  },
+
+  // Monefy: tocar la categoría y escribir solo el importe. Conserva lo ya escrito.
+  elegirCategoriaGasto(categoria) {
+    const campo = /** @type {HTMLInputElement|null} */ (document.getElementById('gasto-texto'));
+    const escrito = campo ? campo.value : '';
+    this._finCat = this._finCat === categoria ? null : categoria;
+    this.render();
+    const nuevo = /** @type {HTMLInputElement|null} */ (document.getElementById('gasto-texto'));
+    if (nuevo) { nuevo.value = escrito; nuevo.focus(); }
+  },
+
+  alternarFijosFinanzas() {
+    this._finFijosAbierto = !this._finFijosAbierto;
+  },
+
   // Guarda el gasto y, si es alto, hace la pregunta suave. Siempre se puede deshacer.
   // Devuelve el documento (o null).
   apuntarGasto(datos, opciones = {}) {
     this.finanzasPreparar();
     const nuevo = FinanzasCore.crear(datos);
     if (!nuevo) return null;
-    const alto = FinanzasCore.esAlto(nuevo.amount, this.state.settings?.gastoAlto);
+    const ajustes = this.finanzasAjustes();
+    const alto = !nuevo.ingreso && FinanzasCore.esAlto(nuevo.amount, ajustes.gastoAlto);
     const gasto = alto ? { ...nuevo, askImpulse: true } : nuevo;
+    const antes = FinanzasCore.totales(this.modVivos('expenses'), Date.now()).mes;
     this.modGuardar('expenses', gasto);
+    const despues = FinanzasCore.totales(this.modVivos('expenses'), Date.now()).mes;
+    const cruce = FinanzasCore.cruceDeTope(antes, despues, ajustes.tope);
     if (String(this.currentView || '').startsWith('mod-')) this.render();
     if (opciones.silent) return gasto;
+    if (gasto.ingreso) {
+      this.showToast(`💰 +${FinanzasCore.dinero(gasto.amount)} · ${gasto.note}`, () => this.borrarGasto(gasto.id, true), 'Deshacer');
+      return gasto;
+    }
     const cuando = datos.diasAtras === 1 ? ' (ayer)' : datos.diasAtras > 1 ? ` (hace ${datos.diasAtras} días)` : '';
-    const texto = `💸 ${FinanzasCore.dinero(gasto.amount)} · ${gasto.note}${cuando}`;
-    // La pregunta de impulso se queda en la fila hasta responderla; el toast deja deshacer un error («café 6500»)
-    this.showToast(alto ? `${texto}. ¿Dopamina rápida o necesidad? Puedes responder en la ficha.` : texto, () => this.borrarGasto(gasto.id, true), 'Deshacer');
+    const aviso = cruce === 100 ? ' · Llegaste al tope del mes' : cruce === 80 ? ' · Llevas el 80 % del tope del mes' : '';
+    // La pregunta de impulso se queda en la fila; el toast solo deja deshacer un error («café 6500»)
+    this.showToast(`💸 ${FinanzasCore.dinero(gasto.amount)} · ${gasto.note}${cuando}${aviso}`, () => this.borrarGasto(gasto.id, true), 'Deshacer');
     return gasto;
   },
 
   apuntarGastoRapido(ev) {
     if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
     const campo = /** @type {HTMLInputElement|null} */ (document.getElementById('gasto-texto'));
-    const datos = FinanzasCore.interpretar(campo?.value || '');
+    const texto = campo?.value || '';
+    const cat = FinanzasCore.CATEGORIA_IDS.includes(this._finCat) ? this._finCat : null;
+    let datos = null;
+    if (this._finCat === 'ingreso') {
+      const amount = FinanzasCore.soloImporte(texto);
+      const leido = amount ? null : FinanzasCore.interpretar(texto);
+      datos = amount ? { amount, note: 'Ingreso', ingreso: true } : leido ? { ...leido, ingreso: true } : null;
+    } else if (cat) {
+      const amount = FinanzasCore.soloImporte(texto);
+      datos = amount ? { amount, note: FinanzasCore.NOMBRES[cat], category: cat } : FinanzasCore.interpretar(texto);
+      if (datos) datos = { ...datos, category: cat };
+    } else datos = FinanzasCore.interpretar(texto);
     if (!datos) {
-      this.showToast('No veo el importe. Prueba «café 65» o «gasté 200 en super».');
+      this.showToast(cat || this._finCat === 'ingreso' ? 'No veo el importe. Escribe solo el número, p. ej. 65 o 45+20.' : 'No veo el importe. Prueba «café 65» o «gasté 200 en super».');
       return;
     }
     this._finMes = 0;
+    this._finCat = null;
     this.apuntarGasto(datos);
     document.getElementById('gasto-texto')?.focus();
   },
@@ -440,7 +780,7 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
     const gasto = this.apuntarGasto(datos, { silent: true });
     if (!gasto) return false;
     if (!opts.silent) {
-      this.showToast(`💸 Gasto apuntado: ${FinanzasCore.dinero(gasto.amount)} · ${gasto.note}`, () => {
+      this.showToast(gasto.ingreso ? `💰 Ingreso apuntado: +${FinanzasCore.dinero(gasto.amount)} · ${gasto.note}` : `💸 Gasto apuntado: ${FinanzasCore.dinero(gasto.amount)} · ${gasto.note}`, () => {
         this.borrarGasto(gasto.id, true);
         this.captureThought(texto, { ...opts, noModulos: true, skipSplit: true });
       }, 'Era un pensamiento');
@@ -459,15 +799,22 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
     this.render();
   },
 
+  teclaEditorGasto(ev) {
+    if (ev && ev.key === 'Escape') {
+      ev.preventDefault();
+      this.cancelarEdicionGasto();
+    }
+  },
+
   guardarEdicionGasto(id, ev) {
     if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
     const gasto = this.modVivos('expenses').find(g => g.id === id);
     if (!gasto) { this.cancelarEdicionGasto(); return; }
     const valor = campo => /** @type {HTMLInputElement|null} */ (document.getElementById(campo))?.value;
-    const importe = String(valor('gasto-ed-importe') ?? '').replace(/[^\d.,]/g, '').replace(/,(?=\d{3}(?:\D|$))/g, '');
-    const editado = FinanzasCore.editar(gasto, { note: valor('gasto-ed-nota'), amount: importe, category: valor('gasto-ed-cat'), dia: valor('gasto-ed-dia') });
+    // El importe admite miles con punto o coma y la calculadora («1.200», «45+20»)
+    const editado = FinanzasCore.editar(gasto, { note: valor('gasto-ed-nota'), amount: String(valor('gasto-ed-importe') ?? ''), category: valor('gasto-ed-cat'), dia: valor('gasto-ed-dia') });
     if (!editado) {
-      this.showToast('Ese importe no vale. Escribe solo el número, p. ej. 65 o 1200.50.');
+      this.showToast('Ese importe no vale. Escribe solo el número, p. ej. 65 o 1,200.50.');
       return;
     }
     this.modGuardar('expenses', editado);
@@ -495,5 +842,37 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
     this.render();
     if (silencioso === true) return;
     this.showToast(`Gasto quitado: ${gasto.note}`, () => { this.modGuardar('expenses', { ...gasto, deleted: false }); this.render(); }, 'Deshacer');
+  },
+
+  // ---------------- Gastos fijos ----------------
+  crearGastoFijo(ev) {
+    if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+    const valor = campo => /** @type {HTMLInputElement|null} */ (document.getElementById(campo))?.value || '';
+    const fijo = FinanzasCore.crearFijo({ note: valor('fijo-nota'), amount: FinanzasCore.soloImporte(valor('fijo-importe')), dia: valor('fijo-dia') });
+    if (!fijo) {
+      this.showToast('Pon el concepto, el importe y el día del mes (1 a 31).');
+      return;
+    }
+    this.finanzasPreparar();
+    this.modGuardar('finance', fijo);
+    this._finFijosAbierto = true;
+    this.render();
+    // Si el día de cobro de este mes ya pasó, se ofrece apuntarlo también (quizá ya se pagó)
+    const pasado = FinanzasCore.cobroPasadoDelMes(fijo, Date.now());
+    if (pasado && !this.modDocs('expenses').some(g => g.id === pasado.id)) {
+      this.showToast(`🔁 ${fijo.note}: se apuntará solo cada día ${fijo.dia}.`, () => {
+        this.modGuardar('expenses', { ...pasado, fijoId: fijo.id });
+        this.render();
+      }, 'Apuntar el de este mes');
+    } else this.showToast(`🔁 ${fijo.note}: se apuntará solo cada día ${fijo.dia}.`);
+  },
+
+  borrarGastoFijo(id) {
+    const fijo = this.modDocs('finance').find(d => d && d.id === id && !d.deleted);
+    if (!fijo) return;
+    this.modBorrar('finance', id);
+    this.render();
+    // Los gastos ya apuntados se quedan: solo deja de apuntarse en adelante
+    this.showToast(`${fijo.note} ya no se apuntará solo. Lo ya apuntado se queda.`, () => { this.modGuardar('finance', { ...fijo, deleted: false }); this.render(); }, 'Deshacer');
   },
 });

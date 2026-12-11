@@ -412,7 +412,9 @@ test('finanzas en la app: editar con un toque, ajustes y mes anterior', () => {
 
   app.setAjusteFinanzas('gastoAlto', '1000');
   app.setAjusteFinanzas('moneda', 'EUR');
-  assert.deepEqual([app.state.settings.gastoAlto, app.state.settings.moneda], [1000, 'EUR']);
+  const doc = app.modVivos('finance').find(d => d.id === 'ajustes');
+  assert.deepEqual([doc.gastoAlto, doc.moneda], [1000, 'EUR'], 'los ajustes se guardan en un documento que se sincroniza');
+  assert.deepEqual(ModulosCore.cambiados(app.state.modulos, 0).finance.map(d => d.id), ['ajustes']);
   assert.equal(app.apuntarGasto({ amount: 900, note: 'zapatos' }).askImpulse, undefined, 'por debajo del umbral elegido no pregunta');
   app.renderViewFinanzas(panel);
   assert.match(panel.innerHTML, /€/);
@@ -447,7 +449,7 @@ test('finanzas en la app: apuntar, pregunta suave en gastos altos y captura desd
   app.toasts.at(-1).cb();
   assert.equal(app.modVivos('expenses').length, 1, 'deshecho');
   app.apuntarGasto({ amount: 900, note: 'audífonos' });
-  assert.match(app.toasts.at(-1).m, /¿Dopamina rápida o necesidad\?/);
+  assert.doesNotMatch(app.toasts.at(-1).m, /Dopamina/, 'el toast es corto: la pregunta está en la fila');
   assert.equal(app.toasts.at(-1).label, 'Deshacer');
   const pendiente = new El();
   app.renderViewFinanzas(pendiente);
@@ -533,4 +535,134 @@ test('hábitos: avisos discretos, programa con renovación y medicación sin nom
   const orden = HabitosCore.ordenFicha([hechoHoy, sabado, agua, med], AHORA);
   assert.deepEqual(orden.hoy.map(h => h.name), ['Sertralina', 'Agua', 'Leer']);
   assert.deepEqual(orden.otros.map(h => h.name), ['Mercado']);
+});
+
+// ---------------- Finanzas, Fase 100 (lo mejor de Monefy y similares) ----------------
+test('finanzas: el punto también separa miles («1.200», «25.000») y hay calculadora', () => {
+  assert.deepEqual(FinanzasCore.interpretar('gasté 1.200 en renta'), { amount: 1200, note: 'renta' });
+  assert.deepEqual(FinanzasCore.interpretar('super 25.000'), { amount: 25000, note: 'super' });
+  assert.deepEqual(FinanzasCore.interpretar('super 1.200,50'), { amount: 1200.5, note: 'super' });
+  assert.deepEqual(FinanzasCore.interpretar('uber 120.5'), { amount: 120.5, note: 'uber' });
+  assert.deepEqual(FinanzasCore.interpretar('café 45+20'), { amount: 65, note: 'café' });
+  assert.deepEqual(FinanzasCore.interpretar('gasté 300/2 en cena'), { amount: 150, note: 'cena' });
+  for (const [t, n] of [['1.200', 1200], ['1,200', 1200], ['1.234.567', 1234567], ['1,200.50', 1200.5], ['1.200,50', 1200.5], ['0.500', 0.5], ['65', 65]]) {
+    assert.equal(FinanzasCore.leerNumero(t), n, t);
+  }
+  assert.equal(FinanzasCore.calcular('0.1+0.2'), 0.3, 'dinero exacto, sin errores de coma flotante');
+  assert.equal(FinanzasCore.calcular('145 + 32.50'), 177.5);
+  assert.equal(FinanzasCore.calcular('2+3x4'), 14, '× antes que +');
+  assert.ok(Number.isNaN(FinanzasCore.calcular('10/0')));
+  assert.equal(FinanzasCore.soloImporte('1.200'), 1200);
+  assert.equal(FinanzasCore.soloImporte('café'), null);
+  const g = FinanzasCore.crear({ amount: 10, note: 'x' });
+  assert.equal(FinanzasCore.editar(g, { amount: '1.200' }).amount, 1200, 'también al editar');
+  const t = FinanzasCore.totales([0.1, 0.2, 0.3].map(a => FinanzasCore.crear({ amount: a, note: 'x' }, new Date(AHORA).toISOString())), AHORA);
+  assert.equal(t.mes, 0.6);
+});
+
+test('finanzas: «ayer» en cualquier sitio, «hoy», «2 cafés» y el verbo fuera del concepto', () => {
+  assert.deepEqual(FinanzasCore.interpretar('gasté 200 ayer en super'), { amount: 200, note: 'super', diasAtras: 1 });
+  assert.deepEqual(FinanzasCore.interpretar('hoy uber 80'), { amount: 80, note: 'uber' });
+  assert.equal(FinanzasCore.interpretar('compré 2 cafés'), null, 'el número cuenta cosas, no dinero');
+  assert.deepEqual(FinanzasCore.interpretar('compré 2 pesos de chicles'), { amount: 2, note: 'chicles' });
+  assert.deepEqual(FinanzasCore.interpretar('pagué la luz 450'), { amount: 450, note: 'luz' });
+  const g = FinanzasCore.crear({ amount: 10, note: 'x' }, new Date(AHORA).toISOString());
+  assert.equal(new Date(FinanzasCore.editar(g, { dia: '2030-01-01' }, AHORA).createdAt).getTime(), AHORA, 'nunca en el futuro');
+});
+
+test('finanzas: ingresos y saldo del mes, sin contar como gasto', () => {
+  assert.deepEqual(FinanzasCore.interpretar('cobré 15,000 sueldo'), { amount: 15000, note: 'sueldo', ingreso: true });
+  assert.deepEqual(FinanzasCore.interpretar('+ 800 venta'), { amount: 800, note: 'venta', ingreso: true });
+  assert.equal(FinanzasCore.interpretar('+ 800 venta', { estricto: true }), null, 'en Soltar, solo con verbo');
+  assert.ok(FinanzasCore.interpretar('me pagaron 2.500', { estricto: true }).ingreso);
+  const iso = new Date(AHORA).toISOString();
+  const docs = [FinanzasCore.crear({ amount: 10000, note: 'sueldo', ingreso: true }, iso), FinanzasCore.crear({ amount: 2500.5, note: 'renta' }, iso)];
+  assert.equal(docs[0].impulse, false);
+  const t = FinanzasCore.totales(docs, AHORA);
+  assert.deepEqual([t.mes, t.ingresos, t.saldo], [2500.5, 10000, 7499.5]);
+  assert.deepEqual(t.porCategoria.map(c => c.categoria), ['casa'], 'el ingreso no entra en las categorías');
+  const mes = FinanzasCore.delMes(docs, AHORA, 0);
+  assert.deepEqual([mes.total, mes.ingresos, mes.saldo, mes.gastos.length, mes.movimientos.length], [2500.5, 10000, 7499.5, 1, 2]);
+  assert.deepEqual(FinanzasCore.recientes(docs).map(g => g.note), ['renta'], '«quitar el último gasto» no quita ingresos');
+});
+
+test('finanzas: tope del mes opcional y umbral según la moneda', () => {
+  assert.equal(FinanzasCore.tope(100, null), null);
+  assert.deepEqual(FinanzasCore.tope(6500, 8000), { tope: 8000, gastado: 6500, queda: 1500, pasado: 0, pct: 81 });
+  assert.equal(FinanzasCore.tope(9000, 8000).pasado, 1000);
+  assert.equal(FinanzasCore.cruceDeTope(6000, 6500, 8000), 80);
+  assert.equal(FinanzasCore.cruceDeTope(6500, 7000, 8000), 0, 'solo avisa al cruzar');
+  assert.equal(FinanzasCore.cruceDeTope(7900, 8100, 8000), 100);
+  FinanzasCore.setMoneda('CLP');
+  assert.equal(FinanzasCore.esAlto(20000), false, 'en pesos chilenos, 20.000 no es alto');
+  assert.equal(FinanzasCore.esAlto(25000), true);
+  FinanzasCore.setMoneda('MXN');
+  assert.equal(FinanzasCore.umbralPorDefecto('EUR'), 30);
+  assert.deepEqual(FinanzasCore.ajustes([], { moneda: 'EUR', gastoAlto: 40, gastosNexus: true }), { moneda: 'EUR', gastoAlto: 40, gastosNexus: true, tope: null, sincronizado: false }, 'lee los ajustes viejos del dispositivo');
+  assert.equal(FinanzasCore.ajustes([{ id: 'ajustes', moneda: 'USD', tope: 900 }], { moneda: 'EUR', gastosNexus: true }).gastosNexus, false, 'el documento sincronizado gana');
+});
+
+test('finanzas: gastos fijos que se apuntan solos, sin duplicar entre dispositivos', () => {
+  const creado = new Date(AHORA - 30 * DIA).toISOString(); // 28 de octubre
+  const netflix = FinanzasCore.crearFijo({ note: 'Netflix', amount: '219', dia: 5 }, creado);
+  const renta = FinanzasCore.crearFijo({ note: 'renta', amount: '8.500', dia: 31 }, creado);
+  assert.deepEqual([netflix.category, renta.amount, renta.category], ['ocio', 8500, 'casa']);
+  assert.equal(FinanzasCore.crearFijo({ note: 'x', amount: 5, dia: 40 }), null);
+  const pendientes = FinanzasCore.fijosPendientes([netflix, renta], [], AHORA);
+  // Netflix: 5 de noviembre (el 5 de octubre es antes de crearlo). Renta: 31 de octubre; el 30 de noviembre aún no llega.
+  assert.deepEqual(pendientes.map(g => [g.note, new Date(g.createdAt).getDate(), new Date(g.createdAt).getMonth()]).sort(), [['Netflix', 5, 10], ['renta', 31, 9]]);
+  assert.ok(pendientes.every(g => g.id.startsWith('f-') && g.fijoId));
+  assert.equal(FinanzasCore.fijosPendientes([netflix, renta], pendientes, AHORA).length, 0, 'mismo id: no se repite');
+  const quitado = { id: pendientes[0].id, deleted: true };
+  assert.equal(FinanzasCore.fijosPendientes([netflix, renta], [quitado, pendientes[1]], AHORA).length, 0, 'si lo quitaste, no vuelve');
+  const febrero = new Date(2027, 1, 28, 12).getTime();
+  assert.equal(new Date(FinanzasCore.fijosPendientes([renta], [], febrero).find(g => g.id.endsWith('2027-02')).createdAt).getDate(), 28, 'el 31 en febrero es el último día');
+  assert.deepEqual(FinanzasCore.proximosFijos([netflix, renta], AHORA).map(x => x.fijo.note), ['renta', 'Netflix']);
+});
+
+test('finanzas en la app: categoría en un toque, ingreso, tope y gastos fijos', () => {
+  const app = fakeApp(['finanzas']);
+  app.currentView = 'mod-finanzas';
+  els['gasto-texto'] = new El('45+20');
+  app.elegirCategoriaGasto('transporte');
+  app.apuntarGastoRapido({ preventDefault() {} });
+  assert.deepEqual(app.modVivos('expenses').map(g => [g.amount, g.note, g.category]), [[65, 'Transporte', 'transporte']]);
+  assert.equal(app._finCat, null, 'la categoría elegida vale para un gasto');
+  els['gasto-texto'] = new El('15.000');
+  app.elegirCategoriaGasto('ingreso');
+  app.apuntarGastoRapido({ preventDefault() {} });
+  const ingreso = app.modVivos('expenses').find(g => g.ingreso);
+  assert.deepEqual([ingreso.amount, ingreso.askImpulse], [15000, undefined], 'un ingreso alto no pregunta por impulso');
+  assert.match(app.toasts.at(-1).m, /💰 \+/);
+
+  app.setAjusteFinanzas('tope', '100');
+  assert.equal(app.finanzasAjustes().tope, 100);
+  app.apuntarGasto({ amount: 20, note: 'pan' });
+  assert.match(app.toasts.at(-1).m, /80 % del tope/);
+  app.setAjusteFinanzas('tope', 'abc');
+  assert.match(app.toasts.at(-1).m, /tope no vale/);
+  assert.equal(app.finanzasAjustes().tope, 100, 'un tope no válido no borra el anterior');
+
+  Object.assign(els, { 'fijo-nota': new El('Netflix'), 'fijo-importe': new El('219'), 'fijo-dia': new El('1') });
+  app.crearGastoFijo({ preventDefault() {} });
+  assert.equal(app.modVivos('finance').filter(d => d.tipo === 'fijo').length, 1);
+  assert.equal(app.toasts.at(-1).label, 'Apuntar el de este mes');
+
+  const panel = new El();
+  app.renderViewFinanzas(panel);
+  assert.match(panel.innerHTML, /Saldo/);
+  assert.match(panel.innerHTML, /Quedan|por encima del tope/);
+  assert.match(panel.innerHTML, /🔁 Gastos fijos \(1\)/);
+  assert.match(panel.innerHTML, /peso mexicano/);
+  assert.ok(!/rose-|red-/.test(panel.innerHTML.replace(/hover:text-rose-400/g, '')), 'sin números rojos');
+  comprobarAcciones(app, panel.innerHTML);
+  app.filtrarCategoriaGastos('transporte');
+  app.renderViewFinanzas(panel);
+  assert.match(panel.innerHTML, /Solo Transporte/);
+  assert.doesNotMatch(panel.innerHTML, />pan</);
+  const fijo = app.modVivos('finance').find(d => d.tipo === 'fijo');
+  app.borrarGastoFijo(fijo.id);
+  assert.equal(app.modVivos('finance').filter(d => d.tipo === 'fijo').length, 0);
+  app.toasts.at(-1).cb();
+  assert.equal(app.modVivos('finance').filter(d => d.tipo === 'fijo').length, 1, 'quitar un fijo se deshace');
 });

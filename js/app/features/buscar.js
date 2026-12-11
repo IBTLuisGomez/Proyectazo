@@ -34,7 +34,8 @@ const BuscarCore = (() => {
     const notasDe = d => Object.values(d.marks || {}).filter(m => m && !m.deleted && m.text).map(m => m.text);
     mod('habitos', 'habits', '🌱', d => d.name, () => 'Hábito');
     mod('personas', 'people', '🫂', d => d.name, d => [d.note, ...notasDe(d)].filter(Boolean).join(' · ') || 'Persona');
-    mod('finanzas', 'expenses', '🧾', d => d.note, d => d.amount);
+    const importe = d => (typeof FinanzasCore !== 'undefined' ? (d.ingreso ? '+' : '') + FinanzasCore.dinero(d.amount) : d.amount);
+    mod('finanzas', 'expenses', '🧾', d => `${d.ingreso ? '💰 ' : ''}${d.note}`, importe);
     mod('agenda', 'events', '🗓️', d => d.title, d => `${new Date(d.start).toLocaleDateString('es-ES')} ${d.place || ''}`);
     return out;
   }
@@ -87,8 +88,14 @@ const BuscarCore = (() => {
     return '﻿' + filas.map(f => f.map(celda).join(',')).join('\r\n') + '\r\n';
   }
 
-  const gastos = docs => [['fecha', 'concepto', 'categoria', 'importe'],
-    ...(docs || []).filter(d => d && !d.deleted).sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1)).map(d => [String(d.createdAt || '').slice(0, 10), d.note, d.category, Number(d.amount)])];
+  // Fecha del día local (un gasto de las 21:00 en México no sale con la fecha de mañana) y moneda
+  const diaLocal = v => {
+    const d = new Date(v || 0);
+    return Number.isFinite(d.getTime()) ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : '';
+  };
+  const gastos = (docs, moneda = 'MXN') => [['fecha', 'tipo', 'concepto', 'categoria', 'importe', 'moneda'],
+    ...(docs || []).filter(d => d && !d.deleted).sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1))
+      .map(d => [diaLocal(d.createdAt), d.ingreso ? 'ingreso' : 'gasto', d.note, d.ingreso ? '' : d.category, Number(d.amount), moneda])];
 
   // Fase 60: copia completa en JSON para guardarla aparte (los datos de la app, sin claves)
   const COPIA = ['projects', 'pensadero', 'notas', 'modulos', 'energy', 'settings'];
@@ -188,7 +195,7 @@ defineAppMethods({
   },
 
   exportarGastos() {
-    this.descargarTexto(`gastos-${FocoCore.claveDia(Date.now())}.csv`, BuscarCore.csv(BuscarCore.gastos(this.modVivos('expenses'))), 'text/csv');
+    this.descargarTexto(`gastos-${FocoCore.claveDia(Date.now())}.csv`, BuscarCore.csv(BuscarCore.gastos(this.modVivos('expenses'), this.finanzasAjustes ? this.finanzasAjustes().moneda : 'MXN')), 'text/csv');
   },
 
   renderExportarAjustes() {

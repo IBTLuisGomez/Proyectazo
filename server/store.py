@@ -242,7 +242,7 @@ def merge_nota(existing, incoming):
 # ---------------- Módulos opcionales (la misma regla que js/modulos-core.js) ----------------
 # Hábitos, personas, gastos y energía del día: documentos JSON por colección. El servidor no
 # interpreta su contenido; solo los guarda por cuenta y los mezcla entre dispositivos.
-MODULO_KINDS = ("habits", "people", "expenses", "energy", "events")
+MODULO_KINDS = ("habits", "people", "expenses", "energy", "events", "finance")
 MODULO_DOC_MAX = 40_000       # caracteres del documento serializado
 MODULO_DOCS_MAX = 5000        # documentos por colección y cuenta
 
@@ -269,7 +269,54 @@ def clean_gasto(doc):
     doc["impulse"] = doc.get("impulse") is True
     if "askImpulse" in doc:
         doc["askImpulse"] = doc.get("askImpulse") is True
+    # Ingreso (sueldo, venta): no es gasto ni impulso; sin categoría de gasto
+    if doc.get("ingreso") is True:
+        doc.update(ingreso=True, impulse=False, category="otros")
+        doc.pop("askImpulse", None)
+    else:
+        doc.pop("ingreso", None)
     return doc
+
+
+FINANZAS_MONEDAS = ("MXN", "USD", "EUR", "COP", "ARS", "CLP", "PEN")
+
+
+def _importe(value):
+    """Número positivo con dos decimales como mucho, o None."""
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        n = float(value)
+    except (TypeError, ValueError):
+        return None
+    return round(n, 2) if n == n and 0 < n < GASTO_MAX else None
+
+
+def clean_finanzas(doc):
+    """Colección «finance» (js/app/modulos/finanzas.js): el documento de ajustes y los gastos fijos."""
+    if doc.get("id") == "ajustes":
+        return {
+            "id": "ajustes", "tipo": "ajustes",
+            "moneda": doc.get("moneda") if doc.get("moneda") in FINANZAS_MONEDAS else "MXN",
+            "gastoAlto": _importe(doc.get("gastoAlto")),
+            "gastosNexus": doc.get("gastosNexus") is True,
+            "tope": _importe(doc.get("tope")),
+            "createdAt": doc.get("createdAt"), "updatedAt": doc["updatedAt"],
+        }
+    if doc.get("tipo") != "fijo":
+        return None
+    amount = _importe(doc.get("amount"))
+    dia = doc.get("dia")
+    if amount is None or isinstance(dia, bool) or not isinstance(dia, (int, float)) or not 1 <= int(dia) <= 31:
+        return None
+    note = str(doc.get("note") or "").strip()[:80]
+    if not note:
+        return None
+    return {
+        "id": doc["id"], "tipo": "fijo", "note": note, "amount": amount, "dia": int(dia),
+        "category": doc.get("category") if doc.get("category") in GASTO_CATEGORIAS else "otros",
+        "createdAt": doc.get("createdAt"), "updatedAt": doc["updatedAt"],
+    }
 
 
 def clean_modulo_doc(incoming, kind=None):
@@ -288,6 +335,10 @@ def clean_modulo_doc(incoming, kind=None):
         doc.pop("marks")
     if kind == "expenses" and not doc.get("deleted"):
         doc = clean_gasto(doc)
+        if doc is None:
+            return None
+    if kind == "finance" and not doc.get("deleted"):
+        doc = clean_finanzas(doc)
         if doc is None:
             return None
     return doc if len(dumps(doc)) <= MODULO_DOC_MAX else None
