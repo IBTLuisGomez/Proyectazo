@@ -35,7 +35,14 @@ const BuscarCore = (() => {
     mod('habitos', 'habits', '🌱', d => d.name, () => 'Hábito');
     mod('personas', 'people', '🫂', d => d.name, d => [d.note, ...notasDe(d)].filter(Boolean).join(' · ') || 'Persona');
     mod('finanzas', 'expenses', '🧾', d => d.note, d => d.amount);
-    mod('agenda', 'events', '🗓️', d => d.title, d => `${new Date(d.start).toLocaleDateString('es-ES')} ${d.place || ''}`);
+    // Agenda: solo lo que no ha pasado (las series siempre) y al tocarlo se abre el evento, no la lista
+    const ahora = Date.now();
+    if (activo('agenda')) {
+      for (const d of (state.modulos && state.modulos.events) || []) {
+        if (!d || d.deleted || d.oculto || (!d.rrule && new Date(d.end).getTime() < ahora)) continue;
+        poner('🗓️', d.title, `${new Date(d.start).toLocaleDateString('es-ES')}${d.rrule ? ' · se repite' : ''} ${d.place || ''}`.trim(), ['abrirEventoAgenda', d.id]);
+      }
+    }
     return out;
   }
 
