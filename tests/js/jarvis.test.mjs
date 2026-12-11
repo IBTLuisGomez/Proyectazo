@@ -286,7 +286,12 @@ test('Nexus y la agenda: apunta, consulta y busca sin sacar el Baúl, gastos ni 
 
 test('Fases 53-57: completar tareas y consultar Soltar, hábitos, personas y gastos', () => {
   const app = appConModulos(['habitos', 'personas', 'finanzas']);
-  app.moveTaskToColumn = (pid, tid, col) => { app.state.projects.find(p => p.id === pid).tasks.find(t => t.id === tid).column = col; };
+  app.marcarHecha = (pid, tid) => {
+    const t = app.state.projects.find(p => p.id === pid).tasks.find(x => x.id === tid);
+    const antes = t.column;
+    t.column = 'victorias';
+    return { deshacer: () => { t.column = antes; } };
+  };
   assert.match(run(app, 'completar_tarea', { proyecto: null, tarea: 'paper' }).content, /Hecha: Leer paper \(CytoHelix\)/);
   assert.equal(app.state.projects[0].tasks[0].column, 'victorias');
   assert.equal(run(app, 'completar_tarea', { proyecto: null, tarea: 'paper' }).is_error, true, 'ya estaba hecha');

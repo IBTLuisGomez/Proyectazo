@@ -44,6 +44,7 @@ defineAppMethods({
     this.state.modulos = ModulosCore.mezclarEstado(this.state.modulos, data.modulos);
     // Gastos fijos: si llegó uno nuevo de otro dispositivo, se apunta lo que toque (mismo id, sin duplicar)
     if (this.moduloActivo('finanzas') && this.aplicarGastosFijos) this.aplicarGastosFijos();
+    if (typeof this.aplicarLienzoRemoto === 'function') this.aplicarLienzoRemoto(); // js/app/views/lienzo.js
     if (this.moduloActivo('habitos')) this.programarAvisosHabitos();
     if (this.moduloActivo('agenda')) this.programarAvisosAgenda();
     if (this.moduloActivo('personas') && this.programarAvisosPersonas) this.programarAvisosPersonas();

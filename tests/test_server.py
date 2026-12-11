@@ -226,7 +226,7 @@ def test_sync_gana_lo_mas_nuevo_y_conserva_campos(api):
     assert api.call("POST", "/api/sync", {"wipe": True})[0] == 428  # sin confirmación no se borra nada
     assert api.call("GET", "/api/sync")[1]["projects"]
     status, data, _ = api.call("POST", "/api/sync", {"wipe": True}, headers={"X-Confirm-Wipe": "BORRAR-TODO"})
-    vacio = {"habits": [], "people": [], "expenses": [], "energy": [], "events": [], "finance": []}
+    vacio = {"habits": [], "people": [], "expenses": [], "energy": [], "events": [], "lienzo": [], "finance": []}
     assert data == {"projects": [], "inbox": [], "pensadero": [], "notas": [], "modulos": vacio,
                     "deleted": {"projects": [], "tasks": [], "pensadero": []}}
 
@@ -499,7 +499,7 @@ def test_modulos_ignora_lo_no_valido_y_separa_cuentas(api):
     basura = {"secretos": [{"id": "x", "updatedAt": T1}], "people": ["texto", {"sin": "id"}, {"id": "p1", "name": "Ana", "ownerId": 99, "_interno": 1}],
               "expenses": [{"id": "g1", "amount": 65, "note": "x", "extra": "x" * 50000}]}
     data = api.call("POST", "/api/sync", {"modulos": basura})[1]["modulos"]
-    assert set(data) == {"habits", "people", "expenses", "energy", "events", "finance"}
+    assert set(data) == {"habits", "people", "expenses", "energy", "events", "lienzo", "finance"}
     assert data["expenses"] == [], "un documento enorme no se guarda"
     assert len(data["people"]) == 1 and "ownerId" not in data["people"][0] and "_interno" not in data["people"][0]
     assert data["people"][0]["updatedAt"], "sin fecha se le pone la del servidor"
@@ -829,6 +829,14 @@ def test_notas_limpieza_en_el_servidor(api):
     lista["items"][1]["deleted"] = True
     synced = api.call("POST", "/api/sync", {"notas": [lista]})[1]["notas"]
     assert next(n for n in synced if n["id"] == "n9")["items"][1]["text"] == ""
+
+
+def test_notas_no_mostrar_en_el_widget(api):
+    api.login()
+    oculta = api.call("POST", "/api/notas", _lista(id="n7", ocultoWidget=True))[1]
+    assert oculta["ocultoWidget"] is True
+    assert api.call("POST", "/api/notas", _lista(id="n8", ocultoWidget="si"))[1]["ocultoWidget"] is False
+    assert next(n for n in api.call("GET", "/api/notas")[1] if n["id"] == "n7")["ocultoWidget"] is True
 
 
 def test_notas_tope_por_cuenta_y_limite_de_escrituras(api, monkeypatch):

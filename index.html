@@ -1160,18 +1160,23 @@
           <!-- 4. Estado resultante del proyecto -->
           <div>
             <label class="block text-xs font-bold mb-1">Estado del proyecto</label>
-            <div class="grid grid-cols-3 gap-2">
-              <label class="flex items-center gap-2 p-2.5 rounded-xl border theme-border theme-card-subtle cursor-pointer hover:border-emerald-500">
-                <input type="radio" name="checkout-status" value="activo" checked class="text-emerald-500 focus:ring-0">
+            <!-- Los mismos nombres que el formulario del proyecto. Sin elegir nada, el estado no cambia. -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <label class="flex items-center gap-2 p-2.5 min-h-[44px] rounded-xl border theme-border theme-card-subtle cursor-pointer hover:border-cyan-500">
+                <input type="radio" name="checkout-status" value="en_ejecucion" class="text-cyan-500 focus:ring-0">
+                <span class="text-xs font-semibold">En marcha</span>
+              </label>
+              <label class="flex items-center gap-2 p-2.5 min-h-[44px] rounded-xl border theme-border theme-card-subtle cursor-pointer hover:border-emerald-500">
+                <input type="radio" name="checkout-status" value="activo" class="text-emerald-500 focus:ring-0">
                 <span class="text-xs font-semibold">Activo</span>
               </label>
-              <label class="flex items-center gap-2 p-2.5 rounded-xl border theme-border theme-card-subtle cursor-pointer hover:border-amber-500">
+              <label class="flex items-center gap-2 p-2.5 min-h-[44px] rounded-xl border theme-border theme-card-subtle cursor-pointer hover:border-amber-500">
                 <input type="radio" name="checkout-status" value="pausado" class="text-amber-500 focus:ring-0">
-                <span class="text-xs font-semibold">Incubar</span>
+                <span class="text-xs font-semibold">En pausa</span>
               </label>
-              <label class="flex items-center gap-2 p-2.5 rounded-xl border theme-border theme-card-subtle cursor-pointer hover:border-purple-500">
+              <label class="flex items-center gap-2 p-2.5 min-h-[44px] rounded-xl border theme-border theme-card-subtle cursor-pointer hover:border-purple-500">
                 <input type="radio" name="checkout-status" value="completado" class="text-purple-500 focus:ring-0">
-                <span class="text-xs font-semibold">Victoria 🏆</span>
+                <span class="text-xs font-semibold">Terminado</span>
               </label>
             </div>
           </div>
@@ -1215,7 +1220,7 @@
           <div class="grid grid-cols-[60px_1fr] gap-3">
             <div>
               <label class="block text-xs font-bold mb-1">Emoji</label>
-              <input type="text" id="project-form-emoji" value="⚡" maxlength="2" required
+              <input type="text" id="project-form-emoji" value="⚡" maxlength="16" required
                 class="w-full text-center px-2 py-2.5 rounded-xl theme-card-subtle border theme-border text-lg" />
             </div>
             <div>
@@ -1225,9 +1230,13 @@
             </div>
           </div>
 
-
-
-
+          <!-- Plantillas (solo al crear): tres primeros pasos para no empezar en blanco (js/proyectos-core.js) -->
+          <div id="project-form-plantillas" class="hidden">
+            <p class="block text-xs font-bold mb-1">Empezar desde</p>
+            <div id="project-form-plantillas-lista" class="flex flex-wrap gap-2" role="group" aria-label="Plantilla del proyecto"></div>
+            <p id="project-form-plantilla-pasos" class="text-[11px] theme-text-muted mt-1" aria-live="polite"></p>
+            <input type="hidden" id="project-form-plantilla" value="vacio" />
+          </div>
 
           <div>
             <label class="block text-xs font-bold mb-1">Primer paso (opcional)</label>
@@ -2250,6 +2259,40 @@
             <input type="datetime-local" id="edit-task-due" class="w-full px-3 py-2 rounded-xl theme-card-subtle border theme-border text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
           </div>
 
+          <!-- Más opciones: plegadas para que la ficha siga corta. Se abren solas si la tarea ya tiene alguna. -->
+          <details id="edit-task-mas" class="rounded-2xl border theme-border p-3">
+            <summary class="text-xs font-bold cursor-pointer select-none min-h-[40px] flex items-center">Más: enlace, repetir, a quién esperas</summary>
+            <div class="space-y-3 mt-2">
+              <div>
+                <label for="edit-task-link" class="block text-xs font-bold mb-1">🔗 Enlace</label>
+                <input type="url" id="edit-task-link" maxlength="2000" inputmode="url" placeholder="https://…"
+                  class="w-full px-3 py-2 rounded-xl theme-card-subtle border theme-border text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              </div>
+              <div>
+                <label for="edit-task-repeat" class="block text-xs font-bold mb-1">🔁 Repetir al terminarla</label>
+                <select id="edit-task-repeat" class="w-full px-3 py-2 rounded-xl theme-card-subtle border theme-border text-xs font-semibold">
+                  <option value="">No se repite</option>
+                  <option value="diaria">Cada día</option>
+                  <option value="semanal">Cada semana</option>
+                  <option value="mensual">Cada mes</option>
+                </select>
+                <p class="text-[11px] theme-text-muted mt-1">Al marcarla hecha se prepara la siguiente con la fecha movida. Para rutinas diarias con racha, mejor Hábitos.</p>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label for="edit-task-waiting" class="block text-xs font-bold mb-1">⏳ Esperando a</label>
+                  <input type="text" id="edit-task-waiting" maxlength="120" placeholder="Ej: Ana, el banco"
+                    class="w-full px-3 py-2 rounded-xl theme-card-subtle border theme-border text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                </div>
+                <div>
+                  <label for="edit-task-followup" class="block text-xs font-bold mb-1">🔔 Volver a preguntar</label>
+                  <input type="datetime-local" id="edit-task-followup"
+                    class="w-full px-3 py-2 rounded-xl theme-card-subtle border theme-border text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                </div>
+              </div>
+            </div>
+          </details>
+
           <div>
             <label class="flex items-center gap-2 cursor-pointer text-xs font-semibold">
               <input type="checkbox" id="edit-task-is-bureaucratic" class="rounded accent-amber-500 w-4 h-4" />
@@ -2388,6 +2431,7 @@
   <script src="js/notas-core.js"></script>
   <script src="js/foco-core.js"></script>
   <script src="js/pasos-core.js"></script>
+  <script src="js/proyectos-core.js"></script>
   <script src="js/energia-core.js"></script>
   <script src="js/modulos-core.js"></script>
   <script src="js/orb-shader-engine.js"></script>

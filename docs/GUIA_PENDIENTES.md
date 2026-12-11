@@ -117,10 +117,14 @@ Pulsa `Ctrl+Shift+Espacio` desde cualquier programa: debe abrir la captura rápi
 ### 2.5 App Android
 La app carga la URL del servidor (configurable dentro de la app). Apúntala a tu dirección HTTPS para tener push y voz.
 
-**Widgets de listas (compilados, sin probar en un teléfono):** instala el APK firmado (`HiveBrain-1.0.0.apk`; no está en el repositorio) y pon en la app la dirección del servidor: `http://IP-DE-TU-PC:8080` o el `PORT` de tu `.env`. Teléfono y PC en la misma red Wi‑Fi.
+**Widgets de listas (compilados, sin probar en un teléfono):** instala el APK firmado (no está en el repositorio) y pon en la app la dirección del servidor: `http://IP-DE-TU-PC:8080` o el `PORT` de tu `.env`. Teléfono y PC en la misma red Wi‑Fi.
 - [x] La app compila (2026-11-30).
 - [ ] La app se instala, se abre e inicia sesión.
-- [ ] Pantalla de inicio → Widgets → Hive Brain: aparecen **Lista de pendientes** y **Añadir pendiente**.
+- [ ] Pantalla de inicio → Widgets → Nexus: aparecen **Lista de pendientes**, **Añadir pendiente**, **Soltar un pensamiento** y **Ahora**.
+- [ ] Widget **Ahora**: **✓ Hecho** cierra la tarea sin abrir la app (sale «🎉 Victoria»); en la app y en el ordenador aparece en victorias.
+- [ ] Con el móvil en tema claro, los widgets se ven claros; en oscuro, oscuros; en Android 12+ con los colores del fondo de pantalla.
+- [ ] Una lista con **🙈 No mostrar en el widget** desaparece del widget y del selector de listas.
+- [ ] Tras actualizar desde la 1.4.0, el widget sigue sincronizando sin volver a iniciar sesión (el token se pasa a cifrado).
 - [ ] Marcar una casilla en el widget y abrir la app: el pendiente sale marcado; mirar también en el ordenador.
 - [ ] **＋** en el widget con el modo avión: se añade; al volver la red llega al servidor.
 - [ ] Marcar algo en el ordenador: el widget lo refleja al abrir la app o en ~30 min.

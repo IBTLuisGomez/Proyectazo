@@ -915,7 +915,9 @@ defineAppMethods({
 
   // Devuelve true si la tarea quedó en la columna pedida. El límite de foco cuenta toda la cuenta
   // (tareasEnFoco en js/app/views/hacer.js), igual que el servidor.
-  moveTaskToColumn(projectId, taskId, targetColumn) {
+  // opciones.sinAviso: sin el aviso «Hecha · Deshacer» (quien llama ofrece su propio deshacer).
+  // opciones.sinPreguntar: al pasar a Esperando no pregunta a quién.
+  moveTaskToColumn(projectId, taskId, targetColumn, opciones = {}) {
     const project = this.state.projects.find(p => p.id === projectId);
     if (!project) return false;
     const task = (project.tasks || []).find(t => t.id === taskId);
@@ -927,27 +929,28 @@ defineAppMethods({
       return false;
     }
 
+    // «Hecho» siempre por el mismo sitio: recompensa, doneAt, repetir y Deshacer (js/app/views/hacer.js)
+    if (targetColumn === 'victorias') return !!this.marcarHecha(projectId, taskId, opciones);
+
+    const salia = task.column;
     task.column = targetColumn;
     task.updatedAt = new Date().toISOString();
-
-    if (this.backendAvailable) {
-      fetch(`${this.API_BASE}/tasks/${taskId}/move`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ column: targetColumn })
-      }).catch(() => {});
+    const campos = { column: targetColumn };
+    if (salia === 'victorias' && task.doneAt) {
+      delete task.doneAt;
+      campos.doneAt = null;
     }
-
-    if (targetColumn === 'victorias') {
-      if (task.isBureaucratic) {
-        this.completeBureaucraticTask(projectId, taskId); // guarda y repinta
-        return true;
-      }
-      this.triggerDopamineReward();
+    if (salia === 'esperando' && targetColumn !== 'esperando' && (task.waitingFor || task.followUpAt)) {
+      task.waitingFor = null;
+      task.followUpAt = null;
+      campos.waitingFor = null;
+      campos.followUpAt = null;
     }
+    this.enviarTarea(task, campos);
 
     this.saveState();
     this.render();
+    if (targetColumn === 'esperando' && !opciones.sinPreguntar) this.abrirEsperandoA(projectId, taskId);
     return true;
   },
 

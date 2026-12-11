@@ -1,48 +1,74 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Widget «Ahora»: una sola tarea. Tocarlo abre la pantalla Ahora. -->
+<!-- Widget «Ahora»: una sola tarea. Tocar el texto abre la pantalla Ahora; «✓ Hecho» la cierra sin abrir la app. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/ahora_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg"
-    android:contentDescription="@string/widget_ahora_abrir"
     android:gravity="center_vertical"
-    android:orientation="vertical"
+    android:orientation="horizontal"
     android:paddingStart="14dp"
     android:paddingTop="10dp"
-    android:paddingEnd="14dp"
+    android:paddingEnd="10dp"
     android:paddingBottom="10dp">
 
-    <TextView
-        android:id="@+id/ahora_proyecto"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:text="@string/widget_ahora_nombre"
-        android:textColor="@color/cyan_400"
-        android:textSize="12sp" />
+    <LinearLayout
+        android:id="@+id/ahora_root"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:contentDescription="@string/widget_ahora_abrir"
+        android:gravity="center_vertical"
+        android:orientation="vertical">
 
-    <TextView
-        android:id="@+id/ahora_titulo"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:ellipsize="end"
-        android:maxLines="3"
-        android:text="@string/widget_ahora_sin_datos"
-        android:textColor="@color/widget_text"
-        android:textSize="17sp"
-        android:textStyle="bold" />
+        <TextView
+            android:id="@+id/ahora_proyecto"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/widget_ahora_nombre"
+            android:textColor="@color/widget_accent"
+            android:textSize="12sp" />
 
+        <TextView
+            android:id="@+id/ahora_titulo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="3"
+            android:text="@string/widget_ahora_sin_datos"
+            android:textColor="@color/widget_text"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/ahora_detalle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/widget_text_muted"
+            android:textSize="12sp"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <!-- Separado del texto y de 48 dp de alto para no tocarlo sin querer -->
     <TextView
-        android:id="@+id/ahora_detalle"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:textColor="@color/widget_text_muted"
-        android:textSize="12sp"
+        android:id="@+id/ahora_hecho"
+        android:layout_width="wrap_content"
+        android:layout_height="48dp"
+        android:layout_marginStart="10dp"
+        android:background="@drawable/widget_button_bg"
+        android:contentDescription="@string/widget_ahora_hecho_desc"
+        android:gravity="center"
+        android:minWidth="72dp"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:text="@string/widget_ahora_hecho"
+        android:textColor="@color/widget_on_accent"
+        android:textSize="14sp"
+        android:textStyle="bold"
         android:visibility="gone" />
 </LinearLayout>

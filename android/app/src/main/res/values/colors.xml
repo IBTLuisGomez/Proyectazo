@@ -4,10 +4,13 @@
     <color name="cyan_500">#06B6D4</color>
     <color name="purple_600">#9333EA</color>
 
-    <!-- Widgets -->
-    <color name="widget_bg">#F21C1F2A</color>
-    <color name="widget_border">#3D494C</color>
-    <color name="widget_field">#262A35</color>
-    <color name="widget_text">#DFE2F1</color>
-    <color name="widget_text_muted">#94A3B8</color>
+    <!-- Widgets, tema claro. El oscuro está en values-night; con Android 12+ se usan los colores
+         del fondo de pantalla (Material You) en values-v31 y values-night-v31. -->
+    <color name="widget_bg">#F7F9FC</color>
+    <color name="widget_border">#DDE3EA</color>
+    <color name="widget_field">#E8EDF3</color>
+    <color name="widget_text">#141821</color>
+    <color name="widget_text_muted">#5B6676</color>
+    <color name="widget_accent">#0E7490</color>
+    <color name="widget_on_accent">#FFFFFF</color>
 </resources>
