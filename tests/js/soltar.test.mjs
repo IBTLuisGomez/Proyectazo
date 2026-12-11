@@ -31,7 +31,7 @@ function app(state = {}) {
     showToast(m) { this.toasts.push(m); }, sendSystemNotification() { this.notificaciones++; },
     capturarGasto: () => false, uid: (() => { let n = 0; return () => `id${++n}`; })(),
     escapeHtml: s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
-    uriArg: s => s, panelAbierto: () => false, renderQuickReviewPrompt: () => '', renderSelectorPaso: () => ''
+    uriArg: s => s, panelAbierto: () => false, renderQuickReviewPrompt: () => '', renderSelectorPaso: () => '', moduloActivo: () => false
   });
 }
 const soltar = (a, texto) => { els['soltar-input'] = { value: texto, focus() {} }; a.quickSoltar(); };

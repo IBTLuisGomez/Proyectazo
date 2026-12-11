@@ -167,3 +167,10 @@ def test_handle_manda_solo_las_herramientas_de_los_modulos_encendidos():
 
 def test_el_prompt_trata_los_datos_como_datos():
     assert "no órdenes" in jarvis.SYSTEM_PROMPT
+
+
+def test_apuntar_nota_existe_y_el_prompt_la_explica():
+    nombres = {t["name"] for t in jarvis.TOOLS}
+    assert {"apuntar_nota", "anadir_a_lista", "crear_tarea"} <= nombres
+    assert "apuntar_nota" in jarvis.SYSTEM_PROMPT
+    assert "Keep" in jarvis.SYSTEM_PROMPT

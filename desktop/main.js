@@ -10,7 +10,7 @@ let tray = null;
 let pythonProcess = null;
 let quitting = false;
 
-// Atajo global: abre el gadget de captura desde cualquier aplicación
+// Atajo global: abre la captura universal (la misma que Ctrl+K) desde cualquier aplicación
 const QUICK_CAPTURE_SHORTCUT = 'CommandOrControl+Shift+Space';
 
 // ---------------- Rutas ----------------

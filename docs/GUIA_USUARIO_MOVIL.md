@@ -74,6 +74,10 @@ Estos son widgets de verdad (no accesos directos) y necesitan la **app Android**
    - **Añadir pendiente** (barra de una fila): abre un cuadro para apuntar; escribe, pulsa Enter y sigue con el siguiente. Va a tu primera lista (si no hay ninguna, crea «Pendientes»).
 
    - **Soltar un pensamiento** (barra de una fila): para sacar algo de la cabeza al momento. Llega a Soltar; si la app estaba cerrada, queda sin clasificar para el repaso.
+   - **Hábitos de hoy** (necesita el módulo Hábitos encendido): lo que toca hoy, con casilla, y la racha al lado. Toca un hábito para marcarlo (o desmarcarlo) sin abrir la app. Los hábitos discretos (como la medicación) salen como «💊 Medicación» o «🌱 Recordatorio», sin el nombre, porque la pantalla de inicio la ve cualquiera.
+   - **Lo próximo** (necesita el módulo Agenda encendido): lo que tienes ahora («hasta las 17:30») o lo siguiente («en 25 min»), y cuánto te queda para lo tuyo antes de prepararte. Tócalo para abrir la Agenda.
+
+**Mosaico de Ajustes rápidos «Soltar en Nexus»**: baja la cortina de notificaciones, toca el lápiz (editar) y arrastra **Soltar en Nexus** a tus mosaicos. Desde cualquier pantalla, un toque abre el cuadro para soltar un pensamiento. Con el móvil bloqueado, primero te pide desbloquear.
 
 Funcionan con la app cerrada y sin cobertura: lo que marques se guarda en el teléfono y se envía cuando haya red o al abrir la app. Los cambios hechos en otros dispositivos llegan al widget cada 30 minutos aproximadamente (límite de Android) o al abrir la app.
 

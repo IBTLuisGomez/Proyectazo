@@ -26,9 +26,9 @@
 - **Video intro solo la primera vez**: El video de inicio cinematográfico (`NexusOrb_Neon.mp4`) se reproduce únicamente la primera vez que se accede desde el dispositivo (`localStorage`).
 - **Pantalla de bienvenida y login con diseño**: Permite registrar el alias de usuario y recordar la sesión durante 30 días, evitando re-autenticarse o recargar videos en aperturas subsecuentes.
 
-### 5. Gadget Aislado de Vaciado Rápido
-- Vista ultra-minimalista centrada exclusivamente en la esfera de cristal flotante.
-- Mantener presionado para hablar y soltar para guardar en 1 segundo sin distracciones ni listas.
+### 5. Captura universal (Ctrl+K)
+- Una caja para todo: el botón flotante «🔮 Soltar», Ctrl+K y Ctrl+Shift+Espacio en escritorio abren lo mismo.
+- Una frase con varias cosas («pagué 420 de gas y recordar comprar filtros mañana 10am») se separa en tarjetas (gasto, aviso, cita, tarea) que se confirman con Enter y se deshacen de una vez.
 
 ### 6. Despacho Directo a Proyectos sin Bloqueos
 - Botón **"🚀 Mandar a Proyecto"** en cada pensamiento o desde la consola Jarvis: canaliza la idea como tarea al Buzón o Próximo Paso del proyecto activo (`FocusFlow OS`, `CytoHelix`, `CytoCore`) mediante una notificación toast interactiva sin alertas bloqueantes.

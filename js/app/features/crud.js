@@ -81,60 +81,7 @@ defineAppMethods({
     }
   },
 
-  // ==========================================
-  // QUICK CAPTURE MODAL
-  // ==========================================
-  openQuickCapture() {
-    const targetSelect = document.getElementById('quick-capture-target');
-    if (targetSelect) {
-      targetSelect.innerHTML = `
-        <option value="pensadero">🧠 El Pensadero (descarga mental)</option>
-        ${(this.state.projects || []).filter(p => !p.inBaul).map(p => `
-          <option value="${this.escapeHtml(p.id)}">🎯 Tarea en: ${this.escapeHtml(p.emoji || '🎯')} ${this.escapeHtml(p.name)}</option>
-        `).join('')}
-      `;
-    }
-    document.getElementById('quick-capture-text').value = '';
-    this.openModal('modal-quick-capture');
-    setTimeout(() => document.getElementById('quick-capture-text').focus(), 100);
-  },
-
-  submitQuickCapture(e) {
-    e.preventDefault();
-    const text = document.getElementById('quick-capture-text').value.trim();
-    const target = document.getElementById('quick-capture-target').value;
-    if (!text) return;
-
-    if (target === 'pensadero') {
-      // Antes guardaba category: 'chispa', que no existe en la paleta
-      this.captureThought(text, { source: 'captura-rapida' });
-    } else {
-      const p = this.state.projects.find(x => x.id === target);
-      if (p) {
-        if (!p.tasks) p.tasks = [];
-        const task = {
-          id: this.uid(),
-          title: text,
-          column: 'buzon',
-          effort: 'S',
-          createdAt: new Date().toISOString()
-        };
-        p.tasks.unshift(task);
-
-        if (this.backendAvailable) {
-          fetch(`${this.API_BASE}/projects/${target}/tasks`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(task)
-          }).catch(() => {});
-        }
-      }
-    }
-
-    this.saveState();
-    this.closeModal('modal-quick-capture');
-    this.render();
-  },
+  // La captura rápida (Ctrl+K) vive en js/app/features/captura-universal.js
 
   // ==========================================
   // PROJECT CRUD
@@ -347,16 +294,17 @@ defineAppMethods({
 
   // Encola el borrado y lo manda al servidor cuando ya no se puede deshacer (el aviso dura 6 s).
   // Si la app se cierra antes, la cola se vacía en la siguiente sincronización.
+  // notBefore: un sync en mitad del plazo no lo manda antes de tiempo (si no, «Deshacer» ya no serviría).
   borrarEnServidorDiferido(kind, id, ms = 7000) {
     if (!Array.isArray(this.state.pendingDeletes)) this.state.pendingDeletes = [];
-    // notBefore: una sincronización dentro de la ventana de «Deshacer» no lo manda todavía (js/app.js, flushDeletionQueue)
-    if (!this.isPendingDelete(kind, id)) {
-      this.state.pendingDeletes.push({ kind, id, at: new Date().toISOString(), notBefore: Date.now() + ms - 500 });
-    }
+    const notBefore = new Date(Date.now() + ms).toISOString();
+    const previo = this.state.pendingDeletes.find(d => d.kind === kind && d.id === id);
+    if (previo) previo.notBefore = notBefore;
+    else this.state.pendingDeletes.push({ kind, id, at: new Date().toISOString(), notBefore });
     this.saveState();
     setTimeout(() => {
       if (this.isPendingDelete(kind, id) && this.backendAvailable) this.flushDeletionQueue();
-    }, ms);
+    }, ms + 50);
   },
 
   // ==========================================

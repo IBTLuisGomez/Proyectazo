@@ -636,7 +636,7 @@ defineAppMethods({
                   ${COLUMNAS_TAREA.filter(c => c.key !== currentColumn).map(c => `<option value="${c.key}">${c.icon} ${c.label}</option>`).join('')}
                 </select>
                 <div class="flex flex-wrap gap-1">
-                  <button data-on-click="${accion('openGapFillingModal', task.id, task.title, 30, projectId)}" class="text-[11px] min-h-[36px] px-2 rounded-lg theme-card-subtle">📅 Agendar</button>
+                  <button data-on-click="${accion('openGapFillingModal', task.id, task.title, ({ XS: 5, S: 15, M: 45, L: 90 })[task.effort] || 30, projectId)}" class="text-[11px] min-h-[44px] px-2 rounded-lg theme-card-subtle">📅 Agendar</button>
                   <button data-on-click="${accion('openScheduleEmailModal', task.id, task.title, projectId)}" class="text-[11px] min-h-[36px] px-2 rounded-lg theme-card-subtle">🔔 Recordar</button>
                   <button data-on-click="${accion('openDeepWork', projectId, task.id)}" class="text-[11px] min-h-[36px] px-2 rounded-lg theme-card-subtle">📝 Notas</button>
                 </div>

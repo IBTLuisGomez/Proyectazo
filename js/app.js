@@ -273,9 +273,10 @@ class NexusHiveBrainApp {
 
   async flushDeletionQueue() {
     const paths = { pensadero: 'pensadero', task: 'tasks', project: 'projects', aviso: 'push/reminders' };
+    const ahora = Date.now();
     for (const d of [...(this.state.pendingDeletes || [])]) {
-      // Aún dentro de la ventana de «Deshacer»: lo manda su propio temporizador (js/app/features/crud.js)
-      if (d.notBefore && d.notBefore > Date.now()) continue;
+      // Un borrado con «Deshacer» aún abierto espera a su plazo (borrarEnServidorDiferido)
+      if (d.notBefore && this.isoTime(d.notBefore) > ahora) continue;
       try {
         const r = await fetch(`${this.API_BASE}/${paths[d.kind]}/${d.id}`, { method: 'DELETE' });
         if (r.ok || r.status === 404) this.state.pendingDeletes = this.state.pendingDeletes.filter(x => x !== d);
@@ -870,9 +871,9 @@ class NexusHiveBrainApp {
     window.addEventListener('resize', () => this.applyFormFactor());
     this.applyFormFactor();
 
-    // Escritorio: el atajo global de Electron abre el gadget de captura
+    // Escritorio: el atajo global de Electron abre la misma captura universal que Ctrl+K
     if (window.electronAPI?.onQuickCapture) {
-      window.electronAPI.onQuickCapture(() => this.openOrbeQuickGadget());
+      window.electronAPI.onQuickCapture(() => this.openQuickCapture());
     }
 
     // Estado de conexión: reflejarlo al instante y sincronizar al volver la red
@@ -2134,6 +2135,11 @@ class NexusHiveBrainApp {
     if (Array.isArray(data.notas)) {
       this.state.notas = NotasCore.mezclarListas(this.state.notas, data.notas);
       this.publicarNotasEnWidget();
+      // El editor abierto también recibe lo que cambió en otro dispositivo (sin quitar el foco al campo)
+      if (this.notaAbiertaId && !this._notaArrastrando && typeof this.renderNotaEditor === 'function') {
+        if (typeof HBFoco !== 'undefined') HBFoco.preservar(() => this.renderNotaEditor());
+        else this.renderNotaEditor();
+      }
     }
     this.mezclarModulosRemotos(data);
     if (typeof this.cleanDuplicateThoughts === 'function') this.cleanDuplicateThoughts();
@@ -2418,6 +2424,7 @@ class NexusHiveBrainApp {
 
     this.updateBadges();
     this.publicarAhoraEnWidget();
+    if (typeof this.publicarModulosEnWidget === 'function') this.publicarModulosEnWidget();
 
     let target = container;
     if (NexusHiveBrainApp.REPASAR_VIEWS.includes(this.currentView)) {

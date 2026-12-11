@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nexus-orb-v3.44';
+const CACHE_NAME = 'nexus-orb-v3.45';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -13,6 +13,7 @@ const ASSETS_TO_CACHE = [
   './js/smoke-palette.js',
   './js/clasificador-reglas.js',
   './js/captura-parser.js',
+  './js/captura-universal.js',
   './js/notas-core.js',
   './js/foco-core.js',
   './js/pasos-core.js',
@@ -41,6 +42,7 @@ const ASSETS_TO_CACHE = [
   './js/app/views/lienzo.js',
   './js/app/features/movil.js',
   './js/app/features/captura.js',
+  './js/app/features/captura-universal.js',
   './js/app/ui/contraste.js',
   './js/app/ui/foco.js',
   './js/app/features/fechas.js',
