@@ -44,7 +44,11 @@ Los datos se siguen guardando con las claves antiguas (`humo_*`); la agrupación
 Ficha **Listas** de Repasar. Para lo que no es de ningún proyecto: compras, recados, pendientes sueltos.
 
 - **Lista** (casillas) o **nota** (texto); se puede pasar de una a otra. Color, fijar arriba, archivar, buscar.
-- Marcar un pendiente lo baja a «completados»; nada se pierde y todo borrado ofrece **Deshacer**.
+- Marcar un pendiente lo baja a «completados»; en la tarjeta se queda tachado 2,5 s en su sitio (otro toque lo desmarca). Nada se pierde y todo borrado ofrece **Deshacer**.
+- **Reordenar**: asa ⋮⋮ de cada pendiente en el editor (arrastrar con ratón o dedo) o Alt + ↑ ↓. El orden viaja entre dispositivos.
+- **Papelera**: borrar una nota la deja 7 días en la ficha «🗑️ Papelera» (solo aparece si hay algo) y después se borra sola. Las del Baúl se borran al momento.
+- **Hacer una copia** (en «Más opciones»): para listas plantilla (maleta, mudanza).
+- Máximo 500 pendientes vivos por lista (lo quitado no cuenta; sus marcas se limpian a los 30 días). Si se llena, se avisa.
 - Funciona sin red y se sincroniza entre dispositivos. Si dos dispositivos cambian la misma lista, se mezclan los cambios pendiente a pendiente (marcar uno en el móvil no pisa otro que se editó en el ordenador).
 - **Widgets de Android** (app nativa): *Lista de pendientes* (casillas que se marcan desde la pantalla de inicio) y *Añadir pendiente* (barra de captura). Funcionan con la app cerrada; ver [GUIA_USUARIO_MOVIL.md](GUIA_USUARIO_MOVIL.md).
 - No sustituye a las tareas de proyecto (ficha Tareas) ni al Pensadero: aquí no hay clasificación ni límite de foco.

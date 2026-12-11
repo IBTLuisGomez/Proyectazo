@@ -2120,6 +2120,11 @@ class NexusHiveBrainApp {
     if (Array.isArray(data.notas)) {
       this.state.notas = NotasCore.mezclarListas(this.state.notas, data.notas);
       this.publicarNotasEnWidget();
+      // El editor abierto también recibe lo que cambió en otro dispositivo (sin quitar el foco al campo)
+      if (this.notaAbiertaId && !this._notaArrastrando && typeof this.renderNotaEditor === 'function') {
+        if (typeof HBFoco !== 'undefined') HBFoco.preservar(() => this.renderNotaEditor());
+        else this.renderNotaEditor();
+      }
     }
     this.mezclarModulosRemotos(data);
     if (typeof this.cleanDuplicateThoughts === 'function') this.cleanDuplicateThoughts();

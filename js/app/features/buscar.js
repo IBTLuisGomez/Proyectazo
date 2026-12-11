@@ -23,7 +23,7 @@ const BuscarCore = (() => {
     for (const c of state.cierres || []) if (c && c.hecho) poner('🌙', c.hecho, `Cierre del día · ${c.date || ''}`, ['irAHistorial', c.hecho], [c.abierto, c.manana].filter(Boolean).join(' '));
     for (const n of state.pensadero || []) if (n && !n.inBaul) poner('💭', n.content, n.isResolved ? 'Resuelto' : 'Pensamiento', ['navigate', 'soltar']);
     for (const n of state.notas || []) {
-      if (!n || n.deleted || n.inBaul) continue;
+      if (!n || n.deleted || n.trashedAt || n.inBaul) continue;
       const cuerpo = [n.text, ...(n.items || []).filter(i => !i.deleted).map(i => i.text), ...(n.labels || [])].filter(Boolean).join(' · ');
       poner('📝', n.title || cuerpo.slice(0, 80), n.title ? cuerpo : 'Nota', ['irANota', n.id]);
     }
@@ -76,7 +76,7 @@ const BuscarCore = (() => {
     }
     const ideas = (state.pensadero || []).filter(n => n && !n.inBaul && !n.isResolved);
     if (ideas.length) out.push('', '## Pensamientos', '', ...ideas.map(n => `- ${linea(n.content)}`));
-    for (const n of (state.notas || []).filter(x => x && !x.deleted && !x.inBaul)) {
+    for (const n of (state.notas || []).filter(x => x && !x.deleted && !x.trashedAt && !x.inBaul)) {
       out.push('', `## Lista: ${linea(n.title) || 'sin título'}`, '');
       if (n.text) out.push(n.text, '');
       for (const i of (n.items || []).filter(x => !x.deleted)) out.push(`- ${casilla(i.done)} ${linea(i.text)}`);
