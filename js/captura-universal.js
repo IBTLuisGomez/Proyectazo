@@ -10,7 +10,8 @@ const CapturaUniversal = (() => {
   // «comprar pan y leche» sigue siendo una sola cosa.
   const ARRANQUE = '(?:recordar|recuerdame|recordarme|acuerdate|no olvidar|no olvides|apunta|apuntar|anota|anotar|comprar|llamar|llamarle|escribir|escribirle|mandar|enviar|pagar|pague|gaste|compre|agendar|agenda|cita|reunion|junta|ir|hacer|revisar|preparar|tengo que|hay que|idea|tarea)';
   const RE_CORTE = new RegExp(`\\s*,?\\s+y\\s+(?=${ARRANQUE}\\b)`, 'g');
-  const VERBO_GASTO = /^(gast[eé]|pagu[eé]|compr[eé])\s/i;
+  // Ingresos («cobré 15000 sueldo», «me pagaron 2500») si Finanzas los entiende (interpretar devuelve ingreso: true)
+  const VERBO_GASTO = /^(gast[eé]|pagu[eé]|compr[eé]|cobr[eé]|me pagaron|recib[ií])\s/i;
   // «… y 95 en café en efectivo» detrás de un gasto: otro gasto con el mismo verbo
   const RE_OTRO_IMPORTE = /\s*,?\s+y\s+(?=\$?\s?\d)/;
 
@@ -99,7 +100,7 @@ const CapturaUniversal = (() => {
       const gasto = opts.interpretarGasto(sinCuenta);
       if (gasto && gasto.amount) {
         const cuenta = cuentaM ? cuentaM[1].toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/^tarjeta de /, '') : null;
-        return { ...base, tipo: 'gasto', amount: gasto.amount, note: gasto.note, diasAtras: gasto.diasAtras || 0, cuenta, titulo: gasto.note };
+        return { ...base, tipo: 'gasto', amount: gasto.amount, note: gasto.note, diasAtras: gasto.diasAtras || 0, ingreso: gasto.ingreso === true, cuenta, titulo: gasto.note };
       }
     }
 

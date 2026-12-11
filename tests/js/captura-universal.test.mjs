@@ -48,6 +48,12 @@ test('citas con hora van a la Agenda, con duración', () => {
   assert.equal(U.interpretar('dentista el lunes a las 10', { ...opts, agenda: false })[0].tipo, 'aviso', 'sin Agenda, es un aviso');
 });
 
+test('un ingreso se marca como ingreso si Finanzas lo entiende', () => {
+  const [t] = U.interpretar('cobré 15000 sueldo', { ...opts, interpretarGasto: () => ({ amount: 15000, note: 'sueldo', ingreso: true }) });
+  assert.equal(t.tipo, 'gasto');
+  assert.equal(t.ingreso, true);
+});
+
 test('sin Finanzas, un gasto se queda como pensamiento', () => {
   assert.equal(U.interpretar('pagué 420 de gas', { ...opts, finanzas: false })[0].tipo, 'pensamiento');
 });

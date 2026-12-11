@@ -108,7 +108,7 @@ defineAppMethods({
     }
     lista.innerHTML = html`${this._cu.tarjetas.map((t, i) => {
       if (this._cu.quitadas.has(t.texto)) return '';
-      const meta = CU_TIPOS[t.tipo] || CU_TIPOS.pensamiento;
+      const meta = t.tipo === 'gasto' && t.ingreso ? { icono: '💰', nombre: 'Ingreso' } : (CU_TIPOS[t.tipo] || CU_TIPOS.pensamiento);
       const puedeCambiar = CapturaUniversal.tiposPosibles(t, opts).length > 1;
       const titulo = cuMayuscula(t.tipo === 'gasto' ? (t.note || 'Gasto') : t.titulo);
       return html`<li class="p-2.5 rounded-xl theme-card-subtle border theme-border flex items-center gap-2">
@@ -165,9 +165,9 @@ defineAppMethods({
     if (t.tipo === 'gasto' && this.moduloActivo('finanzas')) {
       // La cuenta («con débito») va en la nota hasta que Finanzas tenga cuentas
       const note = t.cuenta ? `${t.note} (${cuCuenta(t.cuenta)})` : t.note;
-      const gasto = this.apuntarGasto({ amount: t.amount, note, diasAtras: t.diasAtras, account: t.cuenta || undefined }, { silent: true });
+      const gasto = this.apuntarGasto({ amount: t.amount, note, diasAtras: t.diasAtras, ingreso: t.ingreso || undefined, account: t.cuenta || undefined }, { silent: true });
       if (!gasto) return null;
-      return { resumen: `💸 ${FinanzasCore.dinero(gasto.amount)} ${gasto.note}`, deshacer: () => this.borrarGasto(gasto.id, true) };
+      return { resumen: `${t.ingreso ? '💰' : '💸'} ${FinanzasCore.dinero(gasto.amount)} ${gasto.note}`, deshacer: () => this.borrarGasto(gasto.id, true) };
     }
     if (t.tipo === 'evento' && this.moduloActivo('agenda') && t.at) {
       const evento = this.armarEvento({ title: t.titulo, start: new Date(t.at).toISOString(), minutos: t.minutos || 60 });
