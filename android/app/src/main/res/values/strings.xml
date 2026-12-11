@@ -49,6 +49,10 @@
     <string name="widget_ahora_energia_media">energía media</string>
     <string name="widget_ahora_energia_alta">energía alta</string>
     <string name="widget_ahora_antiguo">Propuesta de las %1$s: abre la app para ponerla al día</string>
+    <string name="widget_ahora_hecho">✓ Hecho</string>
+    <string name="widget_ahora_hecho_desc">Marcar esta tarea como hecha</string>
+    <string name="widget_ahora_victoria">🎉 Victoria</string>
+    <string name="widget_ahora_victoria_detalle">Toca para ver qué toca después</string>
 
     <!-- Conexión con el servidor (MainActivity) -->
     <string name="servidor_titulo">¿Dónde está tu Nexus?</string>

@@ -420,6 +420,7 @@ defineAppMethods({
           <div class="flex flex-wrap items-center gap-1">
             ${accionPie('alternarTipoNota', esLista ? '📝 Pasar a texto' : '☑ Pasar a casillas')}
             ${nota.inBaul ? '' : accionPie('archivarNota', nota.archived ? '📤 Sacar del archivo' : '📦 Archivar')}
+            ${nota.inBaul || !window.NexusNative ? '' : accionPie('alternarNotaEnWidget', nota.ocultoWidget ? '📱 Mostrar en el widget' : '🙈 No mostrar en el widget')}
             ${accionPie('notaAlBaul', nota.inBaul ? '📤 Sacar del Baúl' : '🔒 Al Baúl')}
             ${accionPie('borrarNota', '🗑️ Borrar')}
           </div>` : ''}
@@ -531,6 +532,17 @@ defineAppMethods({
     nota.pinned = !nota.pinned;
     this.notaCambiada(nota, { meta: true });
     this.refrescarNotas();
+  },
+
+  // Para listas privadas que no deben verse en la pantalla de inicio del móvil
+  alternarNotaEnWidget(id, ev) {
+    this.detenerClic(ev);
+    const nota = this.buscarNota(id);
+    if (!nota) return;
+    nota.ocultoWidget = !nota.ocultoWidget;
+    this.notaCambiada(nota, { meta: true });
+    this.refrescarNotas();
+    this.showToast(nota.ocultoWidget ? '🙈 Ya no sale en el widget.' : '📱 Vuelve a salir en el widget.', () => this.alternarNotaEnWidget(id), 'Deshacer');
   },
 
   archivarNota(id, ev) {
@@ -737,7 +749,8 @@ defineAppMethods({
     const nativo = window.NexusNative;
     if (!nativo || typeof nativo.publishNotas !== 'function') return;
     try {
-      const notas = NotasCore.visibles(this.listaNotas()).map(n => ({
+      // «No mostrar en el widget»: ni se envía al teléfono
+      const notas = NotasCore.visibles(this.listaNotas()).filter(n => n.ocultoWidget !== true).map(n => ({
         id: n.id, kind: n.kind, title: n.title, text: n.text, color: n.color, pinned: n.pinned === true,
         createdAt: n.createdAt, updatedAt: n.updatedAt,
         items: NotasCore.itemsVivos(n).map(i => ({ id: i.id, text: i.text, done: i.done === true, updatedAt: i.updatedAt }))
@@ -766,7 +779,13 @@ defineAppMethods({
     try { ops = JSON.parse(nativo.getWidgetOps() || '[]'); } catch (e) {}
     if (Array.isArray(ops) && ops.length) {
       let cambios = false;
+      let cambiosTareas = false;
       for (const op of ops) {
+        if (op && op.type === 'tarea_hecha') {
+          // «✓ Hecho» del widget Ahora: a victorias, salvo que la tarea cambiara aquí después
+          cambiosTareas = this.aplicarTareaHechaDelWidget(op) || cambiosTareas;
+          continue;
+        }
         if (op && op.type === 'pensamiento') {
           // Widget «Soltar»: entra por el mismo embudo que cualquier captura (clasificación, repetidos)
           if (String(op.text || '').trim()) this.captureThought(String(op.text), { source: 'widget', silent: true });
@@ -776,6 +795,10 @@ defineAppMethods({
       }
       this.saveState();
       try { nativo.ackWidgetOps(JSON.stringify(ops.map(op => op.opId))); } catch (e) {}
+      if (cambiosTareas) {
+        this.showToast('🎉 Victoria registrada desde el widget.');
+        if (this.currentView === 'ahora' || this.currentView === 'hacer') this.render();
+      }
       if (cambios) {
         this.guardarNotas();
         this.refrescarNotas();
@@ -783,5 +806,17 @@ defineAppMethods({
       }
     }
     this.publicarNotasEnWidget();
+  },
+
+  aplicarTareaHechaDelWidget(op) {
+    const proyecto = (this.state.projects || []).find(p => p.id === op.projectId);
+    const tarea = proyecto && (proyecto.tasks || []).find(t => t.id === op.taskId);
+    if (!tarea || tarea.column === 'victorias') return false;
+    const cuando = Date.parse(op.at) || Date.now();
+    if (tarea.updatedAt && Date.parse(tarea.updatedAt) > cuando) return false;
+    tarea.column = 'victorias';
+    tarea.updatedAt = new Date(cuando).toISOString();
+    proyecto.lastActivity = tarea.updatedAt;
+    return true;
   },
 });

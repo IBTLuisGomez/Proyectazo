@@ -142,7 +142,8 @@ NOTAS_POR_CUENTA_MAX = 5000  # notas y listas vivas por cuenta (las borradas no 
 NOTA_COLORES = ("ninguno", "coral", "naranja", "arena", "menta", "cielo", "azul", "lavanda", "rosa")  # js/notas-core.js
 # Lo único que se guarda de una nota: el resto de campos que mande un cliente se descarta.
 NOTA_CAMPOS = ("id", "kind", "title", "text", "color", "pinned", "archived", "deleted", "items", "labels",
-               "projectId", "inBaul", "baulSellado", "baulSal", "createdAt", "updatedAt", "metaAt", "lastActivity")
+               "projectId", "inBaul", "baulSellado", "baulSal", "ocultoWidget", "createdAt", "updatedAt", "metaAt",
+               "lastActivity")
 EPOCH = parse_dt("1970-01-01T00:00:00Z")
 
 
@@ -182,6 +183,8 @@ def clean_nota(incoming):
         doc["projectId"] = None
     if "inBaul" in doc:
         doc["inBaul"] = doc["inBaul"] is True
+    if "ocultoWidget" in doc:  # «No mostrar en el widget» de Android
+        doc["ocultoWidget"] = doc["ocultoWidget"] is True
     doc["title"] = str(doc.get("title") or "")[:300]
     doc["text"] = str(doc.get("text") or "")[:20000]
     doc["kind"] = "nota" if doc.get("kind") == "nota" else "lista"

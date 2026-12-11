@@ -831,6 +831,14 @@ def test_notas_limpieza_en_el_servidor(api):
     assert next(n for n in synced if n["id"] == "n9")["items"][1]["text"] == ""
 
 
+def test_notas_no_mostrar_en_el_widget(api):
+    api.login()
+    oculta = api.call("POST", "/api/notas", _lista(id="n7", ocultoWidget=True))[1]
+    assert oculta["ocultoWidget"] is True
+    assert api.call("POST", "/api/notas", _lista(id="n8", ocultoWidget="si"))[1]["ocultoWidget"] is False
+    assert next(n for n in api.call("GET", "/api/notas")[1] if n["id"] == "n7")["ocultoWidget"] is True
+
+
 def test_notas_tope_por_cuenta_y_limite_de_escrituras(api, monkeypatch):
     from server import store as store_mod
     api.login()

@@ -2,12 +2,20 @@ package com.nexus.orb.notas
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
 import java.time.ZoneOffset
+import java.security.KeyStore
 import java.time.format.DateTimeFormatter
 import java.util.UUID
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 data class NotaItem(val id: String, val text: String, val done: Boolean)
 
@@ -37,7 +45,8 @@ object NotasStore {
     private const val KEY_NOTAS = "notas"
     private const val KEY_OPS = "ops"
     private const val KEY_API = "api_base"
-    private const val KEY_TOKEN = "token"
+    private const val KEY_TOKEN_ANTIGUO = "token"  // en claro, versiones ≤ 1.4.0: se migra al leerlo
+    private const val KEY_TOKEN = "token_cifrado"
     private const val KEY_WIDGET = "widget_"
     const val TITULO_POR_DEFECTO = "Pendientes"
 
@@ -59,18 +68,39 @@ object NotasStore {
         }
 
     // ---------------- Sesión (la entrega la app web tras iniciar sesión) ----------------
+    // El token se guarda cifrado con una clave del Android Keystore que no sale del teléfono.
+    @Volatile private var tokenEnMemoria: String? = null
+
     fun setSession(context: Context, apiBase: String, token: String) {
         val base = apiBase.trim().trimEnd('/')
         val valid = base.startsWith("http://") || base.startsWith("https://")
+        val limpio = if (valid) token.trim() else ""
+        // Si el teléfono no deja cifrar, no se guarda: el widget no sincroniza solo, pero la app lo hará al abrirse
+        val cifrado = if (limpio.isEmpty()) "" else TokenCifrado.cifrar(limpio) ?: ""
         prefs(context).edit()
             .putString(KEY_API, if (valid) base else "")
-            .putString(KEY_TOKEN, if (valid) token.trim() else "")
+            .putString(KEY_TOKEN, cifrado)
+            .remove(KEY_TOKEN_ANTIGUO)
             .apply()
+        tokenEnMemoria = if (cifrado.isEmpty()) "" else limpio
     }
 
     fun apiBase(context: Context): String = prefs(context).getString(KEY_API, "") ?: ""
 
-    fun token(context: Context): String = prefs(context).getString(KEY_TOKEN, "") ?: ""
+    fun token(context: Context): String {
+        tokenEnMemoria?.let { return it }
+        val p = prefs(context)
+        val antiguo = p.getString(KEY_TOKEN_ANTIGUO, null)
+        if (!antiguo.isNullOrBlank()) {
+            setSession(context, apiBase(context), antiguo)
+            return tokenEnMemoria ?: ""
+        }
+        val guardado = p.getString(KEY_TOKEN, "") ?: ""
+        // Clave perdida (p. ej. tras restaurar el teléfono): sin token hasta que la app vuelva a entregarlo
+        val token = if (guardado.isEmpty()) "" else TokenCifrado.descifrar(guardado) ?: ""
+        tokenEnMemoria = token
+        return token
+    }
 
     // ---------------- Lectura ----------------
     fun notas(context: Context): List<Nota> = synchronized(lock) {
@@ -79,7 +109,9 @@ object NotasStore {
     }
 
     private fun toNota(json: JSONObject?): Nota? {
-        if (json == null || json.optBoolean("deleted") || json.optBoolean("archived") || json.optBoolean("inBaul")) return null
+        // «No mostrar en el widget» (ocultoWidget) se trata como el Baúl: no llega a la pantalla de inicio
+        if (json == null || json.optBoolean("deleted") || json.optBoolean("archived") || json.optBoolean("inBaul") ||
+            json.optBoolean("ocultoWidget")) return null
         val id = json.optString("id")
         if (id.isBlank()) return null
         val array = json.optJSONArray("items") ?: JSONArray()
@@ -153,6 +185,11 @@ object NotasStore {
         return true
     }
 
+    /** «✓ Hecho» del widget Ahora: la tarea pasa a victorias (PUT /api/tasks/{id}, o la app web al abrirse). */
+    fun addTareaHecha(context: Context, projectId: String, taskId: String) {
+        addOp(context, JSONObject().put("type", "tarea_hecha").put("projectId", projectId).put("taskId", taskId))
+    }
+
     private fun addOp(context: Context, op: JSONObject) = synchronized(lock) {
         op.put("opId", newId("op"))
         if (!op.has("at")) op.put("at", now())
@@ -220,4 +257,43 @@ object NotasStore {
     }
 
     fun forgetWidget(context: Context, widgetId: Int) = setWidgetNota(context, widgetId, null)
+}
+
+/** Cifrado AES-GCM con una clave del Android Keystore (no se puede extraer del teléfono). */
+private object TokenCifrado {
+    private const val ALIAS = "nexus_widget_token"
+    private const val TRANSFORMACION = "AES/GCM/NoPadding"
+
+    private fun clave(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        val generador = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generador.init(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .build())
+        return generador.generateKey()
+    }
+
+    fun cifrar(texto: String): String? = try {
+        val cipher = Cipher.getInstance(TRANSFORMACION).apply { init(Cipher.ENCRYPT_MODE, clave()) }
+        val datos = cipher.doFinal(texto.toByteArray(Charsets.UTF_8))
+        b64(cipher.iv) + ":" + b64(datos)
+    } catch (e: Exception) {
+        null
+    }
+
+    fun descifrar(guardado: String): String? = try {
+        val partes = guardado.split(":")
+        if (partes.size != 2) null else {
+            val cipher = Cipher.getInstance(TRANSFORMACION)
+            cipher.init(Cipher.DECRYPT_MODE, clave(), GCMParameterSpec(128, Base64.decode(partes[0], Base64.NO_WRAP)))
+            String(cipher.doFinal(Base64.decode(partes[1], Base64.NO_WRAP)), Charsets.UTF_8)
+        }
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun b64(bytes: ByteArray): String = Base64.encodeToString(bytes, Base64.NO_WRAP)
 }
