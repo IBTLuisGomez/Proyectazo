@@ -183,8 +183,10 @@ class NotasWidgetService : RemoteViewsService() {
         override fun getCount(): Int = rows.size
 
         override fun getViewAt(position: Int): RemoteViews {
-            val views = RemoteViews(context.packageName, R.layout.widget_notas_item)
-            val row = rows.getOrNull(position) ?: return views
+            val row = rows.getOrNull(position) ?: return RemoteViews(context.packageName, R.layout.widget_notas_item)
+            // Dos plantillas (pendiente / hecho) para que los colores sigan el tema claro u oscuro del móvil
+            val views = RemoteViews(context.packageName,
+                if (row.done) R.layout.widget_notas_item_hecho else R.layout.widget_notas_item)
             views.setTextViewText(R.id.item_text, row.text)
             if (row.itemId == null) {
                 // Nota de texto: sin casilla y no se puede marcar
@@ -197,7 +199,6 @@ class NotasWidgetService : RemoteViewsService() {
             views.setImageViewResource(R.id.item_check, if (row.done) R.drawable.ic_widget_check_on else R.drawable.ic_widget_check_off)
             views.setInt(R.id.item_text, "setPaintFlags",
                 Paint.ANTI_ALIAS_FLAG or (if (row.done) Paint.STRIKE_THRU_TEXT_FLAG else 0))
-            views.setTextColor(R.id.item_text, context.getColor(if (row.done) R.color.widget_text_muted else R.color.widget_text))
             views.setContentDescription(R.id.item_check,
                 context.getString(if (row.done) R.string.widget_desmarcar else R.string.widget_marcar))
             views.setOnClickFillInIntent(R.id.item_root, Intent()
@@ -209,7 +210,7 @@ class NotasWidgetService : RemoteViewsService() {
 
         override fun getLoadingView(): RemoteViews? = null
 
-        override fun getViewTypeCount(): Int = 1
+        override fun getViewTypeCount(): Int = 2
 
         override fun getItemId(position: Int): Long = rows.getOrNull(position)?.let { (it.itemId ?: it.notaId).hashCode().toLong() } ?: position.toLong()
 

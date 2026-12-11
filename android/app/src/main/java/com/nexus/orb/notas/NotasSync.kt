@@ -56,6 +56,9 @@ object NotasSync {
                 // El servidor ignora un segundo envío con el mismo id: reintentar no duplica
                 "pensamiento" -> request("POST", "$base/pensadero", token,
                     JSONObject().put("id", op.optString("id")).put("content", op.optString("text")))
+                // «✓ Hecho» del widget Ahora: a victorias (404 si la tarea se borró en otro dispositivo)
+                "tarea_hecha" -> request("PUT", "$base/tasks/${enc(op.optString("taskId"))}", token,
+                    JSONObject().put("column", "victorias"))
                 // Widget de hábitos: el documento entero con la marca; el servidor mezcla las marcas día a día
                 ModulosStore.OP_HABITO -> ModulosStore.docParaEnviar(context, op)?.let { doc ->
                     request("POST", "$base/sync", token,

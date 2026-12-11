@@ -139,9 +139,12 @@ defineAppMethods({
     if (!nativo || typeof nativo.publishAhora !== 'function') return;
     try {
       const p = this.propuestaAhora();
+      // Con ids reales el widget muestra «✓ Hecho» (ver recogerCambiosDelWidget en notas.js)
+      const real = p && p.project && p.task.id && p.task.id !== 'task-temp' && p.project.id !== 'focus-temp';
       const datos = p && p.project ? {
         title: String(p.task.title || ''), project: String(p.project.name || ''), emoji: String(p.project.emoji || '🎯'),
-        energy: p.energy, minutes: NexusAhora.EFFORT_MINUTES[p.task.effort] || 15
+        energy: p.energy, minutes: NexusAhora.EFFORT_MINUTES[p.task.effort] || 15,
+        taskId: real ? String(p.task.id) : '', projectId: real ? String(p.project.id) : ''
       } : { title: '', project: '', emoji: '🎯', energy: this.getEnergyToday(), minutes: 0 };
       const json = JSON.stringify(datos);
       if (json === this._ahoraWidget) return;

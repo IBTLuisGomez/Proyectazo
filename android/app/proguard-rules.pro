@@ -1,4 +1,4 @@
-# Proguard rules for Nexus Orb
+# Proguard rules for Nexus
 -keepattributes JavascriptInterface
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;

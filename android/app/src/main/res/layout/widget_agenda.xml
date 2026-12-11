@@ -20,7 +20,7 @@
         android:ellipsize="end"
         android:maxLines="1"
         android:text="@string/widget_agenda_etiqueta"
-        android:textColor="@color/cyan_400"
+        android:textColor="@color/widget_accent"
         android:textSize="12sp" />
 
     <TextView
