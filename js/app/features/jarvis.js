@@ -336,6 +336,7 @@ defineAppMethods({
 
   // Sin IA: el panel sigue abierto y dice dónde quedó lo dicho (antes se cerraba y parecía un fallo)
   runJarvisLocal(text) {
+    this._jarvisDeshacer = [];
     const proyecto = this.jarvisProyecto();
     let aviso;
     if (proyecto) {
@@ -343,13 +344,42 @@ defineAppMethods({
       ideas.forEach(p => this.addTaskFromCapture(proyecto, p, { silent: true }));
       this.saveState();
       aviso = `${ideas.length === 1 ? 'Tarea añadida' : `${ideas.length} tareas añadidas`} a ${proyecto.name}: ${text}`;
+    } else if ((aviso = this.jarvisDictadoLocal(text))) {
+      this.saveState?.();
     } else {
       // Intérprete local existente: entiende "para <proyecto>: …", fechas y categorías sin IA
       const [r] = this.captureThought(text, { source: 'jarvis-local', voiceRoute: true, silent: true }) || [];
       aviso = r && r.kind === 'task' ? `Tarea en ${r.projectName}: ${text}` : `Guardado en Soltar: ${text}`;
     }
     if (this.currentView) this.render();
-    this.renderJarvisLog(html`<div class="text-[12px] text-emerald-300">✓ ${aviso}</div>`);
+    this.renderJarvisLog(html`<div class="text-[12px] text-emerald-300">✓ ${aviso}</div>${this.jarvisBotonDeshacer()}`);
+  },
+
+  // Sin IA también se entienden las dos órdenes de dictado más comunes:
+  //   «nota: …», «apunta en notas …», «añade a la nota <título>: …»
+  //   «lista de la compra: pan, leche y huevos», «añade a la lista del viaje: pasaporte, cargador»
+  // Devuelve el aviso para el chat, o null si no es ninguna de ellas (entonces va a Soltar como siempre).
+  jarvisDictadoLocal(text) {
+    const t = String(text || '').trim().replace(/[.。]+$/, '');
+    const verbo = '(?:añade|añadir|agrega|agregar|apunta|apuntar|anota|anotar|pon|poner|mete|meter|guarda|guardar)';
+    const lista = t.match(new RegExp(`^(?:${verbo}\\s+(?:a|en)\\s+(?:la\\s+)?|crea(?:r)?\\s+(?:una\\s+)?(?:la\\s+)?)?lista\\s+(?:(?:de\\s+las|de\\s+los|de\\s+la|del|de|para)\\s+)?(.{1,80}?)\\s*(?::|,|\\bcon\\b)\\s*(.+)$`, 'iu'));
+    if (lista) {
+      const nombre = lista[1].trim();
+      const elementos = lista[2].split(/\s*(?:,|;|\by\b)\s*/iu).map(e => e.trim()).filter(Boolean);
+      if (nombre && elementos.length) {
+        const titulo = nombre.charAt(0).toUpperCase() + nombre.slice(1);
+        const r = this.runJarvisTool({ id: 'local', name: 'anadir_a_lista', input: { lista: titulo, elementos } });
+        return r.is_error ? null : r.content;
+      }
+    }
+    const enNota = t.match(new RegExp(`^${verbo}\\s+(?:a|en)\\s+(?:la\\s+)?nota\\s+(?:(?:de\\s+las|de\\s+los|de\\s+la|del|de)\\s+)?(.{1,80}?)\\s*:\\s*(.+)$`, 'isu'));
+    const suelta = enNota ? null : t.match(new RegExp(`^(?:nota|(?:${verbo})\\s+(?:una\\s+nota|en\\s+(?:las\\s+)?notas))\\s*[:,]?\\s*(.+)$`, 'isu'));
+    if (enNota || suelta) {
+      const input = enNota ? { nota: enNota[1].trim(), texto: enNota[2].trim() } : { nota: null, texto: suelta[1].trim() };
+      const r = this.runJarvisTool({ id: 'local', name: 'apuntar_nota', input });
+      return r.is_error ? null : r.content;
+    }
+    return null;
   },
 
   // Módulos opcionales encendidos: el servidor quita las herramientas de los apagados
@@ -461,6 +491,36 @@ defineAppMethods({
     return listas.find(x => titulo(x) === n) || listas.find(x => titulo(x) && (titulo(x).includes(n) || n.includes(titulo(x)))) || null;
   },
 
+  // Nota de texto por título, igual que las listas: exacto primero, después parcial
+  jarvisFindNota(nombre) {
+    const n = String(nombre || '').trim().toLowerCase();
+    if (!n) return null;
+    const notas = NotasCore.visibles(this.listaNotas()).filter(x => x.kind === 'nota');
+    const titulo = x => String(x.title || '').trim().toLowerCase();
+    return notas.find(x => titulo(x) === n) || notas.find(x => titulo(x) && (titulo(x).includes(n) || n.includes(titulo(x)))) || null;
+  },
+
+  // ---------- Destinos externos (punto de enganche) ----------
+  // Lo que Nexus crea por dictado se guarda siempre en la app. Si algún día se conecta un servicio
+  // externo (Google Keep, Google Tasks…), se registra aquí con registrarDestinoNexus(fn) y recibe
+  // cada evento { tipo: 'nota'|'lista'|'tarea', accion: 'crear'|'anadir', id, titulo, texto, elementos, proyecto, para_cuando }.
+  // Hoy no hay ninguno registrado. Un fallo del destino nunca rompe la acción en la app.
+  registrarDestinoNexus(fn) {
+    if (typeof fn !== 'function') return () => {};
+    if (!Array.isArray(this._nexusDestinos)) this._nexusDestinos = [];
+    this._nexusDestinos.push(fn);
+    return () => { this._nexusDestinos = this._nexusDestinos.filter(f => f !== fn); };
+  },
+
+  jarvisAvisarDestinos(evento) {
+    (this._nexusDestinos || []).forEach(fn => {
+      try {
+        const r = fn(evento);
+        if (r && typeof r.catch === 'function') r.catch(e => console.warn('[Nexus] Destino externo', e));
+      } catch (e) { console.warn('[Nexus] Destino externo', e); }
+    });
+  },
+
   // Tarea pendiente por título: exacto primero, después por coincidencia parcial; opcionalmente dentro de un proyecto
   jarvisFindTask(titulo, proyecto) {
     const n = String(titulo || '').trim().toLowerCase();
@@ -511,6 +571,7 @@ defineAppMethods({
           if (dueAt === undefined) return fail('Fecha no válida; usa ISO 8601.');
           const effort = JARVIS.EFFORTS.includes(input.tamano) ? input.tamano : 'S';
           this.addTaskFromCapture(project, { text: titulo, dueAt, effort }, { silent: true });
+          this.jarvisAvisarDestinos({ tipo: 'tarea', accion: 'crear', titulo, proyecto: project.name, para_cuando: dueAt });
           return ok(`Tarea creada en ${project.name}: "${titulo}"${dueAt ? ` para ${this.formatDue(dueAt)}` : ''}`);
         }
         case 'programar_aviso': {
@@ -565,11 +626,51 @@ defineAppMethods({
           // Lo que ya está pendiente con el mismo texto no se duplica
           const ya = new Set(NotasCore.pendientes(lista).map(i => i.text.trim().toLowerCase()));
           const anadir = elementos.filter(e => !ya.has(e.toLowerCase()));
-          lista.items = [...(lista.items || []), ...anadir.map(e => NotasCore.crearItem(e))];
+          const nuevos = anadir.map(e => NotasCore.crearItem(e));
+          lista.items = [...(lista.items || []), ...nuevos];
           this.notaCambiada(lista, { meta: nueva });
           this.refrescarNotas();
           if (!anadir.length) return ok(`Ya estaba todo en ${lista.title}.`);
+          // Por si el dictado entendió mal: Deshacer quita lo añadido (y la lista, si era nueva)
+          const creada = lista;
+          this.jarvisPoderDeshacer(`${nueva ? 'Lista nueva' : 'Añadido a'} ${lista.title}`, () => {
+            if (nueva) { creada.deleted = true; creada.updatedAt = new Date().toISOString(); this.notaCambiada(creada, { meta: true }); this.refrescarNotas(); }
+            else this.jarvisRestaurarItems(creada, nuevos, 'deleted', true);
+          });
+          this.jarvisAvisarDestinos({ tipo: 'lista', accion: nueva ? 'crear' : 'anadir', id: lista.id, titulo: lista.title, elementos: anadir });
           return ok(`${nueva ? 'Lista nueva' : 'Añadido a'} ${lista.title}: ${anadir.join(', ')}`);
+        }
+        case 'apuntar_nota': {
+          const texto = str(input.texto, 20000);
+          const titulo = str(input.nota, 300);
+          if (!texto) return fail('Falta el texto de la nota.');
+          const existente = titulo ? this.jarvisFindNota(titulo) : null;
+          if (existente) {
+            const antes = existente.text || '';
+            NotasCore.anadirTexto(existente, texto);
+            this.notaCambiada(existente, { meta: true });
+            this.refrescarNotas();
+            this.jarvisPoderDeshacer(`Añadido a la nota ${existente.title}`, () => {
+              existente.text = antes;
+              existente.updatedAt = existente.metaAt = new Date().toISOString();
+              this.notaCambiada(existente, { meta: true });
+              this.refrescarNotas();
+            });
+            this.jarvisAvisarDestinos({ tipo: 'nota', accion: 'anadir', id: existente.id, titulo: existente.title, texto });
+            return ok(`Añadido a la nota ${existente.title}.`);
+          }
+          const nota = NotasCore.crear({ kind: 'nota', title: titulo, text: texto });
+          this.listaNotas().push(nota);
+          this.notaCambiada(nota, { meta: true });
+          this.refrescarNotas();
+          this.jarvisPoderDeshacer(`Nota nueva${titulo ? ` ${titulo}` : ''}`, () => {
+            nota.deleted = true;
+            nota.updatedAt = new Date().toISOString();
+            this.notaCambiada(nota, { meta: true });
+            this.refrescarNotas();
+          });
+          this.jarvisAvisarDestinos({ tipo: 'nota', accion: 'crear', id: nota.id, titulo, texto });
+          return ok(titulo ? `Nota nueva en Notas: ${titulo}.` : 'Nota nueva en Notas.');
         }
         case 'ver_listas': {
           const listas = NotasCore.visibles(this.listaNotas()).filter(n => n.kind === 'lista');
@@ -783,6 +884,7 @@ defineAppMethods({
           this.listaNotas().push(lista);
           this.notaCambiada(lista, { meta: true });
           this.refrescarNotas();
+          this.jarvisAvisarDestinos({ tipo: 'lista', accion: 'crear', id: lista.id, titulo: nombre, elementos: [] });
           return ok(`Lista creada: ${nombre}.`);
         }
         case 'quitar_de_lista': {

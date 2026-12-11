@@ -638,3 +638,79 @@ test('Finanzas: sin permiso, Nexus apunta gastos pero no ve importes ni concepto
   app.permisoGastos = true;
   assert.ok(!app.jarvisContext(true).includes('no ver importes'));
 });
+
+test('apuntar_nota crea una nota de texto o añade a la existente, y se puede deshacer', () => {
+  const app = fakeApp();
+  Object.assign(app, { saveState() {}, render() {}, renderJarvisLog() {} });
+  assert.equal(run(app, 'apuntar_nota', { nota: null, texto: '  ' }).is_error, true);
+  assert.equal(run(app, 'apuntar_nota', { nota: null, texto: 'Llamar al seguro por la ventana rota' }).content, 'Nota nueva en Notas.');
+  assert.match(run(app, 'apuntar_nota', { nota: 'Ideas', texto: 'App para regar plantas' }).content, /Nota nueva en Notas: Ideas/);
+  assert.equal(app.state.notas.length, 2);
+  assert.equal(app.state.notas[1].kind, 'nota');
+  app._jarvisDeshacer = []; // turno nuevo
+  // «ideas» encuentra la nota «Ideas» y añade una línea al final
+  assert.match(run(app, 'apuntar_nota', { nota: 'ideas', texto: 'Podcast de TDAH' }).content, /Añadido a la nota Ideas/);
+  assert.equal(app.state.notas[1].text, 'App para regar plantas\nPodcast de TDAH');
+  // Una lista con el mismo nombre no cuenta como nota
+  run(app, 'anadir_a_lista', { lista: 'Viaje', elementos: ['pasaporte'] });
+  assert.match(run(app, 'apuntar_nota', { nota: 'Viaje', texto: 'Hotel junto a la estación' }).content, /Nota nueva/);
+  app.deshacerJarvis();
+  // Deshace todo lo del turno: la línea añadida, la lista nueva y la nota nueva
+  assert.equal(app.state.notas[1].text, 'App para regar plantas');
+  assert.equal(app.state.notas.filter(n => !n.deleted).length, 2);
+});
+
+test('anadir_a_lista se puede deshacer: quita lo añadido o la lista nueva', () => {
+  const app = fakeApp();
+  Object.assign(app, { saveState() {}, render() {}, renderJarvisLog() {} });
+  run(app, 'anadir_a_lista', { lista: 'Compras', elementos: ['Pan'] });
+  app._jarvisDeshacer = [];
+  run(app, 'anadir_a_lista', { lista: 'Compras', elementos: ['Leche', 'Huevos'] });
+  app.deshacerJarvis();
+  assert.deepEqual(NotasCore.pendientes(app.state.notas[0]).map(i => i.text), ['Pan']);
+  run(app, 'anadir_a_lista', { lista: 'Farmacia', elementos: ['Ibuprofeno'] });
+  app.deshacerJarvis();
+  assert.equal(app.state.notas.find(n => n.title === 'Farmacia').deleted, true);
+});
+
+test('los destinos externos reciben lo creado y un fallo no rompe la acción', () => {
+  const app = fakeApp();
+  const eventos = [];
+  const quitar = app.registrarDestinoNexus(e => eventos.push(e));
+  app.registrarDestinoNexus(() => { throw new Error('sin red'); });
+  const orig = console.warn; console.warn = () => {};
+  try {
+    assert.equal(run(app, 'anadir_a_lista', { lista: 'Compras', elementos: ['Pan', 'Leche'] }).is_error, undefined);
+    run(app, 'apuntar_nota', { nota: 'Ideas', texto: 'Algo' });
+    run(app, 'crear_tarea', { proyecto: 'CytoHelix', titulo: 'Escribir intro', tamano: 'S', para_cuando: null });
+  } finally { console.warn = orig; }
+  assert.deepEqual(eventos.map(e => [e.tipo, e.accion, e.titulo]), [['lista', 'crear', 'Compras'], ['nota', 'crear', 'Ideas'], ['tarea', 'crear', 'Escribir intro']]);
+  assert.deepEqual(eventos[0].elementos, ['Pan', 'Leche']);
+  quitar();
+  run(app, 'apuntar_nota', { nota: 'Ideas', texto: 'Otra' });
+  assert.equal(eventos.length, 3);
+});
+
+test('sin IA entiende «lista …: a, b y c» y «nota: …»; lo demás va a Soltar', () => {
+  const app = fakeApp();
+  const vistos = [];
+  Object.assign(app, { saveState() {}, showToast() {}, render() {}, renderJarvisLog: x => vistos.push(String(x)), jarvisProyecto: () => null });
+  app.runJarvisLocal('Lista de la compra: pan, leche y huevos');
+  assert.equal(app.state.notas[0].title, 'Compra');
+  assert.deepEqual(NotasCore.pendientes(app.state.notas[0]).map(i => i.text), ['pan', 'leche', 'huevos']);
+  assert.match(vistos.at(-1), /Lista nueva Compra/);
+  assert.match(vistos.at(-1), /Deshacer/);
+  app.runJarvisLocal('añade a la lista de la compra: café');
+  assert.equal(app.state.notas.length, 1);
+  assert.equal(NotasCore.pendientes(app.state.notas[0]).length, 4);
+  app.runJarvisLocal('nota: el código del portal es 4512');
+  assert.equal(app.state.notas[1].kind, 'nota');
+  assert.equal(app.state.notas[1].text, 'el código del portal es 4512');
+  app.runJarvisLocal('apunta en la nota de ideas: taller de cerámica');
+  assert.equal(app.state.notas[2].title, 'ideas');
+  app.runJarvisLocal('apunta en la nota ideas: huerto');
+  assert.equal(app.state.notas[2].text, 'taller de cerámica\nhuerto');
+  assert.ok(!app.calls.some(c => c[0] === 'captureThought'));
+  app.runJarvisLocal('Apunta: llamar a mamá');
+  assert.equal(app.calls.at(-1)[0], 'captureThought');
+});
