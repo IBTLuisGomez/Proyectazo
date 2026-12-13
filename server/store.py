@@ -358,6 +358,10 @@ def clean_gasto(doc):
 
 
 FINANZAS_MONEDAS = ("MXN", "USD", "EUR", "COP", "ARS", "CLP", "PEN")
+FIJO_CADAS = (1, 2, 3, 6, 12)
+FIJO_AVISOS = (0, 1, 3, 7)
+_MES_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+_FECHA_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$")
 
 
 def _importe(value):
@@ -380,6 +384,7 @@ def clean_finanzas(doc):
             "gastoAlto": _importe(doc.get("gastoAlto")),
             "gastosNexus": doc.get("gastosNexus") is True,
             "tope": _importe(doc.get("tope")),
+            "presupuestos": _presupuestos(doc.get("presupuestos")),
             "createdAt": doc.get("createdAt"), "updatedAt": doc["updatedAt"],
         }
     if doc.get("tipo") != "fijo":
@@ -391,11 +396,35 @@ def clean_finanzas(doc):
     note = str(doc.get("note") or "").strip()[:80]
     if not note:
         return None
-    return {
+    out = {
         "id": doc["id"], "tipo": "fijo", "note": note, "amount": amount, "dia": int(dia),
         "category": doc.get("category") if doc.get("category") in GASTO_CATEGORIAS else "otros",
+        # Pagos fijos y suscripciones: periodicidad en meses, «lo pago yo», aviso y fecha de fin
+        "cada": doc.get("cada") if doc.get("cada") in FIJO_CADAS and not isinstance(doc.get("cada"), bool) else 1,
+        "auto": doc.get("auto") is not False,
         "createdAt": doc.get("createdAt"), "updatedAt": doc["updatedAt"],
     }
+    if out["cada"] > 1 and isinstance(doc.get("inicio"), str) and _MES_RE.match(doc["inicio"]):
+        out["inicio"] = doc["inicio"]
+    aviso = doc.get("avisoDias")
+    if aviso in FIJO_AVISOS and not isinstance(aviso, bool):
+        out["avisoDias"] = int(aviso)
+    for clave in ("fin", "desde"):
+        if isinstance(doc.get(clave), str) and _FECHA_RE.match(doc[clave]):
+            out[clave] = doc[clave]
+    return out
+
+
+def _presupuestos(value):
+    """{categoría: importe} solo con categorías de gasto conocidas e importes válidos."""
+    if not isinstance(value, dict):
+        return {}
+    out = {}
+    for cat in GASTO_CATEGORIAS:
+        n = _importe(value.get(cat))
+        if n is not None:
+            out[cat] = n
+    return out
 
 
 def clean_modulo_doc(incoming, kind=None):

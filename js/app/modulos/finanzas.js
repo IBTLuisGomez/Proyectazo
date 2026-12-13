@@ -4,8 +4,8 @@
 // desde Soltar. Sin números rojos: solo ver por dónde se va el dinero. En gastos altos, una pregunta suave.
 // Documentos:
 //   «expenses»: { id, amount, note, category, impulse, askImpulse?, fijoId?, createdAt, updatedAt, deleted? }
-//   «finance»:  { id: 'ajustes', tipo: 'ajustes', moneda, gastoAlto, gastosNexus, tope } y gastos fijos
-//               { id, tipo: 'fijo', note, amount, category, dia, … } (ver crearFijo)
+//   «finance»:  { id: 'ajustes', tipo: 'ajustes', moneda, gastoAlto, gastosNexus, tope, presupuestos } y pagos fijos
+//               { id, tipo: 'fijo', note, amount, category, dia, cada, inicio, auto, avisoDias, fin, … } (ver crearFijo)
 // askImpulse: la pregunta «¿dopamina rápida o necesidad?» sigue en la fila (una semana como mucho).
 const FinanzasCore = (() => {
   const UMBRAL_ALTO = 500;
@@ -334,7 +334,7 @@ const FinanzasCore = (() => {
   const mayores = (gastos, ahoraMs, n = 3) => (gastos || []).filter(g => g && !g.deleted && !esIngreso(g) && tiempo(g.createdAt) >= inicioMes(ahoraMs)).sort((a, b) => importe(b) - importe(a)).slice(0, n);
 
   // ---------------- Ajustes que viajan entre dispositivos (colección «finance», id «ajustes») ----------------
-  // { id: 'ajustes', tipo: 'ajustes', moneda, gastoAlto?, gastosNexus, tope? }
+  // { id: 'ajustes', tipo: 'ajustes', moneda, gastoAlto?, gastosNexus, tope?, presupuestos? }
   // Antes vivían en state.settings (solo en el dispositivo); si aún no hay documento, se leen de ahí.
   const AJUSTES_ID = 'ajustes';
   function ajustes(docFinanzas, settingsViejos) {
@@ -346,8 +346,60 @@ const FinanzasCore = (() => {
       gastoAlto: positivo(base.gastoAlto),
       gastosNexus: base.gastosNexus === true,
       tope: doc ? positivo(doc.tope) : null,
+      presupuestos: doc ? limpiarPresupuestos(doc.presupuestos) : {},
       sincronizado: !!doc
     };
+  }
+
+  // { comida: 3000, ocio: 800 }: solo categorías conocidas e importes válidos
+  function limpiarPresupuestos(p) {
+    const out = {};
+    if (!p || typeof p !== 'object') return out;
+    for (const c of CATEGORIA_IDS) {
+      const n = Number(p[c]);
+      if (n > 0 && n < MAX_IMPORTE) out[c] = deCentavos(centavos(n));
+    }
+    return out;
+  }
+
+  // ---------------- Presupuestos por categoría (opcionales, sin rojo) ----------------
+  // porCategoria: la de totales()/delMes(). Devuelve una fila por categoría con presupuesto o con gasto,
+  // en el orden de las categorías: { categoria, total, pct (del gasto del mes), presupuesto: tope()|null }
+  function presupuestosDelMes(porCategoria, presupuestos = {}) {
+    const gastado = Object.fromEntries((porCategoria || []).map(c => [c.categoria, c]));
+    const filas = [];
+    for (const c of [...CATEGORIA_IDS, ...Object.keys(gastado).filter(k => !CATEGORIA_IDS.includes(k))]) {
+      const g = gastado[c];
+      const limite = presupuestos[c];
+      if (!g && !limite) continue;
+      filas.push({ categoria: c, total: g ? g.total : 0, pct: g ? g.pct : 0, presupuesto: limite ? tope(g ? g.total : 0, limite) : null });
+    }
+    // Primero lo que más se gasta, como antes; las categorías con presupuesto y sin gasto, al final
+    return filas.sort((a, b) => b.total - a.total);
+  }
+
+  // Lo gastado este mes en una categoría (para avisar al cruzar el 80 % o el 100 % de su presupuesto)
+  function gastadoEnCategoria(gastos, ahoraMs, categoriaId) {
+    const fila = totales(gastos, ahoraMs).porCategoria.find(c => c.categoria === categoriaId);
+    return fila ? fila.total : 0;
+  }
+
+  // ---------------- Ingresos y gastos de los últimos meses ----------------
+  // [{ nombre: 'jul', ingresos, gastos, saldo, actual }] del más viejo al actual, y medias de los meses
+  // cerrados que tienen algo apuntado (el mes en curso no cuenta: aún no ha terminado).
+  function analisis(gastos, ahoraMs, meses = 6) {
+    const filas = [];
+    for (let i = meses - 1; i >= 0; i--) {
+      const m = delMes(gastos, ahoraMs, -i);
+      filas.push({ nombre: new Date(m.desde).toLocaleDateString('es-ES', { month: 'short' }).replace('.', ''), ingresos: m.ingresos, gastos: m.total, saldo: m.saldo, actual: i === 0 });
+    }
+    const cerrados = filas.filter(f => !f.actual && (f.gastos || f.ingresos));
+    // Medias en unidades enteras: es una orientación, no contabilidad
+    const media = clave => (cerrados.length ? Math.round(cerrados.reduce((s, f) => s + centavos(f[clave]), 0) / cerrados.length / 100) : 0);
+    const maximo = Math.max(0, ...filas.map(f => Math.max(f.ingresos, f.gastos)));
+    // Los meses vacíos del principio (antes de empezar a apuntar) no se muestran
+    const primero = filas.findIndex(f => f.gastos || f.ingresos);
+    return { filas: primero < 0 ? [] : filas.slice(primero), maximo, mediaGastos: media('gastos'), mediaIngresos: media('ingresos'), mediaSaldo: media('saldo'), mesesCerrados: cerrados.length };
   }
 
   // ---------------- Tope del mes (opcional, sin rojo ni culpa) ----------------
@@ -369,28 +421,68 @@ const FinanzasCore = (() => {
     return 0;
   }
 
-  // ---------------- Gastos fijos del mes (renta, internet, Netflix…) ----------------
-  // Documento: { id, tipo: 'fijo', note, amount, category, dia (1-31), createdAt, updatedAt, deleted? }
-  // Se apuntan solos el día de cobro. El gasto creado tiene id «f-<fijo>-<AAAA-MM>»: si dos dispositivos
-  // lo apuntan a la vez, es el mismo documento y no se duplica.
+  // ---------------- Pagos fijos y suscripciones (renta, internet, Netflix…) ----------------
+  // Documento: { id, tipo: 'fijo', note, amount, category, dia (1-31), cada?, inicio?, auto?, avisoDias?, fin?,
+  //              createdAt, updatedAt, deleted? }
+  //   cada: meses entre cobros (1, 2, 3, 6 o 12; sin él, cada mes). inicio: «AAAA-MM» de un mes con cobro
+  //         (con cada > 1 dice qué meses tocan).
+  //   auto: false = «lo pago yo» (no se apunta solo: aparece en «Por pagar» con «Ya lo pagué»).
+  //   avisoDias: aviso push 0, 1, 3 o 7 días antes del cobro (sin él, sin aviso).
+  //   fin: «AAAA-MM-DD» en que termina (prueba gratis, plazo): después no se cobra ni se apunta.
+  //   desde: «AAAA-MM-DD» al editar el día o la periodicidad: los cobros anteriores no se apuntan solos
+  //          (cambiar del 20 al 5 no apunta de golpe el día 5 que ya pasó).
+  // El gasto creado tiene id «f-<fijo>-<AAAA-MM>»: si dos dispositivos lo apuntan a la vez, es el mismo
+  // documento y no se duplica.
+  const CADAS = { 1: 'Cada mes', 2: 'Cada 2 meses', 3: 'Cada 3 meses', 6: 'Cada 6 meses', 12: 'Cada año' };
+  const AVISO_DIAS = [0, 1, 3, 7];
+  const PREFIJO_AVISO = 'pago:';
+  const FECHA = /^(\d{4})-(\d{2})-(\d{2})$/;
+  const MES = /^(\d{4})-(\d{2})$/;
+
   function crearFijo(datos = {}, ahoraIso = new Date().toISOString()) {
     const amount = numero(datos.amount);
-    const dia = Math.round(Number(datos.dia));
+    // La fecha de un cobro («AAAA-MM-DD») da el día y, si no es mensual, qué meses tocan
+    const fecha = FECHA.exec(String(datos.fecha || ''));
+    const dia = fecha ? Number(fecha[3]) : Math.round(Number(datos.dia));
     const note = String(datos.note || '').trim().slice(0, 80);
     if (!amount || !note || !(dia >= 1 && dia <= 31)) return null;
     const category = CATEGORIA_IDS.includes(datos.category) ? datos.category : categoria(note);
-    return { id: datos.id || 'fijo' + nuevoId().slice(1), tipo: 'fijo', note, amount, category, dia, createdAt: datos.createdAt || ahoraIso, updatedAt: ahoraIso };
+    const cada = CADAS[datos.cada] ? Number(datos.cada) : 1;
+    const doc = { id: datos.id || 'fijo' + nuevoId().slice(1), tipo: 'fijo', note, amount, category, dia, cada, auto: datos.auto !== false, createdAt: datos.createdAt || ahoraIso, updatedAt: ahoraIso };
+    if (cada > 1) doc.inicio = fecha ? `${fecha[1]}-${fecha[2]}` : MES.test(String(datos.inicio || '')) ? datos.inicio : claveMes(tiempo(ahoraIso) || Date.now());
+    const aviso = datos.avisoDias === null || datos.avisoDias === undefined || datos.avisoDias === '' ? NaN : Number(datos.avisoDias);
+    if (AVISO_DIAS.includes(aviso)) doc.avisoDias = aviso;
+    if (FECHA.test(String(datos.fin || ''))) doc.fin = datos.fin;
+    if (FECHA.test(String(datos.desde || ''))) doc.desde = datos.desde;
+    return doc;
   }
 
   const fijosVivos = docs => (docs || []).filter(d => d && !d.deleted && d.tipo === 'fijo' && numero(d.amount) && d.dia >= 1);
   const claveMes = ms => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
   const idFijo = (fijo, ms) => `f-${fijo.id}-${claveMes(ms)}`;
+  const cadaDe = fijo => (CADAS[fijo && fijo.cada] ? Number(fijo.cada) : 1);
 
-  // El cobro de este mes, si su día ya pasó (para ofrecer «Apuntar el de este mes» al crear el fijo)
-  function cobroPasadoDelMes(fijo, ahoraMs) {
-    const cuando = cobroDelMes(fijo, inicioMes(ahoraMs));
-    if (cuando > ahoraMs) return null;
-    return crear({ id: idFijo(fijo, ahoraMs), amount: fijo.amount, note: fijo.note, category: fijo.category, createdAt: new Date(cuando).toISOString() }, new Date(ahoraMs).toISOString());
+  // ¿Toca cobro este mes? Cada mes, siempre; si no, cuenta desde «inicio».
+  function mesDeCobro(fijo, mesMs) {
+    const cada = cadaDe(fijo);
+    const m = MES.exec(String(fijo.inicio || ''));
+    if (cada === 1 || !m) return true;
+    const d = new Date(mesMs);
+    const dif = (d.getFullYear() - Number(m[1])) * 12 + d.getMonth() - (Number(m[2]) - 1);
+    return ((dif % cada) + cada) % cada === 0;
+  }
+
+  // Primer instante en que puede haber cobros: el día en que se creó o, si se editó, el de «desde»
+  function desdeMs(fijo, ahoraMs) {
+    const creado = new Date(tiempo(fijo.createdAt) || ahoraMs).setHours(0, 0, 0, 0);
+    const m = FECHA.exec(String(fijo.desde || ''));
+    return m ? Math.max(creado, new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime()) : creado;
+  }
+
+  // Último instante del día de fin (hora local), o Infinity
+  function finMs(fijo) {
+    const m = FECHA.exec(String(fijo.fin || ''));
+    return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 23, 59, 59).getTime() : Infinity;
   }
 
   // Día de cobro en un mes (el 31 en febrero es el último día de febrero), a las 9:00
@@ -400,32 +492,136 @@ const FinanzasCore = (() => {
     return new Date(d.getFullYear(), d.getMonth(), Math.min(fijo.dia, ultimo), 9, 0).getTime();
   }
 
+  // El cobro de ese mes (ms) o null si ese mes no toca o ya terminó
+  function cobroEn(fijo, mesMs) {
+    if (!mesDeCobro(fijo, mesMs)) return null;
+    const c = cobroDelMes(fijo, mesMs);
+    return c <= finMs(fijo) ? c : null;
+  }
+
+  const gastoDeFijo = (fijo, id, cuandoMs, ahoraIso) => {
+    const g = crear({ id, amount: fijo.amount, note: fijo.note, category: fijo.category, createdAt: new Date(cuandoMs).toISOString() }, ahoraIso);
+    return g ? { ...g, fijoId: fijo.id } : null;
+  };
+
+  // El cobro de este mes, si su día ya pasó (para ofrecer «Apuntar el de este mes» al crear el fijo)
+  function cobroPasadoDelMes(fijo, ahoraMs) {
+    const cuando = cobroEn(fijo, inicioMes(ahoraMs));
+    if (!cuando || cuando > ahoraMs) return null;
+    return gastoDeFijo(fijo, idFijo(fijo, ahoraMs), cuando, new Date(ahoraMs).toISOString());
+  }
+
   // Gastos que faltan por apuntar: los del mes en curso y el anterior cuyo día ya llegó, a partir del día
   // en que se creó el fijo. Nunca repite uno que ya existe (aunque se haya quitado a mano).
+  // Los de «lo pago yo» no se apuntan solos: van a porPagar().
   function fijosPendientes(docsFinanzas, gastos, ahoraMs, ahoraIso = new Date(ahoraMs).toISOString()) {
     const existentes = new Set((gastos || []).filter(g => g && g.id).map(g => g.id));
     const out = [];
     for (const fijo of fijosVivos(docsFinanzas)) {
-      const desde = new Date(tiempo(fijo.createdAt) || ahoraMs).setHours(0, 0, 0, 0);
+      if (fijo.auto === false) continue;
+      const desde = desdeMs(fijo, ahoraMs);
       for (const desplazamiento of [-1, 0]) {
         const mes = inicioMes(ahoraMs, desplazamiento);
-        const cuando = cobroDelMes(fijo, mes);
+        const cuando = cobroEn(fijo, mes);
         const id = idFijo(fijo, mes);
-        if (cuando < desde || cuando > ahoraMs || existentes.has(id)) continue;
-        const g = crear({ id, amount: fijo.amount, note: fijo.note, category: fijo.category, createdAt: new Date(cuando).toISOString() }, ahoraIso);
-        if (g) out.push({ ...g, fijoId: fijo.id });
+        if (!cuando || cuando < desde || cuando > ahoraMs || existentes.has(id)) continue;
+        const g = gastoDeFijo(fijo, id, cuando, ahoraIso);
+        if (g) out.push(g);
       }
     }
     return out;
   }
 
-  // Próximo cobro de cada fijo (para la lista de la ficha): [{ fijo, cuando }] ordenado por fecha
+  // «Lo pago yo»: cobros vencidos sin pagar (de este mes y el anterior) y los que llegan en 7 días.
+  // [{ fijo, cuando, id, vencido }] por fecha. Pagado = existe el gasto «f-<fijo>-<AAAA-MM>» (vivo).
+  function porPagar(docsFinanzas, gastos, ahoraMs) {
+    const pagados = new Set((gastos || []).filter(g => g && g.id && !g.deleted).map(g => g.id));
+    const out = [];
+    for (const fijo of fijosVivos(docsFinanzas)) {
+      if (fijo.auto !== false) continue;
+      const desde = desdeMs(fijo, ahoraMs);
+      for (const desplazamiento of [-1, 0, 1]) {
+        const mes = inicioMes(ahoraMs, desplazamiento);
+        const cuando = cobroEn(fijo, mes);
+        const id = idFijo(fijo, mes);
+        if (!cuando || cuando < desde || cuando > ahoraMs + 7 * 864e5 || pagados.has(id)) continue;
+        out.push({ fijo, cuando, id, vencido: cuando <= ahoraMs });
+      }
+    }
+    return out.sort((a, b) => a.cuando - b.cuando);
+  }
+
+  // «Ya lo pagué»: el gasto de ese cobro, con fecha de hoy (el día en que se pagó de verdad)
+  function pagoDeFijo(fijo, id, ahoraMs = Date.now()) {
+    return gastoDeFijo(fijo, id, ahoraMs, new Date(ahoraMs).toISOString());
+  }
+
+  // Próximo cobro de cada fijo (para la lista de la ficha): [{ fijo, cuando }] ordenado por fecha.
+  // cuando es null si no queda ningún cobro (por la fecha de fin); terminado: la fecha de fin ya pasó.
   function proximosFijos(docsFinanzas, ahoraMs) {
     return fijosVivos(docsFinanzas).map(fijo => {
-      let cuando = cobroDelMes(fijo, inicioMes(ahoraMs));
-      if (cuando <= ahoraMs) cuando = cobroDelMes(fijo, inicioMes(ahoraMs, 1));
-      return { fijo, cuando };
-    }).sort((a, b) => a.cuando - b.cuando);
+      let cuando = null;
+      for (let i = 0; i <= 12 && cuando === null; i++) {
+        const c = cobroEn(fijo, inicioMes(ahoraMs, i));
+        if (c && c > ahoraMs) cuando = c;
+      }
+      return { fijo, cuando, terminado: finMs(fijo) <= ahoraMs };
+    }).sort((a, b) => (a.cuando ?? Infinity) - (b.cuando ?? Infinity));
+  }
+
+  // Lo que suman los pagos fijos vigentes, llevado a un mes (los anuales cuentan 1/12) y a un año
+  function resumenFijos(docsFinanzas, ahoraMs) {
+    const vigentes = fijosVivos(docsFinanzas).filter(f => finMs(f) > ahoraMs);
+    const mensual = vigentes.reduce((s, f) => s + centavos(f.amount) / cadaDe(f), 0);
+    return { cuantos: vigentes.length, mensual: deCentavos(Math.round(mensual)), anual: deCentavos(Math.round(mensual * 12)) };
+  }
+
+  // «Mañana», «En 3 días», «Hoy»
+  const enDias = n => (n === 0 ? 'Hoy' : n === 1 ? 'Mañana' : `En ${n} días`);
+  const fechaCorta = ms => new Date(ms).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' });
+
+  // Avisos push de los próximos cobros (el servidor acepta hasta 31 días vista), a las 9:00, avisoDias antes.
+  // Con fecha de fin, otro aviso antes de que termine para decidir si renovar o cancelar.
+  // Los de «lo pago yo» ya pagados no se avisan.
+  function avisosPagos(docsFinanzas, gastos, ahoraMs, dias = 30) {
+    const pagados = new Set((gastos || []).filter(g => g && g.id && !g.deleted).map(g => g.id));
+    const hasta = ahoraMs + dias * 864e5;
+    const out = [];
+    for (const fijo of fijosVivos(docsFinanzas)) {
+      if (!AVISO_DIAS.includes(fijo.avisoDias)) continue;
+      const manual = fijo.auto === false;
+      for (const desplazamiento of [0, 1, 2]) {
+        const mes = inicioMes(ahoraMs, desplazamiento);
+        const cuando = cobroEn(fijo, mes);
+        if (!cuando || (manual && pagados.has(idFijo(fijo, mes)))) continue;
+        const sendAt = cuando - fijo.avisoDias * 864e5;
+        if (sendAt <= ahoraMs || sendAt > hasta) continue;
+        const cuandoTxt = enDias(fijo.avisoDias);
+        out.push({
+          taskId: `${PREFIJO_AVISO}${fijo.id}:${claveMes(mes)}`,
+          title: manual ? `${cuandoTxt} toca pagar ${fijo.note}` : `${cuandoTxt} se cobra ${fijo.note}`,
+          body: `${dinero(fijo.amount)} · ${fechaCorta(cuando)}${manual ? ' · Al pagarlo, márcalo en Finanzas.' : ''}`,
+          sendAt
+        });
+      }
+      const fin = finMs(fijo);
+      if (Number.isFinite(fin)) {
+        const d = new Date(fin);
+        const sendAt = new Date(d.getFullYear(), d.getMonth(), d.getDate() - Math.max(1, fijo.avisoDias), 9, 0).getTime();
+        if (sendAt > ahoraMs && sendAt <= hasta) {
+          out.push({ taskId: `${PREFIJO_AVISO}${fijo.id}:fin`, title: `${fijo.note} termina el ${fechaCorta(fin)}`, body: '¿Renovar o cancelar? Decídelo antes de que se cobre de más.', sendAt });
+        }
+      }
+    }
+    return out.sort((a, b) => a.sendAt - b.sendAt);
+  }
+
+  // Texto corto de un fijo: «Cada mes, día 5 · se cobra solo · 🔔 1 día antes · hasta 3 mar 2027»
+  function describirFijo(fijo) {
+    const cada = cadaDe(fijo);
+    const aviso = AVISO_DIAS.includes(fijo.avisoDias) ? (fijo.avisoDias === 0 ? '🔔 el mismo día' : `🔔 ${fijo.avisoDias} día${fijo.avisoDias > 1 ? 's' : ''} antes`) : '';
+    const fin = Number.isFinite(finMs(fijo)) ? `hasta ${new Date(finMs(fijo)).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })}` : '';
+    return [`${CADAS[cada]}, día ${fijo.dia}`, fijo.auto === false ? 'lo pago yo' : 'se cobra solo', aviso, fin].filter(Boolean).join(' · ');
   }
 
   function dinero(n) {
@@ -442,7 +638,9 @@ const FinanzasCore = (() => {
   return {
     UMBRAL_ALTO, UMBRALES, ICONOS, NOMBRES, CATEGORIA_IDS, MONEDAS, NOMBRES_MONEDA, AJUSTES_ID, interpretar, soloImporte, leerNumero, calcular,
     categoria, crear, editar, esIngreso, claveDia, esAlto, umbralPorDefecto, totales, delMes, comparacion, mayores, recientes, dinero, importe,
-    setMoneda, getMoneda, inicioSemana, inicioMes, ajustes, tope, cruceDeTope, crearFijo, fijosVivos, fijosPendientes, proximosFijos, cobroPasadoDelMes
+    setMoneda, getMoneda, inicioSemana, inicioMes, ajustes, tope, cruceDeTope, crearFijo, fijosVivos, fijosPendientes, proximosFijos, cobroPasadoDelMes,
+    CADAS, AVISO_DIAS, PREFIJO_AVISO, mesDeCobro, cobroEn, porPagar, pagoDeFijo, resumenFijos, avisosPagos, describirFijo, claveMes,
+    presupuestosDelMes, gastadoEnCategoria, analisis, limpiarPresupuestos
   };
 })();
 
@@ -468,6 +666,25 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
   finanzasPreparar() {
     FinanzasCore.setMoneda(this.finanzasAjustes().moneda);
     this.aplicarGastosFijos();
+    this.programarAvisosFinanzas();
+  },
+
+  // Como programarAvisosPersonas: deja en el servidor los avisos push de los próximos cobros
+  // (sustituye a los anteriores con el prefijo «pago:»). Solo envía si algo cambió.
+  async programarAvisosFinanzas() {
+    if (!this.backendAvailable) return;
+    const activo = this.moduloActivo('finanzas');
+    const reminders = activo ? FinanzasCore.avisosPagos(this.modDocs('finance'), this.modDocs('expenses'), Date.now()) : [];
+    const firma = JSON.stringify(reminders);
+    // Apagado y sin haber programado nada aquí: no se tocan los avisos de otro dispositivo
+    if (firma === this._avisosFinanzas || (!activo && !this._avisosFinanzas)) return;
+    this._avisosFinanzas = firma;
+    try {
+      const res = await fetch(`${this.API_BASE}/push/reminders/replace`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefix: FinanzasCore.PREFIJO_AVISO, reminders })
+      });
+      if (!res.ok) this._avisosFinanzas = undefined;
+    } catch (e) { this._avisosFinanzas = undefined; }
   },
 
   // Apunta los gastos fijos cuyo día ya llegó (renta, Netflix…). Sin toast: se ven en la lista con 🔁.
@@ -501,7 +718,18 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
     const listaMes = filtro ? mes.gastos.filter(g => (g.category || 'otros') === filtro) : mes.movimientos;
     const conSigno = n => (n < 0 ? `−${dinero(-n)}` : dinero(n));
     const fijos = FinanzasCore.proximosFijos(this.modDocs('finance'), ahora);
+    const resumenFijos = FinanzasCore.resumenFijos(this.modDocs('finance'), ahora);
+    const porPagar = FinanzasCore.porPagar(this.modDocs('finance'), this.modDocs('expenses'), ahora);
+    const filasCategorias = FinanzasCore.presupuestosDelMes(mes.porCategoria, desplazamiento === 0 ? ajustes.presupuestos : {});
+    const analisis = FinanzasCore.analisis(gastos, ahora, 6);
+    const fijoEditando = fijos.find(f => f.fijo.id === this._fijoEditando) || null;
     const SIETE_DIAS = 7 * 864e5;
+    const diaCorto = ms => new Date(ms).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' });
+    const hoy0 = new Date(ahora).setHours(0, 0, 0, 0);
+    const cuantoFalta = ms => {
+      const d = Math.round((new Date(ms).setHours(0, 0, 0, 0) - hoy0) / 864e5);
+      return d === 0 ? 'hoy' : d === 1 ? 'mañana' : d === -1 ? 'ayer' : d < 0 ? `hace ${-d} días` : `en ${d} días`;
+    };
 
     const editor = g => html`
       <form data-on-submit="${accion('guardarEdicionGasto', g.id, '$event')}" data-on-keydown="${accion('teclaEditorGasto', '$event')}" class="p-3 rounded-xl theme-card border theme-border space-y-2">
@@ -558,14 +786,21 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
           </div>` : ''}
       </div>`;
 
-    // Tocar una categoría filtra la lista del mes (como el anillo de Monefy); otra vez, la quita
+    // Tocar una categoría filtra la lista del mes (como el anillo de Monefy); otra vez, la quita.
+    // Con presupuesto, la barra es lo gastado frente al presupuesto (ámbar desde el 80 %, nunca rojo).
     const barras = cats => cats.length ? html`
       <div class="p-2 rounded-2xl theme-card border theme-border">
-        ${cats.map(c => html`
+        ${cats.map(c => {
+          const p = c.presupuesto;
+          const ancho = p ? Math.min(100, p.pct) : c.pct;
+          const derecha = p ? `${dinero(c.total)} de ${dinero(p.tope)}` : `${dinero(c.total)} · ${c.pct}%`;
+          return html`
           <button type="button" data-on-click="${accion('filtrarCategoriaGastos', c.categoria)}" aria-pressed="${String(filtro === c.categoria)}" class="block w-full min-h-[44px] px-1.5 py-1.5 rounded-xl text-left ${filtro === c.categoria ? 'bg-cyan-500/10' : ''} ${filtro && filtro !== c.categoria ? 'opacity-50' : ''}" aria-label="Ver solo ${FinanzasCore.NOMBRES[c.categoria] || c.categoria}">
-            <span class="flex justify-between text-xs"><span>${FinanzasCore.ICONOS[c.categoria] || '🧾'} ${FinanzasCore.NOMBRES[c.categoria] || c.categoria}</span><span class="font-mono theme-text-muted">${dinero(c.total)} · ${c.pct}%</span></span>
-            <span class="block h-1.5 mt-1 rounded-full bg-slate-500/15 overflow-hidden"><span class="block h-full bg-cyan-500" style="width:${c.pct}%"></span></span>
-          </button>`)}
+            <span class="flex justify-between text-xs"><span>${FinanzasCore.ICONOS[c.categoria] || '🧾'} ${FinanzasCore.NOMBRES[c.categoria] || c.categoria}</span><span class="font-mono theme-text-muted">${derecha}</span></span>
+            <span class="block h-1.5 mt-1 rounded-full bg-slate-500/15 overflow-hidden"><span class="block h-full ${p && p.pct >= 80 ? 'bg-amber-400' : 'bg-cyan-500'}" style="width:${ancho}%"></span></span>
+            ${p ? html`<span class="block text-[11px] theme-text-muted mt-0.5">${p.pasado ? `${dinero(p.pasado)} por encima del presupuesto` : `Quedan ${dinero(p.queda)}`}</span>` : ''}
+          </button>`;
+        })}
       </div>` : '';
 
     const masDelMes = [
@@ -589,24 +824,92 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
           </button>`)}
       </div>`;
 
+    // Pagos fijos y suscripciones: qué hay, cuánto suman y cuándo toca cada uno
+    const fe = fijoEditando ? fijoEditando.fijo : null;
+    const opcion = (valor, actual, texto) => html`<option value="${String(valor)}" ${String(valor) === String(actual) ? raw('selected') : ''}>${texto}</option>`;
+    const filaFijo = ({ fijo, cuando, terminado }) => html`
+      <div class="flex items-center gap-2 p-2 rounded-xl theme-card border theme-border ${terminado ? 'opacity-60' : ''}">
+        <span aria-hidden="true">${FinanzasCore.ICONOS[fijo.category] || '🧾'}</span>
+        <button type="button" data-on-click="${accion('editarGastoFijo', fijo.id)}" class="min-w-0 flex-1 min-h-[44px] text-left" aria-label="Editar ${fijo.note}" title="Tocar para editar">
+          <span class="block font-semibold truncate">${fijo.note}</span>
+          <span class="block text-[11px] theme-text-muted">${terminado ? 'Terminó · ' : cuando ? `Próximo ${diaCorto(cuando)} · ` : 'Sin más cobros · '}${FinanzasCore.describirFijo(fijo)}</span>
+        </button>
+        <span class="font-mono shrink-0">${dinero(fijo.amount)}</span>
+        <button type="button" data-on-click="${accion('borrarGastoFijo', fijo.id)}" class="${boton} theme-text-muted hover:text-rose-400" aria-label="Quitar el pago fijo ${fijo.note}" title="Quitar">✕</button>
+      </div>`;
+    const campo = 'min-h-[44px] px-2 rounded-xl bg-transparent border theme-border';
     const listaFijos = html`
-      <details class="p-3.5 rounded-2xl theme-card-subtle border theme-border text-sm" ${this._finFijosAbierto ? raw('open') : ''}>
-        <summary class="cursor-pointer font-semibold min-h-[44px] flex items-center" data-on-click="${accion('alternarFijosFinanzas')}">🔁 Gastos fijos${fijos.length ? ` (${fijos.length})` : ''}</summary>
-        <p class="text-xs theme-text-muted mt-1">Renta, internet, suscripciones: se apuntan solos el día de cobro.</p>
-        ${fijos.length ? html`<div class="space-y-1.5 mt-2">${fijos.map(({ fijo, cuando }) => html`
-          <div class="flex items-center gap-2 p-2 rounded-xl theme-card border theme-border">
-            <span aria-hidden="true">${FinanzasCore.ICONOS[fijo.category] || '🧾'}</span>
-            <span class="min-w-0 flex-1"><span class="block font-semibold truncate">${fijo.note}</span><span class="block text-[11px] theme-text-muted">Día ${String(fijo.dia)} · próximo ${new Date(cuando).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}</span></span>
-            <span class="font-mono shrink-0">${dinero(fijo.amount)}</span>
-            <button type="button" data-on-click="${accion('borrarGastoFijo', fijo.id)}" class="${boton} theme-text-muted hover:text-rose-400" aria-label="Quitar el gasto fijo ${fijo.note}" title="Quitar">✕</button>
-          </div>`)}</div>` : ''}
-        <form data-on-submit="${accion('crearGastoFijo', '$event')}" class="flex gap-2 flex-wrap mt-3">
-          <input id="fijo-nota" type="text" maxlength="80" required placeholder="Netflix" aria-label="Concepto del gasto fijo" class="flex-1 min-w-[7rem] min-h-[44px] px-3 rounded-xl bg-transparent border theme-border outline-none focus:border-emerald-500" />
-          <input id="fijo-importe" type="text" inputmode="decimal" required placeholder="219" aria-label="Importe" class="w-24 min-h-[44px] px-3 rounded-xl bg-transparent border theme-border font-mono outline-none focus:border-emerald-500" />
-          <input id="fijo-dia" type="number" min="1" max="31" step="1" inputmode="numeric" required placeholder="día" aria-label="Día del mes en que se cobra" class="w-20 min-h-[44px] px-2 rounded-xl bg-transparent border theme-border font-mono" />
-          <button type="submit" class="min-h-[44px] px-4 rounded-xl border theme-border font-semibold">Añadir</button>
+      <details id="fin-fijos" class="p-3.5 rounded-2xl theme-card-subtle border theme-border text-sm" ${this._finFijosAbierto ? raw('open') : ''}>
+        <summary class="cursor-pointer font-semibold min-h-[44px] flex items-center" data-on-click="${accion('alternarFijosFinanzas')}">🔁 Pagos fijos y suscripciones${fijos.length ? ` (${fijos.length})` : ''}</summary>
+        ${resumenFijos.cuantos ? html`<p class="text-xs mt-1"><span class="font-semibold">${dinero(resumenFijos.mensual)} al mes</span> <span class="theme-text-muted">· ${dinero(resumenFijos.anual)} al año en ${String(resumenFijos.cuantos)} pago${resumenFijos.cuantos === 1 ? '' : 's'}</span></p>`
+          : html`<p class="text-xs theme-text-muted mt-1">Renta, internet, Netflix, el gimnasio: apúntalos una vez y te avisa antes de cada cobro.</p>`}
+        ${fijos.length ? html`<div class="space-y-1.5 mt-2">${fijos.map(filaFijo)}</div>` : ''}
+        <form data-on-submit="${accion('crearGastoFijo', '$event')}" class="space-y-2 mt-3 ${fe ? 'p-2 rounded-xl border border-emerald-500/50' : ''}">
+          ${fe ? html`<p class="text-xs font-semibold">Editando ${fe.note}</p>` : ''}
+          <div class="flex gap-2 flex-wrap">
+            <input id="fijo-nota" type="text" maxlength="80" required placeholder="Netflix" value="${fe ? fe.note : ''}" aria-label="Concepto del pago fijo" class="flex-1 min-w-[7rem] ${campo} px-3 outline-none focus:border-emerald-500" />
+            <input id="fijo-importe" type="text" inputmode="decimal" required placeholder="219" value="${fe ? String(fe.amount) : ''}" aria-label="Importe" class="w-24 ${campo} px-3 font-mono outline-none focus:border-emerald-500" />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="text-[11px] theme-text-muted">Próximo cobro o corte
+              <input id="fijo-fecha" type="date" required value="${fijoEditando && fijoEditando.cuando ? FinanzasCore.claveDia(fijoEditando.cuando) : ''}" class="block w-full mt-0.5 ${campo} text-sm theme-text" /></label>
+            <label class="text-[11px] theme-text-muted">Se repite
+              <select id="fijo-cada" class="block w-full mt-0.5 ${campo} text-sm theme-text">
+                ${Object.entries(FinanzasCore.CADAS).map(([v, t]) => opcion(v, fe ? fe.cada || 1 : 1, t))}
+              </select></label>
+            <label class="text-[11px] theme-text-muted">Cómo se paga
+              <select id="fijo-auto" class="block w-full mt-0.5 ${campo} text-sm theme-text">
+                ${opcion('si', fe && fe.auto === false ? 'no' : 'si', 'Se cobra solo')}
+                ${opcion('no', fe && fe.auto === false ? 'no' : 'si', 'Lo pago yo')}
+              </select></label>
+            <label class="text-[11px] theme-text-muted">Avisarme
+              <select id="fijo-aviso" class="block w-full mt-0.5 ${campo} text-sm theme-text">
+                ${[['', 'Sin aviso'], ['0', 'El mismo día'], ['1', '1 día antes'], ['3', '3 días antes'], ['7', '1 semana antes']].map(([v, t]) => opcion(v, fe ? (FinanzasCore.AVISO_DIAS.includes(fe.avisoDias) ? fe.avisoDias : '') : '1', t))}
+              </select></label>
+            <label class="text-[11px] theme-text-muted col-span-2">Termina el (opcional: prueba gratis, plazo, permanencia)
+              <input id="fijo-fin" type="date" value="${fe && fe.fin ? fe.fin : ''}" class="block w-full mt-0.5 ${campo} text-sm theme-text" /></label>
+          </div>
+          <div class="flex gap-2 justify-end">
+            ${fe ? html`<button type="button" data-on-click="${accion('cancelarEdicionFijo')}" class="min-h-[44px] px-4 rounded-xl border theme-border">Cancelar</button>` : ''}
+            <button type="submit" class="min-h-[44px] px-4 rounded-xl border theme-border font-semibold">${fe ? 'Guardar' : 'Añadir'}</button>
+          </div>
+          <p class="text-[11px] theme-text-muted">Los avisos llegan como notificación si las tienes activadas en Ajustes.</p>
         </form>
       </details>`;
+
+    // «Lo pago yo»: lo que vence (o ya venció) y aún no está marcado como pagado
+    const bloquePorPagar = porPagar.length ? html`
+      <div class="p-3 rounded-2xl border border-amber-400/40 bg-amber-500/5 text-sm" aria-label="Pagos por hacer">
+        <p class="font-semibold">💳 Por pagar</p>
+        <div class="space-y-1.5 mt-2">${porPagar.map(p => html`
+          <div class="flex items-center gap-2">
+            <span class="min-w-0 flex-1"><span class="block font-semibold truncate">${p.fijo.note} · <span class="font-mono font-normal">${dinero(p.fijo.amount)}</span></span><span class="block text-[11px] theme-text-muted">${p.vencido ? 'Tocaba' : 'Toca'} ${cuantoFalta(p.cuando)} (${diaCorto(p.cuando)})</span></span>
+            <button type="button" data-on-click="${accion('pagarFijo', p.fijo.id, p.id)}" class="min-h-[44px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shrink-0">Ya lo pagué</button>
+          </div>`)}</div>
+      </div>` : '';
+
+    // Ingresos y gastos de los últimos 6 meses, como dato (sin juicio)
+    const escala = n => (analisis.maximo ? Math.round((n / analisis.maximo) * 100) : 0);
+    const bloqueAnalisis = analisis.filas.length ? html`
+      <details class="p-3.5 rounded-2xl theme-card-subtle border theme-border text-sm" ${this._finAnalisisAbierto ? raw('open') : ''}>
+        <summary class="cursor-pointer font-semibold min-h-[44px] flex items-center" data-on-click="${accion('alternarAnalisisFinanzas')}">📊 Ingresos y gastos (6 meses)</summary>
+        <div class="space-y-2 mt-2">${analisis.filas.map(f => html`
+          <div class="grid grid-cols-[2.5rem_1fr_auto] items-center gap-2 text-xs">
+            <span class="theme-text-muted first-letter:uppercase">${f.nombre}${f.actual ? '*' : ''}</span>
+            <span class="space-y-0.5">
+              <span class="block h-1.5 rounded-full bg-emerald-500" style="width:${escala(f.ingresos)}%" title="Ingresos ${dinero(f.ingresos)}"></span>
+              <span class="block h-1.5 rounded-full bg-cyan-500" style="width:${escala(f.gastos)}%" title="Gastos ${dinero(f.gastos)}"></span>
+            </span>
+            <span class="font-mono text-right">${f.ingresos ? conSigno(f.saldo) : dinero(f.gastos)}</span>
+          </div>`)}</div>
+        <p class="text-[11px] theme-text-muted mt-2"><span class="text-emerald-400">▬</span> ingresos · <span class="text-cyan-400">▬</span> gastos · a la derecha, el saldo (o el gasto si no hay ingresos). * mes en curso.</p>
+        ${analisis.mesesCerrados ? html`
+          <div class="mt-2 space-y-0.5 text-xs">
+            <p>Gasto medio: <span class="font-mono">${dinero(analisis.mediaGastos)}</span> al mes</p>
+            ${analisis.mediaIngresos ? html`<p>Ingreso medio: <span class="font-mono">${dinero(analisis.mediaIngresos)}</span> al mes · saldo medio <span class="font-mono">${conSigno(analisis.mediaSaldo)}</span></p>` : ''}
+            ${resumenFijos.mensual ? html`<p>Pagos fijos: <span class="font-mono">${dinero(resumenFijos.mensual)}</span> al mes${analisis.mediaIngresos ? ` (${Math.round((resumenFijos.mensual / analisis.mediaIngresos) * 100)} % de lo que entra)` : ''}</p>` : ''}
+          </div>` : ''}
+      </details>` : '';
 
     container.innerHTML = html`
       <div class="max-w-2xl mx-auto space-y-4 py-2">
@@ -621,6 +924,7 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
           </form>
           ${chips}
         </div>
+        ${bloquePorPagar}
         <div class="grid grid-cols-2 gap-2.5">
           <div class="p-3.5 rounded-2xl theme-card border theme-border"><p class="text-[11px] font-mono uppercase tracking-wider theme-text-muted">Esta semana</p><p class="text-xl font-display font-bold mt-0.5">${dinero(t.semana)}</p></div>
           <div class="p-3.5 rounded-2xl theme-card border theme-border">
@@ -639,12 +943,13 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
           </div>
           ${mes.ingresos ? html`<p class="text-xs text-center theme-text-muted">💰 Ingresos ${dinero(mes.ingresos)} · Gastos ${dinero(mes.total)} · <span class="font-semibold">Saldo ${conSigno(mes.saldo)}</span></p>` : ''}
           ${desplazamiento < -1 ? html`<button type="button" data-on-click="${accion('volverMesActualFinanzas')}" class="w-full min-h-[44px] rounded-xl border theme-border text-xs">Volver a este mes</button>` : ''}
-          ${barras(mes.porCategoria)}
+          ${barras(filasCategorias)}
           ${filtro ? html`<button type="button" data-on-click="${accion('filtrarCategoriaGastos', filtro)}" class="min-h-[44px] px-3 rounded-xl border theme-border text-xs">${FinanzasCore.ICONOS[filtro]} Solo ${FinanzasCore.NOMBRES[filtro]} · ver todas ✕</button>` : ''}
           ${listaMes.length ? html`<div class="space-y-1.5">${listaMes.map(fila)}</div>`
             : html`<p class="p-4 rounded-2xl theme-card-subtle border theme-border text-sm theme-text-muted">Nada apuntado en ${mes.nombre}${filtro ? ` en ${FinanzasCore.NOMBRES[filtro]}` : ''}.</p>`}`
           : html`<p class="p-4 rounded-2xl theme-card-subtle border theme-border text-sm theme-text-muted">Escribe el concepto y el importe: «café 65», «gasté 1.200 en renta», «ayer uber 120». O toca una categoría y escribe solo el importe. Para un ingreso, «cobré 15,000 sueldo» o «+ Ingreso». También vale desde Soltar con «gasté…» o «cobré…».</p>`}
         ${listaFijos}
+        ${bloqueAnalisis}
         <details class="p-3.5 rounded-2xl theme-card-subtle border theme-border text-sm">
           <summary class="cursor-pointer font-semibold min-h-[44px] flex items-center">⚙️ Ajustes de Finanzas</summary>
           <div class="space-y-3 mt-3">
@@ -658,6 +963,14 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
               <span>Tope del mes<span class="block text-[11px] theme-text-muted">Opcional. Una barra con lo que queda y un aviso suave al 80 %.</span></span>
               <input type="text" inputmode="decimal" value="${ajustes.tope ? String(ajustes.tope) : ''}" placeholder="sin tope" data-on-change="${accion('setAjusteFinanzas', 'tope', '$value')}" aria-label="Tope de gasto del mes" class="w-28 min-h-[44px] px-2 rounded-xl bg-transparent border theme-border font-mono" />
             </label>
+            <div>
+              <p>Presupuesto por categoría<span class="block text-[11px] theme-text-muted">Opcional. Pon solo los que quieras vigilar; la barra de cada categoría muestra lo que queda.</span></p>
+              <div class="grid grid-cols-2 gap-2 mt-2">
+                ${FinanzasCore.CATEGORIA_IDS.map(c => html`
+                  <label class="flex items-center gap-2 text-xs"><span class="flex-1 min-w-0 truncate">${FinanzasCore.ICONOS[c]} ${FinanzasCore.NOMBRES[c]}</span>
+                    <input type="text" inputmode="decimal" value="${ajustes.presupuestos[c] ? String(ajustes.presupuestos[c]) : ''}" placeholder="—" data-on-change="${accion('setPresupuestoFinanzas', c, '$value')}" aria-label="Presupuesto del mes para ${FinanzasCore.NOMBRES[c]}" class="w-24 min-h-[44px] px-2 rounded-xl bg-transparent border theme-border font-mono" /></label>`)}
+              </div>
+            </div>
             <label class="flex items-center justify-between gap-3">
               <span>Preguntar «¿impulso o necesidad?» desde</span>
               <input type="number" min="1" step="1" inputmode="numeric" value="${String(ajustes.gastoAlto || FinanzasCore.umbralPorDefecto(ajustes.moneda))}" data-on-change="${accion('setAjusteFinanzas', 'gastoAlto', '$value')}" aria-label="Importe a partir del cual preguntar" class="w-28 min-h-[44px] px-2 rounded-xl bg-transparent border theme-border font-mono" />
@@ -675,7 +988,7 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
   // Guarda los ajustes como documento sincronizado (colección «finance»)
   setAjusteFinanzas(clave, valor) {
     const actual = this.finanzasAjustes();
-    const doc = { id: FinanzasCore.AJUSTES_ID, tipo: 'ajustes', moneda: actual.moneda, gastoAlto: actual.gastoAlto, gastosNexus: actual.gastosNexus, tope: actual.tope };
+    const doc = { id: FinanzasCore.AJUSTES_ID, tipo: 'ajustes', moneda: actual.moneda, gastoAlto: actual.gastoAlto, gastosNexus: actual.gastosNexus, tope: actual.tope, presupuestos: actual.presupuestos };
     if (clave === 'moneda') doc.moneda = FinanzasCore.setMoneda(valor);
     else if (clave === 'gastoAlto') {
       const n = Math.round(Number(valor));
@@ -686,6 +999,22 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
     } else if (clave === 'gastosNexus') doc.gastosNexus = valor === true;
     else return;
     this.modGuardar('finance', doc);
+    this.render();
+  },
+
+  // Presupuesto de una categoría (vacío = sin presupuesto). Viaja en el documento de ajustes.
+  setPresupuestoFinanzas(categoria, valor) {
+    if (!FinanzasCore.CATEGORIA_IDS.includes(categoria)) return;
+    const actual = this.finanzasAjustes();
+    const presupuestos = { ...actual.presupuestos };
+    const texto = String(valor || '').trim();
+    if (!texto) delete presupuestos[categoria];
+    else {
+      const n = FinanzasCore.soloImporte(texto);
+      if (!n) { this.showToast('Ese presupuesto no vale. Escribe solo el número, p. ej. 3000.'); this.render(); return; }
+      presupuestos[categoria] = n;
+    }
+    this.modGuardar('finance', { id: FinanzasCore.AJUSTES_ID, tipo: 'ajustes', moneda: actual.moneda, gastoAlto: actual.gastoAlto, gastosNexus: actual.gastosNexus, tope: actual.tope, presupuestos });
     this.render();
   },
 
@@ -720,6 +1049,10 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
     this._finFijosAbierto = !this._finFijosAbierto;
   },
 
+  alternarAnalisisFinanzas() {
+    this._finAnalisisAbierto = !this._finAnalisisAbierto;
+  },
+
   // Guarda el gasto y, si es alto, hace la pregunta suave. Siempre se puede deshacer.
   // Devuelve el documento (o null).
   apuntarGasto(datos, opciones = {}) {
@@ -730,9 +1063,12 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
     const alto = !nuevo.ingreso && FinanzasCore.esAlto(nuevo.amount, ajustes.gastoAlto);
     const gasto = alto ? { ...nuevo, askImpulse: true } : nuevo;
     const antes = FinanzasCore.totales(this.modVivos('expenses'), Date.now()).mes;
+    const limiteCat = gasto.ingreso ? null : ajustes.presupuestos[gasto.category];
+    const antesCat = limiteCat ? FinanzasCore.gastadoEnCategoria(this.modVivos('expenses'), Date.now(), gasto.category) : 0;
     this.modGuardar('expenses', gasto);
     const despues = FinanzasCore.totales(this.modVivos('expenses'), Date.now()).mes;
     const cruce = FinanzasCore.cruceDeTope(antes, despues, ajustes.tope);
+    const cruceCat = limiteCat ? FinanzasCore.cruceDeTope(antesCat, FinanzasCore.gastadoEnCategoria(this.modVivos('expenses'), Date.now(), gasto.category), limiteCat) : 0;
     if (String(this.currentView || '').startsWith('mod-')) this.render();
     if (opciones.silent) return gasto;
     if (gasto.ingreso) {
@@ -740,7 +1076,9 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
       return gasto;
     }
     const cuando = datos.diasAtras === 1 ? ' (ayer)' : datos.diasAtras > 1 ? ` (hace ${datos.diasAtras} días)` : '';
-    const aviso = cruce === 100 ? ' · Llegaste al tope del mes' : cruce === 80 ? ' · Llevas el 80 % del tope del mes' : '';
+    const nombreCat = FinanzasCore.NOMBRES[gasto.category] || gasto.category;
+    const aviso = cruce === 100 ? ' · Llegaste al tope del mes' : cruce === 80 ? ' · Llevas el 80 % del tope del mes'
+      : cruceCat === 100 ? ` · Llegaste al presupuesto de ${nombreCat}` : cruceCat === 80 ? ` · Llevas el 80 % del presupuesto de ${nombreCat}` : '';
     // La pregunta de impulso se queda en la fila; el toast solo deja deshacer un error («café 6500»)
     this.showToast(`💸 ${FinanzasCore.dinero(gasto.amount)} · ${gasto.note}${cuando}${aviso}`, () => this.borrarGasto(gasto.id, true), 'Deshacer');
     return gasto;
@@ -844,35 +1182,82 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
     this.showToast(`Gasto quitado: ${gasto.note}`, () => { this.modGuardar('expenses', { ...gasto, deleted: false }); this.render(); }, 'Deshacer');
   },
 
-  // ---------------- Gastos fijos ----------------
+  // ---------------- Pagos fijos y suscripciones ----------------
+  // Crea uno nuevo o guarda el que se está editando (mismo id: los gastos ya apuntados siguen ligados)
   crearGastoFijo(ev) {
     if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
     const valor = campo => /** @type {HTMLInputElement|null} */ (document.getElementById(campo))?.value || '';
-    const fijo = FinanzasCore.crearFijo({ note: valor('fijo-nota'), amount: FinanzasCore.soloImporte(valor('fijo-importe')), dia: valor('fijo-dia') });
+    const previo = this._fijoEditando ? this.modDocs('finance').find(d => d && d.id === this._fijoEditando && !d.deleted) : null;
+    const fijo = FinanzasCore.crearFijo({
+      id: previo ? previo.id : undefined, createdAt: previo ? previo.createdAt : undefined, category: previo ? previo.category : undefined,
+      note: valor('fijo-nota'), amount: FinanzasCore.soloImporte(valor('fijo-importe')), fecha: valor('fijo-fecha'),
+      cada: valor('fijo-cada'), auto: valor('fijo-auto') !== 'no', avisoDias: valor('fijo-aviso'), fin: valor('fijo-fin')
+    });
     if (!fijo) {
-      this.showToast('Pon el concepto, el importe y el día del mes (1 a 31).');
+      this.showToast('Pon el concepto, el importe y la fecha del próximo cobro.');
+      return;
+    }
+    // Al cambiar el día o la periodicidad, lo de antes de hoy no se apunta solo con la fecha nueva
+    if (previo && (previo.dia !== fijo.dia || (previo.cada || 1) !== fijo.cada || previo.inicio !== fijo.inicio)) fijo.desde = FinanzasCore.claveDia(Date.now());
+    else if (previo && previo.desde) fijo.desde = previo.desde;
+    if (fijo.fin && fijo.fin < FinanzasCore.claveDia(Date.now()) && !previo) {
+      this.showToast('La fecha de fin ya pasó. Déjala vacía si sigue activo.');
       return;
     }
     this.finanzasPreparar();
     this.modGuardar('finance', fijo);
     this._finFijosAbierto = true;
+    this._fijoEditando = null;
+    this.programarAvisosFinanzas();
     this.render();
-    // Si el día de cobro de este mes ya pasó, se ofrece apuntarlo también (quizá ya se pagó)
-    const pasado = FinanzasCore.cobroPasadoDelMes(fijo, Date.now());
+    const cuando = FinanzasCore.describirFijo(fijo).split(' · ')[0].toLowerCase();
+    if (previo) {
+      this.showToast(`🔁 ${fijo.note} actualizado.`, () => { this.modGuardar('finance', previo); this.programarAvisosFinanzas(); this.render(); }, 'Deshacer');
+      return;
+    }
+    // Si el cobro de este mes ya pasó, se ofrece apuntarlo también (quizá ya se pagó)
+    const pasado = fijo.auto === false ? null : FinanzasCore.cobroPasadoDelMes(fijo, Date.now());
+    const texto = fijo.auto === false ? `🔁 ${fijo.note}: ${cuando}. Te lo recordaré en «Por pagar».` : `🔁 ${fijo.note}: se apuntará solo (${cuando}).`;
     if (pasado && !this.modDocs('expenses').some(g => g.id === pasado.id)) {
-      this.showToast(`🔁 ${fijo.note}: se apuntará solo cada día ${fijo.dia}.`, () => {
-        this.modGuardar('expenses', { ...pasado, fijoId: fijo.id });
+      this.showToast(texto, () => {
+        this.modGuardar('expenses', pasado);
         this.render();
       }, 'Apuntar el de este mes');
-    } else this.showToast(`🔁 ${fijo.note}: se apuntará solo cada día ${fijo.dia}.`);
+    } else this.showToast(texto);
+  },
+
+  editarGastoFijo(id) {
+    this._fijoEditando = this._fijoEditando === id ? null : id;
+    this._finFijosAbierto = true;
+    this.render();
+    if (this._fijoEditando) setTimeout(() => document.getElementById('fijo-importe')?.focus(), 30);
+  },
+
+  cancelarEdicionFijo() {
+    this._fijoEditando = null;
+    this.render();
+  },
+
+  // «Ya lo pagué» de un pago que hago yo: lo apunta como gasto de hoy (id del cobro: no se duplica)
+  pagarFijo(fijoId, gastoId) {
+    const fijo = this.modDocs('finance').find(d => d && d.id === fijoId && !d.deleted);
+    if (!fijo) return;
+    const gasto = FinanzasCore.pagoDeFijo(fijo, gastoId, Date.now());
+    if (!gasto) return;
+    this.modGuardar('expenses', gasto);
+    this.programarAvisosFinanzas();
+    this.render();
+    this.showToast(`✅ Pagado: ${fijo.note} · ${FinanzasCore.dinero(gasto.amount)}`, () => this.borrarGasto(gasto.id, true), 'Deshacer');
   },
 
   borrarGastoFijo(id) {
     const fijo = this.modDocs('finance').find(d => d && d.id === id && !d.deleted);
     if (!fijo) return;
     this.modBorrar('finance', id);
+    if (this._fijoEditando === id) this._fijoEditando = null;
+    this.programarAvisosFinanzas();
     this.render();
-    // Los gastos ya apuntados se quedan: solo deja de apuntarse en adelante
-    this.showToast(`${fijo.note} ya no se apuntará solo. Lo ya apuntado se queda.`, () => { this.modGuardar('finance', { ...fijo, deleted: false }); this.render(); }, 'Deshacer');
+    // Los gastos ya apuntados se quedan: solo deja de apuntarse y de avisar en adelante
+    this.showToast(`${fijo.note} quitado. Lo ya apuntado se queda.`, () => { this.modGuardar('finance', { ...fijo, deleted: false }); this.programarAvisosFinanzas(); this.render(); }, 'Deshacer');
   },
 });
