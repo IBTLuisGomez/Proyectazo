@@ -415,6 +415,14 @@
     .fade-enter { animation: fadeIn 0.16s cubic-bezier(0.16, 1, 0.3, 1); }
     @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
     
+    /* Con el editor de notas abierto, lo de detrás deja de animarse: si no, la pantalla se recompone
+       en cada fotograma y el teclado va con retraso en móviles modestos */
+    body.editor-abierto > :not(#nota-editor), body.editor-abierto > :not(#nota-editor) * { animation-play-state: paused !important; }
+    /* Lienzo a pantalla completa: ocupa toda la ventana, por encima de la cabecera y la barra de abajo */
+    #freeform-canvas-container.lienzo-completo { position: fixed; inset: 0; z-index: 60; min-height: 0 !important; border-radius: 0; border-width: 0; overflow: auto; overscroll-behavior: contain; background-color: #070b16; }
+    body.lienzo-completo { overflow: hidden; }
+    body.lienzo-completo header, body.lienzo-completo #mobile-nav-shell, body.lienzo-completo #universal-nexus-fab { visibility: hidden; }
+
     /* Drag and drop states */
     .drag-over { border-color: #10b981 !important; background-color: rgba(16, 185, 129, 0.12) !important; }
     .card-dragging { opacity: 0.35; transform: scale(0.97); }
@@ -2191,7 +2199,7 @@
               <span>🗑️</span> Eliminar Pensamiento
             </button>
             <div class="flex items-center gap-2 ml-auto">
-              <button type="button" data-on-click='["closeModal", "modal-edit-thought"]' class="px-4 py-2 rounded-xl text-xs font-semibold theme-text-muted hover:brightness-110">
+              <button type="button" data-on-click='["descartarEdicionPensamiento"]' class="px-4 py-2 rounded-xl text-xs font-semibold theme-text-muted hover:brightness-110">
                 Cancelar
               </button>
               <button type="submit" class="px-5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold shadow-md shadow-cyan-500/20 active:scale-95 transition">

@@ -414,6 +414,7 @@ defineAppMethods({
       }
     }
     document.getElementById('nota-editor')?.remove();
+    document.body.classList.remove('editor-abierto');
     const nota = id ? this.buscarNota(id) : null;
     // Como en Keep: una nota que se abre y se cierra vacía no se guarda
     // Los pendientes que se dejaron vacíos (Enter sin escribir) no se guardan
@@ -447,13 +448,16 @@ defineAppMethods({
     if (!nota) {
       this.notaAbiertaId = null;
       document.getElementById('nota-editor')?.remove();
+      document.body.classList.remove('editor-abierto');
       return;
     }
     let overlay = document.getElementById('nota-editor');
     if (!overlay) {
       overlay = document.createElement('div');
       overlay.id = 'nota-editor'; // sin el prefijo "modal-": closeAllModals() lo escondería sin guardar
-      overlay.className = 'fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm sm:p-4';
+      // Sin desenfoque de fondo: con las animaciones de detrás obligaba a recomponer la pantalla en cada
+      // fotograma y el teclado iba con retraso en móviles modestos
+      overlay.className = 'fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 sm:p-4';
       overlay.setAttribute('role', 'dialog');
       overlay.setAttribute('aria-modal', 'true');
       overlay.setAttribute('aria-label', 'Editar lista o nota');
@@ -467,6 +471,7 @@ defineAppMethods({
       // Reordenar pendientes: mantener pulsada el asa ⋮⋮ y arrastrar (ratón o dedo)
       overlay.addEventListener('pointerdown', ev => this.empezarArrastreItem(ev));
       document.body.appendChild(overlay);
+      document.body.classList.add('editor-abierto');
       if (!this._notaPopstate) {
         // Botón atrás de Android: cierra el editor
         this._notaPopstate = () => {
@@ -525,7 +530,7 @@ defineAppMethods({
             class="h-10 w-10 shrink-0 rounded-full hover:bg-slate-500/20 transition ${nota.pinned ? '' : 'opacity-60'}">${nota.pinned ? '📌' : '📍'}</button>
         </div>
 
-        <div class="flex-1 overflow-y-auto px-4 py-2">
+        <div class="flex-1 min-h-0 overflow-y-auto px-4 py-2 flex flex-col">
           ${esLista ? html`
             <div id="nota-pendientes">${pendientes.map(item => fila(item, pendientes.length > 1))}</div>
             <div class="flex items-center gap-2.5 py-1">
@@ -550,7 +555,7 @@ defineAppMethods({
           ` : html`
             <textarea id="nota-editor-texto" rows="8" maxlength="20000" placeholder="Escribe una nota…"
               data-on-input="${accion('setNotaTexto', id, '$value')}"
-              class="w-full bg-transparent text-sm leading-relaxed outline-none resize-none">${nota.text || ''}</textarea>`}
+              class="nota-texto w-full flex-1 min-h-[13rem] bg-transparent text-sm leading-relaxed outline-none resize-none">${nota.text || ''}</textarea>`}
         </div>
 
         <div id="nota-editor-ajustes" class="px-4 pt-2 pb-4 border-t theme-border space-y-2">
@@ -576,8 +581,9 @@ defineAppMethods({
           <div class="flex items-center gap-1">
             <button type="button" data-on-click="${accion('alternarNotaMas')}" aria-expanded="${String(mas)}"
               class="min-h-[40px] px-3 rounded-xl text-xs font-semibold opacity-80 hover:opacity-100 hover:bg-slate-500/20 transition">${mas ? '▴ Menos opciones' : '▾ Más opciones'}</button>
+            <span class="ml-auto text-[11px] opacity-60" title="Lo que escribes se guarda mientras escribes: no hace falta pulsar Listo">✓ Se guarda solo</span>
             <button type="button" data-on-click="${accion('cerrarNota')}"
-              class="ml-auto min-h-[40px] px-5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-sm font-bold transition">Listo</button>
+              class="min-h-[40px] px-5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-sm font-bold transition">Listo</button>
           </div>
         </div>
       </div>`;

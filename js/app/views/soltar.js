@@ -78,7 +78,7 @@ defineAppMethods({
 
           <!-- CAPTURA ÚNICA: UN SOLO CAMPO Y EL ORBE (SIN ELEGIR COLOR ANTES) -->
           <div class="relative z-20 w-full max-w-xl mx-auto my-2 p-2 rounded-2xl bg-slate-900/95 border border-slate-700/80 shadow-2xl flex items-center gap-2">
-            <input type="text" id="soltar-input" placeholder="${this.placeholderSoltar()}" aria-label="Lo que tienes en la cabeza" 
+            <input type="text" id="soltar-input" placeholder="${this.placeholderSoltar()}" aria-label="Lo que tienes en la cabeza" data-borrador="soltar"
               data-on-enter="${accion('quickSoltar')}" autocomplete="off" enterkeyhint="send"
               style="color:#f8fafc;caret-color:#22d3ee;-webkit-text-fill-color:#f8fafc;"
               class="flex-1 min-w-0 min-h-[44px] bg-transparent px-3 py-2 text-sm text-white placeholder-slate-400 focus:outline-none" />
@@ -129,6 +129,8 @@ defineAppMethods({
 
     setTimeout(() => {
       const inp = document.getElementById('soltar-input');
+      // Lo que se quedó escrito sin soltar (se cerró la app, se fue a otra pantalla) vuelve al campo
+      if (inp && typeof HBBorradores !== 'undefined') HBBorradores.restaurar(inp);
       if (inp) this.mantenerVisibleAlEscribir(inp);
       if (inp && !('ontouchstart' in window)) inp.focus();
       this.instalarMenusPensamiento();
@@ -156,6 +158,7 @@ defineAppMethods({
     if (!inp || !inp.value.trim()) return;
     const text = inp.value.trim();
     inp.value = '';
+    if (typeof HBBorradores !== 'undefined') HBBorradores.borrar('soltar');
     this.captureThought(text, { source: 'soltar', category: this.tomarColorCaptura() });
     if (this.shaderEngine) this.shaderEngine.pulseShockwave();
     this.triggerDopamineReward();

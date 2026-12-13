@@ -346,7 +346,19 @@ defineAppMethods({
     if (!item) return;
 
     document.getElementById('edit-thought-id').value = item.id;
-    document.getElementById('edit-thought-content').value = item.content || '';
+    const contenido = document.getElementById('edit-thought-content');
+    contenido.value = item.content || '';
+    // Borrador de lo que se estaba cambiando (no para lo del Baúl: no se guarda nada en claro)
+    contenido.removeAttribute('data-borrador');
+    if (!item.inBaul && typeof HBBorradores !== 'undefined') {
+      const clave = `pensamiento:${item.id}`;
+      contenido.setAttribute('data-borrador', clave);
+      const borrador = HBBorradores.leer(clave);
+      if (borrador && borrador !== contenido.value) {
+        contenido.value = borrador;
+        this.showToast('✍️ Recuperé lo que estabas cambiando sin guardar.');
+      } else if (borrador) HBBorradores.borrar(clave);
+    }
     document.getElementById('edit-thought-category').value = item.category || 'humo_general';
     document.getElementById('edit-thought-weight').value = item.cognitiveWeight || 'medio';
     document.getElementById('edit-thought-contact').value = item.contactName || '';
@@ -371,6 +383,7 @@ defineAppMethods({
     if (!content) return;
 
     const item = this.getPensaderoItem(id);
+    if (typeof HBBorradores !== 'undefined') HBBorradores.borrar(`pensamiento:${id}`);
     if (item) {
       item.content = content;
       item.category = category;
@@ -388,9 +401,17 @@ defineAppMethods({
     }
   },
 
+  // «Cancelar» descarta lo cambiado; cerrar con ✕, Esc o tocando fuera lo guarda como borrador
+  descartarEdicionPensamiento() {
+    const id = document.getElementById('edit-thought-id').value;
+    if (id && typeof HBBorradores !== 'undefined') HBBorradores.borrar(`pensamiento:${id}`);
+    this.closeModal('modal-edit-thought');
+  },
+
   deletePensaderoFromEditModal() {
     const id = document.getElementById('edit-thought-id').value;
     if (!id) return;
+    if (typeof HBBorradores !== 'undefined') HBBorradores.borrar(`pensamiento:${id}`);
     this.closeModal('modal-edit-thought');
     this.deletePensaderoItem(id);
   },
