@@ -1043,3 +1043,14 @@ def test_notas_tope_cuenta_solo_vivos_papelera_y_vacios(api):
     todas = {n["id"]: n for n in api.call("GET", "/api/sync")[1]["notas"]}
     assert todas["n5"]["trashedAt"] and todas["n5"]["items"]
     assert todas["n6"]["deleted"] is True and todas["n6"]["items"] == [] and todas["n6"]["title"] == ""
+
+
+def test_color_libre_en_notas_y_postits():
+    from server.store import clean_nota, clean_lienzo
+    base = {"id": "nc", "kind": "nota", "createdAt": "2026-01-01T10:00:00Z", "updatedAt": "2026-01-01T10:00:00Z"}
+    assert clean_nota({**base, "color": "#a1b2c3"})["color"] == "#a1b2c3"
+    assert clean_nota({**base, "color": "menta"})["color"] == "menta"
+    for malo in ("#a1b2c3\n", "#ABC", "red;", "#a1b2c3; x", None, 5):
+        assert clean_nota({**base, "color": malo})["color"] == "ninguno"
+    doc = clean_lienzo({"id": "lienzo", "notes": [{"id": "p1", "color": "#123456"}, {"id": "p2", "color": "url(x)"}]})
+    assert doc["notes"][0]["color"] == "#123456" and "color" not in doc["notes"][1]
