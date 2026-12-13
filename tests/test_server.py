@@ -247,6 +247,23 @@ def test_sync_no_resucita_lo_borrado_en_otro_dispositivo(api):
     assert data["projects"] == [] and data["deleted"]["projects"] == ["pr1"]
 
 
+def test_alta_retrasada_tras_borrar_no_resucita_el_pensamiento(api):
+    api.login()
+    assert api.call("DELETE", "/api/pensadero/tarde-1")[0] == 204  # el borrado llega antes que el alta
+    api.call("POST", "/api/pensadero", {"id": "tarde-1", "content": "idea"})
+    data = api.call("GET", "/api/sync")[1]
+    assert data["pensadero"] == [] and "tarde-1" in data["deleted"]["pensadero"]
+
+
+def test_alta_de_pensamiento_guarda_aviso_y_luego(api):
+    api.login()
+    item = api.call("POST", "/api/pensadero", {"id": "f1", "content": "llamar", "dueAt": "2026-05-01T17:00:00.000Z",
+                                               "hibernatedUntil": 1893456000000, "source": "voz", "dueAtMalo": 1})[1]
+    assert item["dueAt"].startswith("2026-05-01T17:00") and item["hibernatedUntil"] == 1893456000000
+    assert item["source"] == "voz" and "dueAtMalo" not in item
+    assert "dueAt" not in api.call("POST", "/api/pensadero", {"id": "f2", "content": "x", "dueAt": "no es fecha"})[1]
+
+
 def test_push_un_aviso_por_tarea_y_envio(api):
     api.login()
     assert api.call("GET", "/api/push/public-key")[1]["devices"] == 0
