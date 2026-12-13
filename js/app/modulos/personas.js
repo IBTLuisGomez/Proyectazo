@@ -299,6 +299,7 @@ const MESES_PERSONAS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', '
               <p class="font-semibold text-sm truncate">${p.name}</p>
               <p class="text-xs theme-text-muted">${datos}</p>
             </div>
+            ${raw(this.botonFavorito ? this.botonFavorito('persona', p.id, 'w-11 h-11') : '')}
             <button type="button" data-on-click="${accion('editarPersona', editando === p ? null : p.id)}" class="w-11 h-11 shrink-0 rounded-xl theme-text-muted hover:brightness-125 text-sm" aria-label="${editando === p ? 'Cerrar edición' : `Editar a ${p.name}`}" aria-expanded="${editando === p ? 'true' : 'false'}" title="Editar">✏️</button>
           </div>
           ${cumple ? html`<span class="inline-block px-2 py-0.5 rounded-full text-xs ${faltan !== null && faltan <= PersonasCore.AVISO_CUMPLE_DIAS ? 'bg-amber-500/15 text-amber-300' : 'theme-card-subtle theme-text-muted'}">${cumple}</span>` : ''}

@@ -528,6 +528,7 @@ defineAppMethods({
             class="flex-1 min-w-0 min-h-[44px] bg-transparent font-display font-bold text-lg outline-none">
           <button type="button" data-on-click="${accion('alternarNotaCompleta')}" title="${completa ? 'Volver al tamaño normal' : 'Pantalla completa'}" aria-label="${completa ? 'Volver al tamaño normal' : 'Pantalla completa'}" aria-pressed="${String(completa)}"
             class="h-10 w-10 shrink-0 rounded-full hover:bg-slate-500/20 transition opacity-70 hover:opacity-100">${completa ? '🗗' : '⛶'}</button>
+          ${nota.inBaul || typeof this.botonFavorito !== 'function' ? '' : raw(this.botonFavorito('nota', id))}
           <button type="button" data-on-click="${accion('fijarNota', id)}" title="${nota.pinned ? 'Dejar de fijar' : 'Fijar arriba'}" aria-label="${nota.pinned ? 'Dejar de fijar' : 'Fijar arriba'}"
             class="h-10 w-10 shrink-0 rounded-full hover:bg-slate-500/20 transition ${nota.pinned ? '' : 'opacity-60'}">${nota.pinned ? '📌' : '📍'}</button>
         </div>

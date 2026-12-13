@@ -410,6 +410,7 @@ const fechaCorta = clave => {
               <p class="font-semibold text-sm truncate">${h.emoji} ${h.name}</p>
               <p class="text-[11px] theme-text-muted">${detalle}</p>
             </div>
+            ${raw(this.botonFavorito ? this.botonFavorito('habito', h.id, 'w-11 h-11') : '')}
             <button type="button" data-on-click="${accion('editarHabito', h.id)}" class="${btnChico}" aria-label="Editar ${h.name}" title="Editar, pausar o quitar">✏️</button>
           </div>
           <div class="flex items-end gap-1">

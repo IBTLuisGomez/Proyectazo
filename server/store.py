@@ -317,7 +317,7 @@ def merge_nota(existing, incoming):
 # ---------------- Módulos opcionales (la misma regla que js/modulos-core.js) ----------------
 # Hábitos, personas, gastos y energía del día: documentos JSON por colección. El servidor no
 # interpreta su contenido; solo los guarda por cuenta y los mezcla entre dispositivos.
-MODULO_KINDS = ("habits", "people", "expenses", "energy", "events", "lienzo", "finance")
+MODULO_KINDS = ("habits", "people", "expenses", "energy", "events", "lienzo", "finance", "favorites")
 # El Lienzo es un solo documento con el dibujo (JPEG reducido) y los post-it
 LIENZO_DOC_MAX = 900_000
 LIENZO_NOTAS_MAX, LIENZO_NOTA_TEXTO_MAX = 40, 1000
@@ -400,6 +400,37 @@ def clean_finanzas(doc):
     }
 
 
+FAVORITO_TIPOS = ("nota", "proyecto", "tarea", "persona", "habito", "evento", "vista", "enlace")  # js/app/modulos/favoritos.js
+FAVORITO_VISTAS = ("soltar", "ahora", "hacer", "notas", "hoy", "freeform", "bitacora", "mod-habitos", "mod-personas",
+                   "mod-finanzas", "mod-agenda", "mas")
+
+
+def clean_favorito(doc):
+    """Colección «favorites» (js/app/modulos/favoritos.js): acceso rápido con icono y color."""
+    tipo = doc.get("tipo")
+    if tipo not in FAVORITO_TIPOS:
+        return None
+    ref = str(doc.get("ref") or "").strip()
+    if tipo == "enlace":
+        ref = ref[:500] if re.fullmatch(r"https?://[^\s<>\"']+", ref) else ""
+    elif tipo == "vista":
+        ref = ref if ref in FAVORITO_VISTAS else ""
+    else:
+        ref = ref[:200]
+    nombre = str(doc.get("nombre") or "").strip()[:60]
+    if not ref or not nombre:
+        return None
+    color = doc.get("color")
+    orden = doc.get("orden")
+    return {
+        "id": doc["id"], "tipo": tipo, "ref": ref, "nombre": nombre,
+        "icono": str(doc.get("icono") or "").strip()[:8] or "⭐",
+        "color": color if isinstance(color, str) and NOTA_COLOR_LIBRE.fullmatch(color) else "",
+        "orden": orden if isinstance(orden, (int, float)) and not isinstance(orden, bool) and orden == orden else 0,
+        "createdAt": doc.get("createdAt"), "updatedAt": doc["updatedAt"],
+    }
+
+
 def clean_modulo_doc(incoming, kind=None):
     """Valida un documento de módulo. Devuelve None si no se puede guardar."""
     if not isinstance(incoming, dict) or _no_id(incoming.get("id")):
@@ -420,6 +451,10 @@ def clean_modulo_doc(incoming, kind=None):
             return None
     if kind == "finance" and not doc.get("deleted"):
         doc = clean_finanzas(doc)
+        if doc is None:
+            return None
+    if kind == "favorites" and not doc.get("deleted"):
+        doc = clean_favorito(doc)
         if doc is None:
             return None
     if kind == "lienzo":
