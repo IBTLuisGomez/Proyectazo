@@ -166,6 +166,8 @@ def _pensadero_limpio(doc):
 
 # ---------------- Notas: limpieza y mezcla (la misma regla que js/notas-core.js) ----------------
 NOTA_TEXT_MAX = 2000
+NOTA_TEXTO_MAX = 100_000  # texto de la nota (hasta un documento largo), como NotasCore.MAX_TEXTO
+NOTA_BLOC_MAX = 40
 NOTA_ITEMS_MAX = 500          # pendientes vivos por lista (las marcas de borrado no cuentan)
 NOTA_MARCA_DIAS = 30          # las marcas de borrado de un pendiente se limpian pasado este tiempo
 NOTA_PAPELERA_DIAS = 7        # una nota en la papelera se borra de verdad pasado este tiempo
@@ -174,7 +176,7 @@ NOTA_COLORES = ("ninguno", "coral", "naranja", "arena", "menta", "cielo", "azul"
 # Lo único que se guarda de una nota: el resto de campos que mande un cliente se descarta.
 NOTA_CAMPOS = ("id", "kind", "title", "text", "color", "pinned", "archived", "deleted", "items", "labels",
                "trashedAt", "projectId", "inBaul", "baulSellado", "baulSal", "ocultoWidget", "createdAt", "updatedAt",
-               "metaAt", "lastActivity", "orden", "avisoAt")
+               "metaAt", "lastActivity", "orden", "avisoAt", "bloc")
 NOTA_REF_TIPOS = ("tarea", "evento", "nota")  # a qué se convirtió una casilla (js/notas-core.js, enlazarItem)
 EPOCH = parse_dt("1970-01-01T00:00:00Z")
 
@@ -246,7 +248,7 @@ def clean_nota(incoming):
     if "ocultoWidget" in doc:  # «No mostrar en el widget» de Android
         doc["ocultoWidget"] = doc["ocultoWidget"] is True
     doc["title"] = str(doc.get("title") or "")[:300]
-    doc["text"] = str(doc.get("text") or "")[:20000]
+    doc["text"] = str(doc.get("text") or "")[:NOTA_TEXTO_MAX]
     doc["kind"] = "nota" if doc.get("kind") == "nota" else "lista"
     for flag in ("pinned", "archived", "deleted"):
         doc[flag] = doc.get(flag) is True
@@ -280,6 +282,9 @@ def clean_nota(incoming):
         orden = doc["orden"]
         ok = isinstance(orden, (int, float)) and not isinstance(orden, bool) and math.isfinite(orden) and abs(orden) < 1e15
         doc["orden"] = orden if ok else None
+    if "bloc" in doc:  # bloc (cuaderno) de la nota; vacío = sin bloc
+        bloc = " ".join(doc["bloc"].split())[:NOTA_BLOC_MAX].strip() if isinstance(doc["bloc"], str) else ""
+        doc["bloc"] = bloc or None
     if "avisoAt" in doc:  # recordatorio de la nota
         aviso = parse_dt(doc["avisoAt"]) if doc["avisoAt"] else None
         doc["avisoAt"] = iso(aviso) if aviso and not doc["deleted"] else None
@@ -311,7 +316,7 @@ def merge_nota(existing, incoming):
     for flag in ("pinned", "archived", "deleted"):
         out[flag] = win.get(flag) is True
     out["trashedAt"] = win.get("trashedAt") or None
-    for campo in ("orden", "avisoAt"):  # la app antigua no los manda: entonces se conserva lo que había
+    for campo in ("orden", "avisoAt", "bloc"):  # la app antigua no los manda: entonces se conserva lo que había
         if campo in win:
             out[campo] = win.get(campo)
         elif campo in lose:

@@ -4,10 +4,11 @@
 // server/store.py (merge_nota) y en el widget de Android (NotasStore.kt): si cambias una, cambia las tres.
 //
 // Nota:  { id, kind: 'lista'|'nota', title, text, color, pinned, archived, deleted, trashedAt, items, createdAt, updatedAt, metaAt,
-//          orden?, avisoAt? }
+//          orden?, avisoAt?, bloc? }
 //   kind      = lo que sale primero en el editor; una nota puede tener texto y casillas a la vez (nota mixta)
 //   trashedAt = en la papelera desde esa fecha (se recupera durante DIAS_PAPELERA; después se borra de verdad)
 //   orden     = posición elegida a mano en el tablero (menor = antes). Sin orden, la más nueva va arriba.
+//   bloc      = nombre del bloc (cuaderno) en el que está; sin bloc = suelta. Una nota está en un bloc como mucho.
 //   avisoAt   = fecha y hora del recordatorio de la nota (aviso push, como los de Agenda y Hábitos); null = sin aviso
 // Item:  { id, text, done, updatedAt, deleted?, ref? }
 //   ref = a qué se convirtió: { tipo: 'tarea'|'evento'|'nota', id, proyecto? } (la casilla se queda y enlaza)
@@ -32,6 +33,8 @@ const NotasCore = (() => {
   const MAX_ITEMS = 500;      // pendientes vivos por lista (las marcas de borrado no cuentan)
   const DIAS_MARCA = 30;      // las marcas de borrado de un pendiente se limpian pasado este tiempo
   const DIAS_PAPELERA = 7;    // lo que está en la papelera se borra de verdad pasado este tiempo
+  const MAX_TEXTO = 100000;   // texto de una nota: hasta un documento largo (server/store.py, NOTA_TEXTO_MAX)
+  const MAX_BLOC = 40;        // largo del nombre de un bloc
   const DIA_MS = 24 * 3600 * 1000;
 
   function tiempo(value) {
@@ -87,7 +90,7 @@ const NotasCore = (() => {
     for (const flag of ['pinned', 'archived', 'deleted']) out[flag] = gana[flag] === true;
     out.trashedAt = gana.trashedAt || null;
     // Un dispositivo con la app antigua no manda estos campos: entonces se conserva lo que había
-    for (const campo of ['orden', 'avisoAt']) {
+    for (const campo of ['orden', 'avisoAt', 'bloc']) {
       if (campo in gana) out[campo] = gana[campo] ?? null;
       else if (campo in pierde) out[campo] = pierde[campo] ?? null;
     }
@@ -229,13 +232,61 @@ const NotasCore = (() => {
     return moverNota(grupo, id, destino.id, delta > 0, now);
   }
 
+  // ---------------- Blocs (cuadernos) ----------------
+  // «Viaje  a Lisboa » → «Viaje a Lisboa». Vacío = sin bloc.
+  function limpiarBloc(valor) {
+    return typeof valor === 'string' ? valor.replace(/\s+/g, ' ').trim().slice(0, MAX_BLOC).trim() : '';
+  }
+
+  const blocDe = n => limpiarBloc(n && n.bloc);
+
+  // Los blocs que tienen alguna nota viva (fuera del Baúl), por orden alfabético
+  function blocs(notas) {
+    return [...new Set((notas || []).filter(n => n && !n.deleted && !n.trashedAt && n.inBaul !== true).map(blocDe).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b));
+  }
+
+  function ponerBloc(n, bloc, now = ahora()) {
+    const limpio = limpiarBloc(bloc);
+    if (blocDe(n) === limpio) return false;
+    n.bloc = limpio || null;
+    n.updatedAt = now;
+    n.metaAt = now;
+    return true;
+  }
+
+  // ---------------- Dividir una nota larga ----------------
+  // Corta el texto en la posición `pos`: lo de antes se queda; lo de después pasa a una nota nueva que va justo
+  // detrás en el tablero, con el mismo color, etiquetas, proyecto y bloc. Si la primera línea es corta, es su título.
+  function dividir(n, pos, now = ahora()) {
+    const texto = String(n && n.text || '');
+    const corte = Math.round(Number(pos));
+    if (!Number.isFinite(corte) || corte <= 0 || corte >= texto.length) return null;
+    const antes = texto.slice(0, corte).replace(/\s+$/, '');
+    const despues = texto.slice(corte).replace(/^\s+/, '');
+    if (!antes.trim() || !despues.trim()) return null;
+    const lineas = despues.split(/\r?\n/);
+    const titulo = lineas.length > 1 && lineas[0].trim().length <= 60 ? lineas[0].replace(/^#+\s*/, '').trim() : '';
+    const nueva = crear({ kind: 'nota', title: titulo, text: titulo ? lineas.slice(1).join('\n').replace(/^\s+/, '') : despues }, now);
+    nueva.color = n.color || 'ninguno';
+    if (Array.isArray(n.labels)) nueva.labels = limpiarEtiquetas(n.labels);
+    if (n.projectId) nueva.projectId = n.projectId;
+    if (blocDe(n)) nueva.bloc = blocDe(n);
+    nueva.orden = claveOrden(n) + 0.5; // justo detrás de la original
+    n.text = antes;
+    n.updatedAt = now;
+    n.metaAt = now;
+    return nueva;
+  }
+
   // Las del Baúl solo se ven con baul: true (y entonces da igual si están archivadas)
-  function visibles(notas, { archivo = false, busqueda = '', etiqueta = '', baul = false, proyecto = '' } = {}) {
+  function visibles(notas, { archivo = false, busqueda = '', etiqueta = '', baul = false, proyecto = '', bloc = '' } = {}) {
     const q = busqueda.trim().toLowerCase();
     return ordenar((notas || []).filter(n => {
       if (!n || n.deleted || n.trashedAt || (n.inBaul === true) !== baul) return false;
       if (!baul && (n.archived === true) !== archivo) return false;
       if (proyecto && n.projectId !== proyecto) return false;
+      if (bloc && blocDe(n) !== bloc) return false;
       if (etiqueta && !etiquetas(n).includes(etiqueta)) return false;
       if (!q) return true;
       return [n.title, n.text, ...etiquetas(n), ...itemsVivos(n).map(i => i.text)].some(t => String(t || '').toLowerCase().includes(q));
@@ -314,6 +365,7 @@ const NotasCore = (() => {
     copia.color = n.color || 'ninguno';
     if (Array.isArray(n.labels)) copia.labels = limpiarEtiquetas(n.labels);
     if (n.projectId) copia.projectId = n.projectId;
+    if (blocDe(n)) copia.bloc = blocDe(n);
     copia.items = itemsVivos(n).filter(i => String(i.text || '').trim())
       .map(i => ({ ...crearItem(i.text, now), done: i.done === true }));
     return copia;
@@ -428,7 +480,7 @@ const NotasCore = (() => {
     const t = String(texto || '').trim();
     if (!t || !n || n.deleted || (n.kind === 'lista' && estaLlena(n))) return false;
     if (n.kind === 'lista') n.items = [...(n.items || []), crearItem(t.slice(0, 2000), now)];
-    else n.text = [n.text, t].filter(Boolean).join('\n').slice(0, 20000);
+    else n.text = [n.text, t].filter(Boolean).join('\n').slice(0, MAX_TEXTO);
     n.updatedAt = now;
     n.metaAt = now;
     return true;
@@ -468,7 +520,8 @@ const NotasCore = (() => {
     moverItem, moverItemUnPuesto, duplicar, marcarBorrado, desmarcarTodo, insertarItemDespues, tiempo, uid, crear, crearItem, mezclar, mezclarListas, itemsVivos, pendientes, hechos,
     limpiarEtiquetas, etiquetas, todasEtiquetas, estaVacia, ordenar, visibles, aLista, aTexto, aplicarOperacion,
     desdePensamiento, anadirTexto, claveOrden, colocarEntre, moverNota, moverNotaUnPuesto, enlazarItem, notaDesdeItem,
-    moverItemANota, resumen, comoTexto, avisoVigente, avisos, DIAS_AVISO
+    moverItemANota, resumen, comoTexto, avisoVigente, avisos, DIAS_AVISO, MAX_TEXTO, MAX_BLOC, limpiarBloc, blocDe, blocs,
+    ponerBloc, dividir
   };
 })();
 

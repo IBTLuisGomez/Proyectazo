@@ -1085,3 +1085,16 @@ def test_notas_mixtas_orden_aviso_y_enlaces(api):
     api.ctx.push.dispatch_due()
     assert len(enviados) == 1
     assert api.call("POST", url, {"prefix": "nota:", "reminders": [{"taskId": "evento:x:0", "title": "a", "sendAt": ahora_ms}]})[0] == 400
+
+
+def test_notas_blocs_y_texto_largo(api):
+    api.login()
+    largo = "palabra " * 12_000  # ~96.000 caracteres: un documento largo cabe entero
+    nota = _lista(id="n20", kind="nota", items=[], text=largo, bloc="  Viaje   a Lisboa ")
+    guardada = next(n for n in api.call("POST", "/api/sync", {"notas": [nota]})[1]["notas"] if n["id"] == "n20")
+    assert guardada["text"] == largo and guardada["bloc"] == "Viaje a Lisboa"
+    antigua = _lista(id="n20", kind="nota", items=[], text="corto", metaAt=T2, updatedAt=T2)
+    guardada = next(n for n in api.call("POST", "/api/sync", {"notas": [antigua]})[1]["notas"] if n["id"] == "n20")
+    assert guardada["bloc"] == "Viaje a Lisboa", "la app antigua no borra el bloc"
+    fuera = _lista(id="n20", kind="nota", items=[], text="corto", metaAt=T3, updatedAt=T3, bloc="")
+    assert next(n for n in api.call("POST", "/api/sync", {"notas": [fuera]})[1]["notas"] if n["id"] == "n20")["bloc"] is None

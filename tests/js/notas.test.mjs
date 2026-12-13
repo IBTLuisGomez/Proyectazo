@@ -317,3 +317,39 @@ test('avisos de notas: solo los próximos 30 días, ni archivadas, ni papelera, 
   assert.equal(avisos[0].title, '📝 Compras');
   assert.match(avisos[0].body, /2 pendientes/);
 });
+
+test('blocs: limpiar el nombre, lista de blocs, filtrar, mover y la copia se queda en su bloc', () => {
+  assert.equal(NotasCore.limpiarBloc('  Viaje   a Lisboa '), 'Viaje a Lisboa');
+  assert.equal(NotasCore.limpiarBloc(7), '');
+  const a = lista({ id: 'a1', bloc: 'Viaje' });
+  const b = lista({ id: 'b1', bloc: 'Curso' });
+  const c = lista({ id: 'c1' });
+  const d = lista({ id: 'd1', bloc: 'Secreto', inBaul: true });
+  assert.deepEqual(NotasCore.blocs([a, b, c, d]), ['Curso', 'Viaje'], 'los del Baúl no salen');
+  assert.deepEqual(NotasCore.visibles([a, b, c], { bloc: 'Viaje' }).map(n => n.id), ['a1']);
+  assert.equal(NotasCore.visibles([a, b, c]).length, 3, '«Todas» las enseña todas');
+  assert.equal(NotasCore.ponerBloc(c, 'Viaje', T3), true);
+  assert.equal(c.metaAt, T3);
+  assert.equal(NotasCore.ponerBloc(c, ' viaje '.trim().replace('v', 'V'), T3), false, 'el mismo bloc no cambia nada');
+  assert.equal(NotasCore.duplicar(a).bloc, 'Viaje');
+  NotasCore.ponerBloc(a, '', T3);
+  assert.equal(a.bloc, null);
+  // La app antigua sin el campo no lo borra al mezclar
+  assert.equal(NotasCore.mezclar(lista({ bloc: 'Curso' }), lista({ title: 'X', metaAt: T3, updatedAt: T3 })).bloc, 'Curso');
+});
+
+test('dividir: corta en el cursor, la nueva va justo detrás con su título y lo mismo que la original', () => {
+  const n = lista({ kind: 'nota', items: [], title: 'Apuntes', text: 'Tema 1\nIntro.\n\n# Tema 2\nMás cosas.', color: 'menta', labels: ['curso'], bloc: 'Curso' });
+  const pos = n.text.indexOf('# Tema 2');
+  const nueva = NotasCore.dividir(n, pos, T3);
+  assert.equal(n.text, 'Tema 1\nIntro.');
+  assert.equal(nueva.title, 'Tema 2');
+  assert.equal(nueva.text, 'Más cosas.');
+  assert.equal(nueva.color, 'menta');
+  assert.deepEqual(nueva.labels, ['curso']);
+  assert.equal(nueva.bloc, 'Curso');
+  assert.deepEqual(NotasCore.ordenar([nueva, lista({ id: 'z', createdAt: T2 }), n]).map(x => x.id), ['z', 'n1', nueva.id]);
+  assert.equal(NotasCore.dividir(n, 0), null, 'al principio no corta');
+  assert.equal(NotasCore.dividir(n, n.text.length), null, 'al final no corta');
+  assert.equal(NotasCore.MAX_TEXTO, 100000);
+});
