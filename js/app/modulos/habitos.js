@@ -4,17 +4,22 @@
 // lo hecho y nunca lo que falta, y un hábito pendiente es como mucho una sugerencia en «Ahora».
 // Documento (colección «habits»): { id, name, emoji, days: [0-6] (vacío = todos los días),
 //   perWeek: 0-6 (0 = días fijos; N = N veces por semana, cualquier día; entonces days = []),
-//   time: 'HH:MM' | '' (avisar a esa hora), med: true si es medicación (el aviso se repite a los
-//   30 min hasta confirmar), discreet: true si el aviso no lleva el nombre (por defecto en medicación),
+//   times: ['HH:MM', …] horas de aviso del día (vacío = sin aviso; varias = varias tomas),
+//   time: la primera de `times` (la leen el widget Android y los clientes anteriores),
+//   med: true si es medicación (cada aviso se repite a los 30 min hasta confirmar),
+//   discreet: true si el aviso no lleva el nombre (por defecto en medicación),
 //   pause: { from, to } 'AAAA-MM-DD' (en pausa: no se sugiere, no avisa y no rompe la racha),
-//   marks: { 'AAAA-MM-DD': { done, at } }, createdAt, updatedAt, deleted? }
-// Dos tomas al día son dos hábitos: cada una se confirma por separado.
+//   marks: { 'AAAA-MM-DD': { done, at }, 'AAAA-MM-DD@HH:MM': { done, at } }, createdAt, updatedAt, deleted? }
+// Con varias horas, cada toma se marca aparte (clave «día@hora») y el día queda hecho al completarlas
+// todas. Van como claves propias de `marks` para que la mezcla entre dispositivos (una a una) no pierda
+// ninguna. La marca del día, si es más reciente que las tomas, manda (así funciona «marcar el día entero»).
 const HabitosCore = (() => {
   const DIA = 24 * 60 * 60000;
   const MAX_NOMBRE = 80;
   const DIAS_GUARDADOS = 400;
   const DIAS_ATRAS = 2;          // se puede marcar hoy, ayer y anteayer («se me olvidó apuntarlo»)
   const MAX_AVISOS = 480;        // el servidor acepta 500 por lote
+  const MAX_HORAS = 8;           // tomas por día
   const LETRAS = ['D', 'L', 'M', 'X', 'J', 'V', 'S']; // getDay(): 0 = domingo
 
   function claveDia(ms) {
@@ -53,15 +58,26 @@ const HabitosCore = (() => {
 
   const esClave = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
 
+  // Horas del día sin repetir y en orden (como mucho MAX_HORAS)
+  function limpiarHoras(values) {
+    const lista = Array.isArray(values) ? values : [values];
+    return [...new Set(lista.map(limpiarHora).filter(Boolean))].sort().slice(0, MAX_HORAS);
+  }
+
+  // Horas de un hábito (documentos viejos solo tienen `time`)
+  const horas = habito => limpiarHoras(habito && Array.isArray(habito.times) && habito.times.length ? habito.times : habito && habito.time);
+  const claveToma = (clave, hora) => `${clave}@${hora}`;
+
   function crear(datos = {}, ahoraIso = new Date().toISOString()) {
     const name = String(datos.name || '').trim().slice(0, MAX_NOMBRE);
     if (!name) return null;
-    const time = limpiarHora(datos.time);
+    const times = limpiarHoras(Array.isArray(datos.times) ? datos.times : datos.time);
+    const time = times[0] || '';
     const med = datos.med === true && !!time;
     const perWeek = limpiarVeces(datos.perWeek);
     const out = {
       id: datos.id || nuevoId(), name, emoji: String(datos.emoji || '🌱').trim().slice(0, 8) || '🌱',
-      days: perWeek ? [] : limpiarDias(datos.days), time, med, marks: {}, createdAt: ahoraIso, updatedAt: ahoraIso
+      days: perWeek ? [] : limpiarDias(datos.days), times, time, med, marks: {}, createdAt: ahoraIso, updatedAt: ahoraIso
     };
     if (perWeek) out.perWeek = perWeek;
     // La medicación es discreta salvo que se diga lo contrario; el resto, solo si se pide
@@ -71,7 +87,9 @@ const HabitosCore = (() => {
 
   // Cambia los datos sin tocar lo ya marcado ni la pausa. null si el nombre queda vacío.
   function editar(habito, datos = {}, ahoraIso = new Date().toISOString()) {
-    const nuevo = crear({ ...habito, ...datos }, ahoraIso);
+    // Cambiar solo `time` (Nexus, clientes viejos) sustituye todas las horas
+    const soloTime = Object.prototype.hasOwnProperty.call(datos, 'time') && !Object.prototype.hasOwnProperty.call(datos, 'times');
+    const nuevo = crear({ ...habito, ...datos, ...(soloTime ? { times: datos.time ? [datos.time] : [] } : {}) }, ahoraIso);
     if (!nuevo) return null;
     const out = { ...habito, ...nuevo, marks: habito.marks || {}, createdAt: habito.createdAt };
     if (!nuevo.perWeek) delete out.perWeek;
@@ -107,12 +125,41 @@ const HabitosCore = (() => {
     return d.getTime();
   }
 
-  // La medicación no se sugiere antes de su hora
-  const aSuHora = (habito, ahoraMs) => !habito.med || !habito.time || ahoraMs >= horaDelDia(ahoraMs, habito.time);
+  const marca = (habito, k) => (habito.marks && habito.marks[k] && typeof habito.marks[k] === 'object' ? habito.marks[k] : null);
+  const sello = m => (m && m.at ? Date.parse(m.at) || 0 : 0);
+
+  // ¿Esa toma de ese día está hecha? Una marca del día entero más reciente manda sobre la toma.
+  function tomaHecha(habito, clave, hora) {
+    const dia = marca(habito, clave);
+    const toma = marca(habito, claveToma(clave, hora));
+    if (dia && (!toma || sello(dia) >= sello(toma))) return dia.done === true;
+    return !!(toma && toma.done === true);
+  }
+
+  // Tomas del día: [{ hora, hecha }] (vacío si el hábito tiene una hora o ninguna)
+  function tomas(habito, clave) {
+    const hs = horas(habito);
+    return hs.length > 1 ? hs.map(hora => ({ hora, hecha: tomaHecha(habito, clave, hora) })) : [];
+  }
+
+  // La primera toma sin hacer (o '' si no hay varias o ya están todas)
+  const siguienteToma = (habito, clave) => (tomas(habito, clave).find(t => !t.hecha) || { hora: '' }).hora;
+
+  // La medicación no se sugiere antes de su hora (con varias tomas, la de la siguiente sin hacer)
+  function aSuHora(habito, ahoraMs) {
+    if (!habito.med) return true;
+    const hora = siguienteToma(habito, claveDia(ahoraMs)) || horas(habito)[0];
+    return !hora || ahoraMs >= horaDelDia(ahoraMs, hora);
+  }
 
   // Un día «toca» si no está en pausa y es uno de sus días (con N veces por semana, cualquiera)
   const toca = (habito, ms) => !enPausa(habito, claveDia(ms)) && (!!habito.perWeek || !habito.days || !habito.days.length || habito.days.includes(new Date(ms).getDay()));
-  const hecho = (habito, clave) => !!(habito.marks && habito.marks[clave] && habito.marks[clave].done);
+  // Un día está hecho con su marca o, con varias horas, con todas sus tomas
+  function hecho(habito, clave) {
+    const ts = tomas(habito, clave);
+    if (!ts.length) return !!(marca(habito, clave) && marca(habito, clave).done === true);
+    return ts.every(t => t.hecha);
+  }
 
   // Veces hecho en la semana (lunes a domingo) que contiene `ms`, hasta ese día incluido
   function hechosSemana(habito, ms) {
@@ -129,19 +176,26 @@ const HabitosCore = (() => {
   function avisos(habitos, ahoraMs, dias = 7) {
     const out = [];
     for (const h of habitos || []) {
-      if (!h || h.deleted || !h.time) continue;
+      const hs = h && !h.deleted ? horas(h) : [];
+      if (!hs.length) continue;
       for (let i = 0; i < dias; i++) {
         const ms = diaAtras(ahoraMs, -i);
         const clave = claveDia(ms);
         if (!toca(h, ms) || hecho(h, clave)) continue;
         // N veces por semana: si esta semana ya llegó, no se avisa más
         if (h.perWeek && i <= 6 - desdeLunes(ahoraMs) && hechosSemana(h, ahoraMs) >= h.perWeek) continue;
-        const base = horaDelDia(ms, h.time);
         const titulo = h.discreet ? `${h.med ? '💊' : '🌱'} Recordatorio` : `${h.emoji} ${h.name}`;
-        (h.med ? [0, 30] : [0]).forEach((min, n) => {
-          const sendAt = base + min * 60000;
-          if (sendAt > ahoraMs) out.push({ taskId: `habito:${h.id}:${clave}:${n}`, title: titulo, body: h.med ? 'Ábreme y confirma cuando la hayas tomado.' : 'Cuando puedas, sin prisa.', sendAt });
-        });
+        for (const hora of hs) {
+          // Con varias horas, cada toma lleva su hora en el id («0900-1») para que el servidor sepa cuál es
+          if (hs.length > 1 && tomaHecha(h, clave, hora)) continue;
+          const base = horaDelDia(ms, hora);
+          const sufijo = hs.length > 1 ? `${hora.replace(':', '')}-` : '';
+          const cuerpo = h.med ? 'Ábreme y confirma cuando la hayas tomado.' : 'Cuando puedas, sin prisa.';
+          (h.med ? [0, 30] : [0]).forEach((min, n) => {
+            const sendAt = base + min * 60000;
+            if (sendAt > ahoraMs) out.push({ taskId: `habito:${h.id}:${clave}:${sufijo}${n}`, title: hs.length > 1 && !h.discreet ? `${titulo} · ${hora}` : titulo, body: cuerpo, sendAt });
+          });
+        }
       }
     }
     return out;
@@ -150,9 +204,9 @@ const HabitosCore = (() => {
   // Lo que la app deja en el servidor: tantos días como quepan (7 a 28) y, dos días antes del
   // final, un aviso para abrir la app y renovarlos. Así la medicación no se queda sin avisos en silencio.
   function programa(habitos, ahoraMs) {
-    const conHora = (habitos || []).filter(h => h && !h.deleted && h.time);
+    const conHora = (habitos || []).filter(h => h && !h.deleted && horas(h).length);
     if (!conHora.length) return { reminders: [], dias: 0, hasta: '' };
-    const porDia = conHora.reduce((n, h) => n + (h.med ? 2 : 1), 0);
+    const porDia = conHora.reduce((n, h) => n + horas(h).length * (h.med ? 2 : 1), 0);
     const dias = Math.max(7, Math.min(28, Math.floor((MAX_AVISOS - 1) / porDia)));
     const reminders = avisos(conHora, ahoraMs, dias).slice(0, MAX_AVISOS - 1);
     const finMs = diaAtras(ahoraMs, -(dias - 2));
@@ -174,7 +228,28 @@ const HabitosCore = (() => {
     const marks = {};
     for (const [k, v] of Object.entries(habito.marks || {})) if (k >= limite) marks[k] = v;
     marks[clave] = { done: !!done, at: ahoraIso };
+    // Desmarcar el día entero también desmarca sus tomas (si no, volverían a contar)
+    if (!done) for (const hora of horas(habito)) if (marks[claveToma(clave, hora)]) marks[claveToma(clave, hora)] = { done: false, at: ahoraIso };
     return { ...habito, marks, updatedAt: ahoraIso };
+  }
+
+  // Marca (o desmarca) una toma de un hábito con varias horas
+  function marcarToma(habito, clave, hora, done = true, ahoraIso = new Date().toISOString()) {
+    const h = limpiarHora(hora);
+    if (!h || !horas(habito).includes(h)) return habito;
+    const out = marcar(habito, claveToma(clave, h), done, ahoraIso);
+    // La marca del día ya no manda: si estaba puesta, se deja igual a lo que dicen las tomas
+    const dia = marca(habito, clave);
+    if (dia) {
+      const todas = horas(habito).every(x => (x === h ? !!done : tomaHecha(habito, clave, x)));
+      for (const x of horas(habito)) {
+        const propia = marca(habito, claveToma(clave, x));
+        // Si la marca del día mandaba sobre esta toma, la toma pasa a llevar su propio valor
+        if (x !== h && (!propia || sello(dia) >= sello(propia))) out.marks[claveToma(clave, x)] = { done: tomaHecha(habito, clave, x), at: ahoraIso };
+      }
+      out.marks[clave] = { done: todas, at: dia.at };
+    }
+    return out;
   }
 
   // ---------------- Rachas ----------------
@@ -287,8 +362,8 @@ const HabitosCore = (() => {
   }
 
   return {
-    LETRAS, DIAS_ATRAS, claveDia, crear, editar, limpiarDias, limpiarHora, limpiarVeces, avisos, programa, sugeribles, toca, hecho,
-    marcar, marcable, racha, mejorRacha, unidadRacha, hechosEn, hechosSemana, mapa, pendientesHoy, ordenFicha, textoDias,
+    LETRAS, DIAS_ATRAS, MAX_HORAS, claveDia, crear, editar, limpiarDias, limpiarHora, limpiarHoras, limpiarVeces, avisos, programa,
+    sugeribles, toca, hecho, horas, tomas, tomaHecha, siguienteToma, marcar, marcarToma, marcable, racha, mejorRacha, unidadRacha, hechosEn, hechosSemana, mapa, pendientesHoy, ordenFicha, textoDias,
     diaDesdeTexto, buscar, pausar, reanudar, enPausa, pausadoHoy
   };
 })();
@@ -338,7 +413,8 @@ const fechaCorta = clave => {
 
     const formulario = () => {
       const veces = (borrador && borrador.perWeek) || 0;
-      const conOpciones = !!(borrador && (borrador.time || veces || (borrador.days || []).length));
+      const horasForm = borrador ? HabitosCore.horas(borrador) : [];
+      const conOpciones = !!(borrador && (horasForm.length || veces || (borrador.days || []).length));
       return html`
         <form id="habito-form" data-on-submit="${accion('crearHabito', '$event')}" class="p-3.5 rounded-2xl theme-card-subtle border theme-border space-y-3">
           <div class="flex gap-2">
@@ -357,18 +433,22 @@ const fechaCorta = clave => {
               ${[1, 2, 3, 4, 5, 6, 0].map(d => dia(d, HabitosCore.LETRAS[d]))}
               <span class="text-[11px] theme-text-muted ml-1">Días fijos sin marcar: todos</span>
             </div>
-            <div class="flex items-center gap-x-4 gap-y-2 flex-wrap text-xs">
-              <label class="flex items-center gap-2">Avisar a las
-                <input id="habito-hora" type="time" value="${borrador ? borrador.time || '' : ''}" class="px-2 py-1.5 rounded-xl bg-transparent border theme-border text-sm" />
-              </label>
+            <fieldset class="space-y-1.5 text-xs">
+              <legend class="mb-1">🔔 Avisarme a las</legend>
+              <div id="habito-horas" class="flex flex-wrap gap-2">
+                ${(horasForm.length ? horasForm : ['']).map(hora => this.filaHoraHabito(hora))}
+              </div>
+              <button type="button" id="habito-mas-hora" data-on-click="${accion('agregarHoraHabito')}" class="min-h-[40px] px-3 rounded-xl border border-dashed theme-border text-xs hover:border-emerald-500/60" ${horasForm.length >= HabitosCore.MAX_HORAS ? raw('hidden') : ''}>+ Otra hora</button>
+            </fieldset>
+            <div class="flex flex-col gap-1 text-xs">
               <label class="flex items-center gap-2 cursor-pointer min-h-[32px]">
-                <input id="habito-med" type="checkbox" ${borrador && borrador.med ? raw('checked') : ''} class="w-5 h-5 accent-emerald-500" /> 💊 Es medicación
+                <input id="habito-med" type="checkbox" data-on-change="${accion('medicacionMarcada', '$checked')}" ${borrador && borrador.med ? raw('checked') : ''} class="w-5 h-5 accent-emerald-500" /> 💊 Es medicación
               </label>
               <label class="flex items-center gap-2 cursor-pointer min-h-[32px]">
                 <input id="habito-discreto" type="checkbox" ${borrador && (borrador.discreet || (borrador.med && borrador.discreet === undefined)) ? raw('checked') : ''} class="w-5 h-5 accent-emerald-500" /> 🔒 Aviso discreto
               </label>
             </div>
-            <p class="text-[11px] theme-text-muted">La medicación repite el aviso a los 30 min hasta que confirmes. «Aviso discreto» no muestra el nombre en la pantalla de bloqueo. Los avisos necesitan el servidor y las notificaciones activadas; no sustituyen una alarma médica.</p>
+            <p class="text-[11px] theme-text-muted">Con varias horas, cada toma se marca aparte y el día cuenta como hecho al completarlas todas. La medicación avisa otra vez a los 30 min si no confirmas. «Aviso discreto» no muestra el nombre en la pantalla de bloqueo. Los avisos necesitan el servidor y las notificaciones activadas; no sustituyen una alarma médica.</p>
           </details>
           <div class="flex gap-2 flex-wrap">
             <button type="submit" class="min-h-[44px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold">${editando ? 'Guardar cambios' : 'Añadir hábito'}</button>
@@ -391,7 +471,9 @@ const fechaCorta = clave => {
       const semana = HabitosCore.hechosSemana(h, ahora);
       const celdas = HabitosCore.mapa(h, ahora, 28);
       const hechos28 = celdas.filter(c => c.done).length;
-      const detalle = [HabitosCore.textoDias(h), h.time ? `${h.med ? '💊' : '⏰'} ${h.time}` : '', pausado ? `⏸️ en pausa hasta ${fechaCorta(h.pause.to)}` : ''].filter(Boolean).join(' · ');
+      const hs = HabitosCore.horas(h);
+      const tomasHoy = HabitosCore.tomas(h, hoy);
+      const detalle = [HabitosCore.textoDias(h), hs.length ? `${h.med ? '💊' : '🔔'} ${hs.join(' · ')}` : '', pausado ? `⏸️ en pausa hasta ${fechaCorta(h.pause.to)}` : ''].filter(Boolean).join(' · ');
       const celda = c => {
         const color = c.done ? 'bg-emerald-500' : c.pausa ? 'bg-sky-500/20' : c.toca ? 'bg-slate-500/25' : 'bg-transparent border border-slate-500/20';
         const hoyCls = c.hoy ? ' ring-1 ring-emerald-400/70' : '';
@@ -404,7 +486,7 @@ const fechaCorta = clave => {
         <article class="p-3.5 rounded-2xl theme-card border theme-border space-y-2.5 ${pausado ? 'opacity-70' : ''}">
           <div class="flex items-center gap-3">
             <button type="button" data-on-click="${accion('marcarHabito', h.id, !done)}" aria-pressed="${String(done)}"
-              aria-label="${done ? 'Desmarcar' : 'Marcar hecho hoy'}: ${h.name}"
+              aria-label="${done ? 'Desmarcar' : HabitosCore.siguienteToma(h, hoy) ? `Marcar la toma de las ${HabitosCore.siguienteToma(h, hoy)}` : 'Marcar hecho hoy'}: ${h.name}"
               class="w-11 h-11 shrink-0 rounded-full border-2 flex items-center justify-center text-lg font-bold transition active:scale-90 ${done ? 'bg-emerald-500 border-emerald-500 text-slate-950' : 'border-emerald-500/50 text-emerald-400'}">✓</button>
             <div class="min-w-0 flex-1">
               <p class="font-semibold text-sm truncate">${h.emoji} ${h.name}</p>
@@ -412,6 +494,12 @@ const fechaCorta = clave => {
             </div>
             <button type="button" data-on-click="${accion('editarHabito', h.id)}" class="${btnChico}" aria-label="Editar ${h.name}" title="Editar, pausar o quitar">✏️</button>
           </div>
+          ${tomasHoy.length && HabitosCore.toca(h, ahora) ? html`
+            <div class="flex flex-wrap gap-1.5" role="group" aria-label="Tomas de hoy: ${h.name}">
+              ${tomasHoy.map(t => html`<button type="button" data-on-click="${accion('marcarTomaHabito', h.id, t.hora, !t.hecha)}" aria-pressed="${String(t.hecha)}"
+                aria-label="${t.hecha ? 'Desmarcar' : 'Marcar hecha'} la toma de las ${t.hora}: ${h.name}"
+                class="min-h-[40px] px-3 rounded-xl border text-xs font-semibold ${t.hecha ? 'bg-emerald-500/20 border-emerald-500/60 text-emerald-300' : 'theme-border theme-text-muted'}">${t.hecha ? '✓' : '○'} ${t.hora}</button>`)}
+            </div>` : ''}
           <div class="flex items-end gap-1">
             ${celdas.map(celda)}
             <span class="sr-only">Hecho ${hechos28} de los últimos 28 días.</span>
@@ -458,7 +546,7 @@ const fechaCorta = clave => {
     const s = HABITOS_SUGERIDOS[i];
     if (!s) return;
     this._habitoEditando = null;
-    this._habitoBorrador = { days: [], time: '', ...s };
+    this._habitoBorrador = { days: [], times: s.time ? [s.time] : [], ...s };
     this._habitoFormAbierto = true;
     this.render();
     document.getElementById('habito-nombre')?.focus();
@@ -472,12 +560,12 @@ const fechaCorta = clave => {
     const days = perWeek ? [] : [...document.querySelectorAll('#habito-form input[name="habito-dia"]:checked')].map(e => Number(/** @type {HTMLInputElement} */ (e).value));
     const med = !!el('habito-med')?.checked;
     const discretoEl = el('habito-discreto');
-    const time = valor('habito-hora');
-    if (med && !HabitosCore.limpiarHora(time)) {
+    const times = HabitosCore.limpiarHoras([...document.querySelectorAll('#habito-form input[name="habito-hora"]')].map(e => /** @type {HTMLInputElement} */ (e).value));
+    if (med && !times.length) {
       this.showToast('💊 Para la medicación hace falta una hora.');
       return;
     }
-    const datos = { name: valor('habito-nombre'), emoji: valor('habito-emoji'), days, perWeek, time, med, discreet: discretoEl ? !!discretoEl.checked : med };
+    const datos = { name: valor('habito-nombre'), emoji: valor('habito-emoji'), days, perWeek, times, med, discreet: discretoEl ? !!discretoEl.checked : med };
     const previo = this._habitoEditando ? this.modVivos('habits').find(h => h.id === this._habitoEditando) : null;
     const habito = previo ? HabitosCore.editar(previo, datos) : HabitosCore.crear(datos);
     if (!habito) return;
@@ -519,8 +607,67 @@ const fechaCorta = clave => {
     } catch (e) { this._avisosFirma = undefined; }
   },
 
+  // Una fila «hora + quitar» del formulario
+  filaHoraHabito(hora = '') {
+    return html`<span data-hora-fila class="inline-flex items-center gap-1">
+      <input name="habito-hora" type="time" value="${hora}" aria-label="Hora del aviso" class="px-2 py-1.5 rounded-xl bg-transparent border theme-border text-sm" />
+      <button type="button" data-on-click="${accion('quitarHoraHabito', '$event')}" class="w-9 h-9 rounded-xl theme-text-muted hover:text-rose-400" aria-label="Quitar esta hora" title="Quitar esta hora">✕</button>
+    </span>`;
+  },
+
+  // «+ Otra hora»: añade una fila sin repintar (no se pierde lo ya escrito en el formulario)
+  agregarHoraHabito() {
+    const cont = document.getElementById('habito-horas');
+    if (!cont) return;
+    const filas = cont.querySelectorAll('[data-hora-fila]').length;
+    if (filas >= HabitosCore.MAX_HORAS) return;
+    cont.insertAdjacentHTML('beforeend', String(this.filaHoraHabito('')));
+    if (filas + 1 >= HabitosCore.MAX_HORAS) document.getElementById('habito-mas-hora')?.setAttribute('hidden', '');
+    /** @type {HTMLInputElement|null} */ (cont.querySelector('[data-hora-fila]:last-child input'))?.focus();
+  },
+
+  // ✕ de una hora: con una sola fila la deja vacía (sin aviso)
+  quitarHoraHabito(ev) {
+    const fila = ev && ev.target && typeof ev.target.closest === 'function' ? ev.target.closest('[data-hora-fila]') : null;
+    const cont = document.getElementById('habito-horas');
+    if (!fila || !cont) return;
+    if (cont.querySelectorAll('[data-hora-fila]').length > 1) fila.remove();
+    else { const input = fila.querySelector('input'); if (input) input.value = ''; }
+    document.getElementById('habito-mas-hora')?.removeAttribute('hidden');
+  },
+
+  // Al marcar «Es medicación», el aviso pasa a discreto (se puede desmarcar después)
+  medicacionMarcada(checked) {
+    const discreto = /** @type {HTMLInputElement|null} */ (document.getElementById('habito-discreto'));
+    if (checked && discreto) discreto.checked = true;
+  },
+
+  // El ✓ grande: con varias horas marca la siguiente toma; desmarcar quita el día entero
   marcarHabito(id, done = true) {
-    this.marcarHabitoDia(id, HabitosCore.claveDia(Date.now()), done);
+    const habito = this.modVivos('habits').find(h => h.id === id);
+    const clave = HabitosCore.claveDia(Date.now());
+    const siguiente = habito && done ? HabitosCore.siguienteToma(habito, clave) : '';
+    if (siguiente) return this.marcarTomaHabito(id, siguiente, true);
+    this.marcarHabitoDia(id, clave, done);
+  },
+
+  // Una toma de hoy (hábitos con varias horas)
+  marcarTomaHabito(id, hora, done = true) {
+    const habito = this.modVivos('habits').find(h => h.id === id);
+    if (!habito) return;
+    const ahora = Date.now();
+    const clave = HabitosCore.claveDia(ahora);
+    const nuevo = HabitosCore.marcarToma(habito, clave, hora, done);
+    if (nuevo === habito) return;
+    this.modGuardar('habits', nuevo);
+    this.programarAvisosHabitos();
+    this.render();
+    if (!done) return;
+    if (this.state.settings?.vibration && 'vibrate' in navigator) { try { navigator.vibrate(18); } catch (e) {} }
+    const ts = HabitosCore.tomas(nuevo, clave);
+    const hechas = ts.filter(t => t.hecha).length;
+    const texto = hechas === ts.length ? `✓ ${nuevo.name}: todas las tomas de hoy` : `✓ ${nuevo.name}: ${hora} (${hechas} de ${ts.length})`;
+    this.showToast(texto, () => this.marcarTomaHabito(id, hora, false), 'Deshacer');
   },
 
   // Hoy, ayer o anteayer («se me olvidó apuntarlo»)

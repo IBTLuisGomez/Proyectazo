@@ -5,6 +5,7 @@
 // - Repetir al terminar: la tarea hecha deja preparada la siguiente con la fecha movida.
 // - «Esperando a…»: a quién y cuándo volver a preguntar.
 // - Orden a mano de «Siguiente» (rank) y enlace de la tarea (solo http/https).
+// - Fecha límite («Terminar antes de») y qué avisos push le tocan a cada tarea.
 
 const ProyectosCore = (() => {
   const REPETICIONES = {
@@ -148,7 +149,87 @@ const ProyectosCore = (() => {
     return cambios;
   }
 
-  return { REPETICIONES, PLANTILLAS, plantilla, siguienteFecha, repetir, enlaceSeguro, dominio, tocaPreguntar, seguimientoEnDias, ordenar, mover };
+  // ---------------- Fecha límite y avisos de la tarea ----------------
+  // Tres cosas distintas, cada una con su aviso push (mismo sistema que hábitos y agenda):
+  //   dueAt      «Para cuándo»: día y hora en que toca hacerla. Aviso a esa hora (id = id de la tarea).
+  //   deadline   «Terminar antes de»: 'AAAA-MM-DD'. Aviso el día antes y ese mismo día a las 9:00
+  //              (ids «<id>:limite:1» y «<id>:limite:0»).
+  //   followUpAt «Volver a preguntar» (Esperando a…). Aviso a esa hora («<id>:seguir»).
+  // «🔔 Recordar» de la tarjeta es un aviso suelto («<id>:aviso»): no depende de ninguna fecha.
+  const HORA_AVISO_LIMITE = 9;
+  const esDia = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+
+  function limpiarLimite(valor) {
+    const v = String(valor || '').trim().slice(0, 10);
+    if (!esDia(v)) return null;
+    const [y, m, d] = v.split('-').map(Number);
+    const f = new Date(y, m - 1, d);
+    return f.getFullYear() === y && f.getMonth() === m - 1 && f.getDate() === d ? v : null;
+  }
+
+  const diaLocal = (clave, dias = 0, hora = 0) => {
+    const [y, m, d] = clave.split('-').map(Number);
+    return new Date(y, m - 1, d + dias, hora, 0, 0, 0).getTime();
+  };
+
+  // Días que faltan hasta la fecha límite (0 = hoy, negativo = ya pasó)
+  function diasHastaLimite(deadline, ahoraMs = Date.now()) {
+    const v = limpiarLimite(deadline);
+    if (!v) return null;
+    const hoy = new Date(ahoraMs);
+    return Math.round((diaLocal(v) - new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate()).getTime()) / 864e5);
+  }
+
+  // Texto corto para el chip: «vence hoy», «vence mañana», «antes del 20 dic», «venció el 3 dic»
+  function textoLimite(deadline, ahoraMs = Date.now()) {
+    const n = diasHastaLimite(deadline, ahoraMs);
+    if (n === null) return null;
+    const fecha = new Date(diaLocal(limpiarLimite(deadline))).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+    if (n < 0) return { texto: `venció el ${fecha}`, nivel: 'pasada' };
+    if (n === 0) return { texto: 'vence hoy', nivel: 'hoy' };
+    if (n === 1) return { texto: 'vence mañana', nivel: 'pronto' };
+    return { texto: `antes del ${fecha}`, nivel: n <= 3 ? 'pronto' : 'normal' };
+  }
+
+  const clavesAviso = id => [id, `${id}:limite:1`, `${id}:limite:0`, `${id}:seguir`];
+
+  // Avisos futuros que le tocan a la tarea ahora mismo (ninguno si está hecha)
+  function avisosTarea(task, ahoraMs = Date.now()) {
+    if (!task || !task.id || task.column === 'victorias' || task.deleted) return [];
+    const out = [];
+    const titulo = String(task.title || 'Tarea').slice(0, 200);
+    const futuro = (taskId, title, sendAt) => { if (Number.isFinite(sendAt) && sendAt > ahoraMs) out.push({ taskId, title, sendAt }); };
+    if (task.dueAt) futuro(task.id, titulo, new Date(task.dueAt).getTime());
+    const limite = limpiarLimite(task.deadline);
+    if (limite) {
+      futuro(`${task.id}:limite:1`, `Vence mañana: ${titulo}`, diaLocal(limite, -1, HORA_AVISO_LIMITE));
+      futuro(`${task.id}:limite:0`, `Vence hoy: ${titulo}`, diaLocal(limite, 0, HORA_AVISO_LIMITE));
+    }
+    if (task.column === 'esperando' && task.followUpAt) {
+      futuro(`${task.id}:seguir`, `Preguntar${task.waitingFor ? ' a ' + task.waitingFor : ''}: ${titulo}`, new Date(task.followUpAt).getTime());
+    }
+    return out;
+  }
+
+  // Qué cambiar en el servidor al pasar de `antes` a `despues` (cualquiera puede ser null):
+  // { programar: avisos nuevos o movidos, quitar: ids que ya no tocan }
+  function cambiosAvisos(antes, despues, ahoraMs = Date.now()) {
+    const viejos = new Map(avisosTarea(antes, ahoraMs).map(a => [a.taskId, a]));
+    const nuevos = avisosTarea(despues, ahoraMs);
+    const programar = nuevos.filter(a => {
+      const v = viejos.get(a.taskId);
+      return !v || v.sendAt !== a.sendAt || v.title !== a.title;
+    });
+    const ids = new Set(nuevos.map(a => a.taskId));
+    // Lo que ya no toca (fecha borrada, tarea hecha) se quita: antes el aviso sonaba igual
+    const quitar = [...viejos.keys()].filter(k => !ids.has(k));
+    return { programar, quitar };
+  }
+
+  return {
+    REPETICIONES, PLANTILLAS, plantilla, siguienteFecha, repetir, enlaceSeguro, dominio, tocaPreguntar, seguimientoEnDias, ordenar, mover,
+    limpiarLimite, diasHastaLimite, textoLimite, clavesAviso, avisosTarea, cambiosAvisos
+  };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = ProyectosCore;

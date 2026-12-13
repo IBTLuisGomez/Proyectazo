@@ -295,6 +295,31 @@ def test_push_no_avisa_de_lo_hecho_o_borrado(api):
     assert api.call("GET", "/api/push/reminders")[1] == []
 
 
+def test_push_aviso_de_fecha_borrada_limite_y_cancelar(api):
+    """Quitar la fecha (aquí o en otro equipo) quita su aviso; «Recordar» y el límite van aparte."""
+    api.login()
+    api.call("POST", "/api/push/subscribe", {"endpoint": "https://push.example/3", "keys": {"p256dh": "a", "auth": "b"}})
+    from datetime import datetime, timedelta, timezone
+    past = int((datetime.now(timezone.utc) - timedelta(minutes=1)).timestamp() * 1000)
+    soon = past + 3_600_000
+    for tid in ("tf1", "tf1:aviso", "tf1:limite:0", "tf1:seguir", "tf2:limite:1"):
+        assert api.call("POST", "/api/push/reminders", {"title": tid, "taskId": tid, "sendAt": past})[0] == 201
+    # Después de programarlos, otro equipo quita la fecha de tf1 (sigue sin límite ni seguimiento)
+    later = (datetime.now(timezone.utc) + timedelta(seconds=5)).isoformat()
+    api.call("POST", "/api/sync", {"projects": [{"id": "prf", "name": "P", "updatedAt": later, "tasks": [
+        {"id": "tf1", "title": "sin fecha", "column": "proximo", "updatedAt": later},
+        {"id": "tf2", "title": "con límite", "column": "proximo", "deadline": "2026-12-20", "updatedAt": later}]}]})
+    api.sender.sent.clear()
+    assert api.ctx.push.dispatch_due() == 5
+    assert sorted(m["title"] for _, m in api.sender.sent) == ["⏰ tf1:aviso", "⏰ tf2:limite:1"]
+    # Cancelar por id: solo los pendientes de esa cuenta y nunca los de hábitos o agenda
+    for tid in ("tf3", "tf3:limite:0"):
+        api.call("POST", "/api/push/reminders", {"title": tid, "taskId": tid, "sendAt": soon})
+    assert api.call("POST", "/api/push/reminders/cancel", {"taskIds": ["tf3", "habito:x:2026-01-01:0"]})[1] == {"removed": 1}
+    assert [r["taskId"] for r in api.call("GET", "/api/push/reminders")[1]] == ["tf3:limite:0"]
+    assert api.call("POST", "/api/push/reminders/cancel", {"taskIds": "tf3"})[0] == 400
+
+
 def test_ia_exige_sesion_y_cors_con_lista_blanca(api):
     assert api.call("POST", "/api/nexus/jarvis", {"messages": []}, token=None)[0] == 401
     assert api.call("GET", "/api/nexus/health", token=None)[0] == 200
@@ -541,6 +566,33 @@ def test_avisos_de_habitos_se_sustituyen_y_no_salen_si_ya_esta_hecho(api):
     api.call("POST", url, {"prefix": "habito:", "reminders": [aviso(1, now_ms - 1000)]})
     api.ctx.push.dispatch_due()
     assert len(enviados) == 1
+
+    # Varias horas: cada toma tiene su aviso y solo se calla la toma ya hecha
+    toma = lambda hhmm, at: {"taskId": f"habito:h2:2026-11-29:{hhmm}-0", "title": f"Agua {hhmm}", "body": "x", "sendAt": at}  # noqa: E731
+    marks = {"2026-11-29@09:00": {"done": True, "at": "2026-11-29T09:01:00Z"}}
+    api.call("POST", "/api/sync", {"modulos": {"habits": [{"id": "h2", "name": "Agua", "times": ["09:00", "21:00"],
+                                                            "updatedAt": "2026-11-29T09:01:00Z", "marks": marks}]}})
+    api.call("POST", url, {"prefix": "habito:", "reminders": [toma("0900", now_ms - 1000), toma("2100", now_ms - 1000)]})
+    api.ctx.push.dispatch_due()
+    assert enviados[1:] == [("⏰ Agua 2100", "./index.html#ahora")]
+    # El día entero marcado después (widget) calla todas las tomas
+    marks["2026-11-29"] = {"done": True, "at": "2026-11-29T10:00:00Z"}
+    api.call("POST", "/api/sync", {"modulos": {"habits": [{"id": "h2", "name": "Agua", "times": ["09:00", "21:00"],
+                                                            "updatedAt": "2026-11-29T10:00:00Z", "marks": marks}]}})
+    api.call("POST", url, {"prefix": "habito:", "reminders": [toma("2100", now_ms - 1000)]})
+    api.ctx.push.dispatch_due()
+    assert len(enviados) == 2
+
+    # Servidor apagado: un aviso de hábito con más de 2 h de retraso ya no se envía
+    api.call("POST", url, {"prefix": "habito:", "reminders": []})
+    from datetime import datetime, timezone
+    uid = api.db.one("SELECT MIN(id) AS id FROM users")["id"]
+    tarde = {"taskId": "habito:h9:2026-11-29:0", "title": "Pastilla", "body": "x", "sendAt": now_ms - 3 * 3600_000}
+    api.db.execute("INSERT INTO push_reminders(user_id, title, body, task_id, send_at, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                   (uid, tarde["title"], "x", tarde["taskId"],
+                    datetime.fromtimestamp(tarde["sendAt"] / 1000, timezone.utc).isoformat(), datetime.now(timezone.utc).isoformat()))
+    api.ctx.push.dispatch_due()
+    assert len(enviados) == 2
 
 
 def test_notas_etiquetas_y_contexto_de_proyecto(api):

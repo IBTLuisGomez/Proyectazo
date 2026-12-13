@@ -114,7 +114,7 @@ const BuscarCore = (() => {
 
   // Fase 71: hábitos en CSV, una fila por día hecho
   const habitos = docs => [['fecha', 'habito'],
-    ...(docs || []).filter(d => d && !d.deleted).flatMap(h => Object.keys(h.marks || {}).filter(k => h.marks[k] && h.marks[k].done).map(k => [k, h.name])).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))];
+    ...(docs || []).filter(d => d && !d.deleted).flatMap(h => Object.keys(h.marks || {}).filter(k => k.length === 10 && (typeof HabitosCore !== 'undefined' ? HabitosCore.hecho(h, k) : !!(h.marks[k] && h.marks[k].done))).map(k => [k, h.name])).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))];
 
   return { indice, buscar, markdown, csv, gastos, copia, habitos };
 })();

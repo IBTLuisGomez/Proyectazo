@@ -14,7 +14,8 @@ from .secretbox import SecretBox
 KEY_PUBLIC = "vapid.public"
 KEY_PRIVATE = "vapid.private"
 EVENT_PREFIX = "evento:"      # avisos de la agenda: evento:<id>:<n>
-HABIT_PREFIX = "habito:"      # avisos de hábitos: habito:<id>:<AAAA-MM-DD>:<n>
+HABIT_PREFIX = "habito:"      # avisos de hábitos: habito:<id>:<AAAA-MM-DD>:<n> o, con varias horas, :<HHMM>-<n>
+HABIT_LATE = timedelta(hours=2)  # un aviso de hábito con más retraso (servidor apagado) ya no se envía
 PERSON_PREFIX = "persona:"    # cumpleaños del módulo Personas: persona:<id>:<MM-DD>
 MAX_REPLACE = 500
 
@@ -172,35 +173,75 @@ class Push:
                              "VALUES (?, ?, ?, ?, ?, ?)", rows)
         return len(rows)
 
+    @staticmethod
+    def _habit_toma_hecha(marks, day, hora):
+        """Como HabitosCore.tomaHecha: la marca del día entero, si es más reciente, manda sobre la de la toma."""
+        dia, toma = marks.get(day), marks.get(f"{day}@{hora}")
+        dia = dia if isinstance(dia, dict) else None
+        toma = toma if isinstance(toma, dict) else None
+        stamp = lambda m: parse_dt(m.get("at")) or datetime.min.replace(tzinfo=timezone.utc)  # noqa: E731
+        if dia and (not toma or stamp(dia) >= stamp(toma)):
+            return dia.get("done") is True
+        return bool(toma and toma.get("done") is True)
+
     def _habit_reminder_stale(self, reminder):
-        """True si el aviso es de un hábito ya confirmado ese día (en cualquier dispositivo) o borrado."""
+        """True si el aviso es de un hábito (o de esa toma) ya confirmado ese día en cualquier dispositivo,
+        de un hábito borrado o de uno que llega con más de HABIT_LATE de retraso."""
         parts = (reminder["task_id"] or "").split(":")
         if len(parts) != 4 or parts[0] + ":" != HABIT_PREFIX:
             return False
+        send_at = parse_dt(reminder["send_at"])
+        if send_at is not None and now() - send_at > HABIT_LATE:
+            return True  # tras un apagón no llegan de golpe avisos de horas atrás (p. ej. la medicación)
         row = self.db.one("SELECT doc FROM modulos WHERE owner_id = ? AND kind = 'habits' AND id = ?",
                           (reminder["user_id"], parts[1]))
         if not row:
             return False  # aún no sincronizado: mejor avisar de más que de menos
         doc = json.loads(row["doc"])
-        mark = (doc.get("marks") or {}).get(parts[2])
-        return doc.get("deleted") is True or (isinstance(mark, dict) and mark.get("done") is True)
+        if doc.get("deleted") is True:
+            return True
+        marks = doc.get("marks") or {}
+        toma = parts[3].split("-")[0] if "-" in parts[3] else ""
+        if len(toma) == 4 and toma.isdigit():
+            return self._habit_toma_hecha(marks, parts[2], f"{toma[:2]}:{toma[2:]}")
+        mark = marks.get(parts[2])
+        return isinstance(mark, dict) and mark.get("done") is True
+
+    @staticmethod
+    def _date_gone(doc, field, reminder):
+        """La fecha que dio pie al aviso ya no está y se quitó después de programarlo (en cualquier equipo)."""
+        if doc.get(field):
+            return False
+        changed, created = parse_dt(doc.get("updatedAt")), parse_dt(reminder["created_at"])
+        return changed is not None and created is not None and changed > created
 
     def _task_reminder_stale(self, reminder):
-        """True si el aviso es de una tarea o pensamiento ya hecho o borrado: no se avisa de lo resuelto."""
+        """True si el aviso es de una tarea o pensamiento ya hecho o borrado, o si ya no tiene la fecha
+        que lo originó. Ids: <id> (Para cuándo), <id>:limite:<n> (Terminar antes de), <id>:seguir
+        (Volver a preguntar) y <id>:aviso (Recordar, sin fecha propia)."""
         task_id = reminder["task_id"] or ""
-        if not task_id or task_id.startswith((HABIT_PREFIX, EVENT_PREFIX)):
+        if not task_id or task_id.startswith((HABIT_PREFIX, EVENT_PREFIX, PERSON_PREFIX)):
             return False
+        base, _, kind = task_id.partition(":")
+        kind = kind.split(":")[0]
+        field = {"": "dueAt", "limite": "deadline", "seguir": "followUpAt"}.get(kind)
         owner = reminder["user_id"]
         if self.db.one("SELECT 1 FROM tombstones WHERE owner_id = ? AND kind IN ('task', 'pensadero') AND id = ?",
-                       (owner, task_id)):
+                       (owner, base)):
             return True
         row = self.db.one("SELECT t.doc FROM tasks t JOIN projects p ON p.id = t.project_id "
-                          "WHERE t.id = ? AND p.owner_id = ?", (task_id, owner))
+                          "WHERE t.id = ? AND p.owner_id = ?", (base, owner))
         if row:
-            return json.loads(row["doc"]).get("column") == "victorias"
-        row = self.db.one("SELECT doc FROM pensadero WHERE id = ? AND owner_id = ?", (task_id, owner))
+            doc = json.loads(row["doc"])
+            if doc.get("column") == "victorias":
+                return True
+            if kind == "seguir" and doc.get("column") != "esperando":
+                return True
+            return bool(field) and self._date_gone(doc, field, reminder)
+        row = self.db.one("SELECT doc FROM pensadero WHERE id = ? AND owner_id = ?", (base, owner))
         if row:
-            return json.loads(row["doc"]).get("isResolved") is True
+            doc = json.loads(row["doc"])
+            return doc.get("isResolved") is True or (kind == "" and self._date_gone(doc, "dueAt", reminder))
         return False  # aún no sincronizado: mejor avisar de más que de menos
 
     @staticmethod
@@ -211,6 +252,19 @@ class Push:
     def pending(self, user_id):
         rows = self.db.query("SELECT * FROM push_reminders WHERE user_id = ? AND sent_at IS NULL ORDER BY send_at", (user_id,))
         return [self._reminder_out(r) for r in rows]
+
+    def cancel_tasks(self, user_id, task_ids):
+        """Quita los avisos pendientes con esos task_id exactos (no los de hábitos, agenda ni personas)."""
+        if not isinstance(task_ids, list) or len(task_ids) > 50:
+            raise ValueError("Se esperaba una lista de ids (máx. 50).")
+        removed = 0
+        for task_id in task_ids:
+            if not isinstance(task_id, str) or not task_id or len(task_id) > 160 \
+                    or task_id.startswith((HABIT_PREFIX, EVENT_PREFIX, PERSON_PREFIX)):
+                continue
+            removed += self.db.execute("DELETE FROM push_reminders WHERE user_id = ? AND task_id = ? AND sent_at IS NULL",
+                                       (user_id, task_id)).rowcount
+        return removed
 
     def cancel(self, user_id, reminder_id):
         cur = self.db.execute("DELETE FROM push_reminders WHERE id = ? AND user_id = ? AND sent_at IS NULL",
