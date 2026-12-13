@@ -46,6 +46,7 @@ defineAppMethods({
     this._notasGuardarTimer = null;
     this.saveState();
     this.publicarNotasEnWidget();
+    this.programarAvisosNotas();
     clearTimeout(this._notasSyncTimer);
     this._notasSyncTimer = setTimeout(() => {
       if (this.backendAvailable && !this._syncing) this.syncWithBackend(false);
@@ -172,26 +173,42 @@ defineAppMethods({
       </div>`;
       return;
     }
-    const columnas = lista => html`<div class="columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-3">${lista.map(n => this.renderNotaCard(n))}</div>`;
+    const columnas = lista => html`<div class="columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-3" data-notas-columnas>${lista.map(n => this.renderNotaCard(n))}</div>`;
     const fijadas = notas.filter(n => n.pinned);
     const otras = notas.filter(n => !n.pinned);
     const titulo = texto => html`<h2 class="text-xs font-mono font-bold uppercase tracking-wider text-slate-400 mb-2">${texto}</h2>`;
+    // «Ordenar»: con el dedo, arrastrar solo en este modo (fuera de él, deslizar desplaza la página).
+    // Con ratón se puede arrastrar siempre y con teclado, Alt + ↑ ↓ en la tarjeta.
+    const ordenando = this._notasOrdenando === true && notas.length > 1;
+    const barraOrden = notas.length < 2 ? '' : ordenando
+      ? html`<div class="sticky top-0 z-20 mb-3 flex items-center gap-2 p-2 pl-3 rounded-2xl theme-card border border-cyan-500/50">
+          <p class="flex-1 text-xs font-semibold">↕ Arrastra las tarjetas para ordenarlas.</p>
+          <button type="button" data-on-click="${accion('alternarOrdenarNotas')}" class="min-h-[40px] px-4 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-bold">Listo</button></div>`
+      : html`<div class="-mt-1 mb-2 flex justify-end"><button type="button" data-on-click="${accion('alternarOrdenarNotas')}"
+          class="min-h-[32px] px-3 rounded-full text-xs font-semibold text-slate-400 hover:text-slate-200 hover:bg-slate-500/20 transition">↕ Ordenar</button></div>`;
     grid.innerHTML = html`
+      ${barraOrden}
       ${fijadas.length ? html`<section class="mb-5">${titulo('📌 Fijadas')}${columnas(fijadas)}</section>` : ''}
       ${otras.length ? html`<section>${fijadas.length ? titulo('Otras') : ''}${columnas(otras)}</section>` : ''}`;
+    // Reordenar las tarjetas: mantener pulsada (dedo) o arrastrar (ratón). Una vez por elemento.
+    if (typeof grid.addEventListener === 'function' && !grid._arrastreNotas) {
+      grid._arrastreNotas = true;
+      grid.addEventListener('pointerdown', ev => this.empezarArrastreNota(ev));
+    }
   },
 
   renderNotaCard(nota) {
     const MAX = 8;
+    const ordenando = this._notasOrdenando === true;
     // Lo recién marcado se queda tachado en su sitio un momento (un toque sin querer se deshace con otro toque)
     const gracia = this._notasEnGracia instanceof Set ? this._notasEnGracia : new Set();
     const pendientes = NotasCore.itemsVivos(nota).filter(i => !i.done || gracia.has(i.id));
     const hechos = NotasCore.hechos(nota).filter(i => !gracia.has(i.id));
     const filas = pendientes.slice(0, MAX).map(item => html`
-      <label class="relative z-10 flex items-start gap-2.5 py-1 cursor-pointer">
+      <label class="relative z-10 flex items-start gap-2.5 py-1 cursor-pointer ${ordenando ? 'pointer-events-none' : ''}">
         <input type="checkbox" id="tc-${nota.id}-${item.id}" ${item.done ? raw('checked') : ''} class="mt-0.5 h-[18px] w-[18px] shrink-0 accent-cyan-500"
           data-on-change="${accion('marcarItemNota', nota.id, item.id, '$checked', 'tarjeta')}">
-        <span class="text-sm leading-snug break-words min-w-0 ${item.done ? 'line-through opacity-60' : ''}">${item.text}</span>
+        <span class="text-sm leading-snug break-words min-w-0 ${item.done ? 'line-through opacity-60' : ''}">${item.text}${this.iconoRefItem(item)}</span>
       </label>`);
     const resto = pendientes.length - MAX;
     const titulo = nota.title || (nota.kind === 'lista' ? 'Lista sin título' : '');
@@ -201,10 +218,11 @@ defineAppMethods({
     // (assets/contraste.css, .nota-abrir); las casillas quedan por encima.
     return html`
       <article data-nota-tarjeta="${nota.id}" style="${this.estiloNota(nota)}"
-        class="relative break-inside-avoid mb-3 p-4 rounded-2xl theme-card border hover:shadow-lg transition ${this.claseNota(nota)}">
+        class="relative break-inside-avoid mb-3 p-4 rounded-2xl theme-card border hover:shadow-lg transition select-none ${ordenando ? 'touch-none cursor-grab border-dashed' : ''} ${this.claseNota(nota)}">
         <div class="flex items-start gap-2">
           <h3 class="flex-1 min-w-0 font-display font-bold text-base break-words">
             <button type="button" id="tarjeta-abrir-${nota.id}" data-on-click="${accion('abrirNota', nota.id)}"
+              data-on-keydown="${accion('teclaTarjetaNota', nota.id, '$event')}" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
               class="nota-abrir w-full text-left break-words">${titulo || html`<span class="sr-only">Abrir nota</span>`}</button>
           </h3>
           ${nota.pinned ? html`<span class="text-sm shrink-0" title="Fijada"><span aria-hidden="true">📌</span><span class="sr-only">Fijada</span></span>` : ''}
@@ -213,6 +231,7 @@ defineAppMethods({
         ${filas.length ? html`<div class="mt-2">${filas}</div>` : ''}
         ${resto > 0 ? html`<button type="button" data-on-click="${accion('abrirNota', nota.id)}" class="relative z-10 mt-1 min-h-[32px] text-xs text-slate-400 underline underline-offset-2 hover:text-slate-200">y ${resto} más… ver todos</button>` : ''}
         ${hechos.length ? html`<p class="mt-2 text-xs text-slate-400">✓ ${hechos.length} ${hechos.length === 1 ? 'completado' : 'completados'}</p>` : ''}
+        ${NotasCore.avisoVigente(nota) ? html`<p class="mt-2 text-xs font-semibold text-slate-400">⏰ ${this.textoFechaNota(nota.avisoAt)}</p>` : ''}
         ${this.nombreProyecto(nota.projectId) ? html`<p class="mt-2 text-xs font-semibold text-slate-400 break-words">${this.nombreProyecto(nota.projectId)}</p>` : ''}
         ${NotasCore.etiquetas(nota).length ? html`<p class="mt-2 text-xs text-slate-400 break-words">${NotasCore.etiquetas(nota).map(e => `#${e}`).join(' ')}</p>` : ''}
       </article>`;
@@ -336,6 +355,7 @@ defineAppMethods({
 
   // Atajos del estado vacío: «Compra», «Recados»
   crearListaRapida(titulo) {
+    this._notasOrdenando = false;
     const nota = NotasCore.crear({ kind: 'lista', title: String(titulo || '').slice(0, 300) });
     this.listaNotas().push(nota);
     this._notaRecienCreada = nota.id;
@@ -346,6 +366,7 @@ defineAppMethods({
 
   setNotasVista(vista) {
     this.notasVista = vista === 'archivo' || vista === 'papelera' ? vista : 'activas';
+    this._notasOrdenando = false;
     this.render();
   },
 
@@ -369,6 +390,7 @@ defineAppMethods({
 
   // ---------------- Crear, abrir y cerrar ----------------
   crearNotaDesdeBarra(kind) {
+    this._notasOrdenando = false;
     const campo = /** @type {HTMLInputElement|null} */ (document.getElementById('notas-nueva-titulo'));
     const nota = NotasCore.crear({ kind, title: campo ? campo.value.trim() : '' });
     if (campo) campo.value = '';
@@ -381,7 +403,7 @@ defineAppMethods({
   },
 
   abrirNota(id) {
-    if (!this.buscarNota(id)) return;
+    if (!this.buscarNota(id) || (this._notasOrdenando && this.currentView === 'notas')) return;
     const yaAbierta = this.notaAbiertaId;
     this.notaAbiertaId = id;
     if (!yaAbierta && typeof history !== 'undefined' && history.pushState) {
@@ -402,6 +424,9 @@ defineAppMethods({
     this.notaAbiertaId = null;
     this._notaPantallaCompleta = false;
     this._notaMasAbierto = false; // «Más opciones» no se queda abierto para las notas siguientes
+    this._notaPanel = null;
+    this._notaConTexto = null;
+    this._notaConCasillas = null;
     const pasos = (this._notaEnHistorial ? 1 : 0) + (this._notaCompletaEnHistorial ? 1 : 0);
     this._notaCompletaEnHistorial = false;
     if (this._notaEnHistorial) {
@@ -437,6 +462,7 @@ defineAppMethods({
   },
 
   abrirDesdeWidget(id) {
+    this._notasOrdenando = false;
     this.navigate('notas');
     if (id && this.buscarNota(id)) this.abrirNota(id);
   },
@@ -490,7 +516,13 @@ defineAppMethods({
     const mas = this._notaMasAbierto === true;
     const pendientes = NotasCore.pendientes(nota);
     const hechos = NotasCore.hechos(nota);
+    // Nota mixta: texto y casillas a la vez. Cada parte sale si tiene algo o si se pidió añadirla.
+    const conTexto = !esLista || !!String(nota.text || '').trim() || this._notaConTexto === id;
+    const conCasillas = esLista || NotasCore.itemsVivos(nota).length > 0 || this._notaConCasillas === id;
+    const panel = this._notaPanel && this._notaPanel.notaId === id ? this._notaPanel : null;
+    const panelItem = item => (panel && panel.itemId === item.id ? this.renderPanelNota(nota, item) : '');
     const fila = (item, asa = false) => html`
+      <div data-item-bloque="${item.id}">
       <div class="flex items-center gap-2.5 py-0.5" data-item-fila="${item.id}">
         ${asa ? html`<button type="button" data-asa-item="${item.id}" aria-label="Mover: ${item.text || 'pendiente'}" title="Arrastra para mover (o Alt + ↑ ↓)" style="touch-action: none"
           class="h-9 w-5 -ml-1 shrink-0 cursor-grab select-none rounded text-sm leading-none opacity-70 hover:opacity-100 focus-visible:opacity-100">⋮⋮</button>` : ''}
@@ -500,8 +532,14 @@ defineAppMethods({
           data-on-input="${accion('escribirItemNota', id, item.id, '$value')}"
           data-on-change="${accion('setItemNotaTexto', id, item.id, '$value')}" data-on-keydown="${accion('teclaItemNota', id, item.id, '$event')}"
           class="flex-1 min-w-0 min-h-[40px] bg-transparent text-sm outline-none border-b border-transparent focus:border-cyan-500 ${item.done ? 'line-through opacity-60' : ''}">
+        ${this.chipRefItem(id, item)}
+        ${nota.inBaul ? '' : html`<button type="button" data-on-click="${accion('abrirPanelNota', id, item.id)}" aria-expanded="${String(!!(panel && panel.itemId === item.id))}"
+          aria-label="Más para «${item.text || 'pendiente'}»: tarea, agenda, nota aparte, mover" title="Convertir en tarea, evento o nota, o mover a otra lista"
+          class="h-9 w-8 shrink-0 rounded-full opacity-70 hover:opacity-100 hover:bg-slate-500/20 transition">⋯</button>`}
         <button type="button" data-on-click="${accion('borrarItemNota', id, item.id)}" aria-label="Quitar pendiente" title="Quitar"
           class="h-9 w-9 shrink-0 rounded-full opacity-80 hover:opacity-100 hover:bg-slate-500/20 transition">✕</button>
+      </div>
+      ${panelItem(item)}
       </div>`;
     const actual = NotasCore.COLORES[nota.color] ? nota.color : 'ninguno';
     // Los del selector y, si la nota trae uno antiguo, también ese (para que se vea cuál tiene)
@@ -521,12 +559,21 @@ defineAppMethods({
             class="flex-1 min-w-0 min-h-[44px] bg-transparent font-display font-bold text-lg outline-none">
           <button type="button" data-on-click="${accion('alternarNotaCompleta')}" title="${completa ? 'Volver al tamaño normal' : 'Pantalla completa'}" aria-label="${completa ? 'Volver al tamaño normal' : 'Pantalla completa'}" aria-pressed="${String(completa)}"
             class="h-10 w-10 shrink-0 rounded-full hover:bg-slate-500/20 transition opacity-70 hover:opacity-100">${completa ? '🗗' : '⛶'}</button>
+          ${nota.inBaul ? '' : html`<button type="button" data-on-click="${accion('abrirPanelNota', id, '')}" aria-expanded="${String(!!(panel && !panel.itemId))}"
+            title="Recordármelo, o llevarla a Tareas o a la Agenda" aria-label="Recordármelo, o llevarla a Tareas o a la Agenda"
+            class="h-10 w-10 shrink-0 rounded-full hover:bg-slate-500/20 transition ${NotasCore.avisoVigente(nota) ? '' : 'opacity-60'}">⏰</button>`}
           <button type="button" data-on-click="${accion('fijarNota', id)}" title="${nota.pinned ? 'Dejar de fijar' : 'Fijar arriba'}" aria-label="${nota.pinned ? 'Dejar de fijar' : 'Fijar arriba'}"
             class="h-10 w-10 shrink-0 rounded-full hover:bg-slate-500/20 transition ${nota.pinned ? '' : 'opacity-60'}">${nota.pinned ? '📌' : '📍'}</button>
         </div>
 
         <div class="flex-1 overflow-y-auto px-4 py-2">
-          ${esLista ? html`
+          ${panel && !panel.itemId ? this.renderPanelNota(nota, null) : ''}
+          ${this.renderEnlacesNota(nota)}
+          ${conTexto ? html`
+            <textarea id="nota-editor-texto" rows="${conCasillas ? 3 : 8}" maxlength="20000" placeholder="Escribe una nota…"
+              data-on-input="${accion('setNotaTexto', id, '$value')}"
+              class="w-full bg-transparent text-sm leading-relaxed outline-none resize-none">${nota.text || ''}</textarea>` : ''}
+          ${conCasillas ? html`
             <div id="nota-pendientes">${pendientes.map(item => fila(item, pendientes.length > 1))}</div>
             <div class="flex items-center gap-2.5 py-1">
               <span class="h-5 w-5 shrink-0 text-center leading-5 opacity-60" aria-hidden="true">＋</span>
@@ -547,10 +594,13 @@ defineAppMethods({
                     class="min-h-[36px] px-3 rounded-xl text-xs font-semibold text-slate-400 hover:bg-slate-500/20 transition">Quitar los completados</button>
                 </div>
               </details>` : ''}
-          ` : html`
-            <textarea id="nota-editor-texto" rows="8" maxlength="20000" placeholder="Escribe una nota…"
-              data-on-input="${accion('setNotaTexto', id, '$value')}"
-              class="w-full bg-transparent text-sm leading-relaxed outline-none resize-none">${nota.text || ''}</textarea>`}
+          ` : ''}
+          ${conTexto && conCasillas ? '' : html`<div class="flex flex-wrap gap-1 pt-1">
+            ${conCasillas ? '' : html`<button type="button" data-on-click="${accion('anadirCasillasNota', id)}"
+              class="min-h-[36px] px-2 rounded-xl text-xs font-semibold opacity-70 hover:opacity-100 hover:bg-slate-500/20 transition">☑ Añadir casillas</button>`}
+            ${conTexto ? '' : html`<button type="button" data-on-click="${accion('anadirTextoNota', id)}"
+              class="min-h-[36px] px-2 rounded-xl text-xs font-semibold opacity-70 hover:opacity-100 hover:bg-slate-500/20 transition">📝 Añadir texto</button>`}
+          </div>`}
         </div>
 
         <div id="nota-editor-ajustes" class="px-4 pt-2 pb-4 border-t theme-border space-y-2">
@@ -570,6 +620,7 @@ defineAppMethods({
             ${nota.inBaul ? '' : accionPie('archivarNota', nota.archived ? '📤 Sacar del archivo' : '📦 Archivar')}
             ${nota.inBaul || !window.NexusNative ? '' : accionPie('alternarNotaEnWidget', nota.ocultoWidget ? '📱 Mostrar en el widget' : '🙈 No mostrar en el widget')}
             ${nota.inBaul ? '' : accionPie('duplicarNota', '📄 Hacer una copia')}
+            ${accionPie('copiarTextoNota', '📋 Copiar el texto')}
             ${accionPie('notaAlBaul', nota.inBaul ? '📤 Sacar del Baúl' : '🔒 Al Baúl')}
             ${accionPie('borrarNota', '🗑️ Borrar')}
           </div>` : ''}
@@ -916,7 +967,7 @@ defineAppMethods({
   empezarArrastreItem(ev) {
     const asa = ev.target instanceof Element ? ev.target.closest('[data-asa-item]') : null;
     if (!asa || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
-    const fila = asa.closest('[data-item-fila]');
+    const fila = asa.closest('[data-item-bloque]');
     const contenedor = fila ? fila.parentElement : null;
     const notaId = this.notaAbiertaId;
     if (!fila || !contenedor || !notaId) return;
@@ -926,7 +977,7 @@ defineAppMethods({
     fila.classList.add('opacity-60');
     this._notaArrastrando = true;
     const mover = e => {
-      const filas = [...contenedor.querySelectorAll(':scope > [data-item-fila]')].filter(f => f !== fila);
+      const filas = [...contenedor.querySelectorAll(':scope > [data-item-bloque]')].filter(f => f !== fila);
       const antes = filas.find(f => {
         const r = f.getBoundingClientRect();
         return e.clientY < r.top + r.height / 2;
@@ -941,8 +992,8 @@ defineAppMethods({
       fila.classList.remove('opacity-60');
       this._notaArrastrando = false;
       const nota = this.buscarNota(notaId);
-      const siguiente = fila.nextElementSibling && fila.nextElementSibling.getAttribute('data-item-fila');
-      const anterior = fila.previousElementSibling && fila.previousElementSibling.getAttribute('data-item-fila');
+      const siguiente = fila.nextElementSibling && fila.nextElementSibling.getAttribute('data-item-bloque');
+      const anterior = fila.previousElementSibling && fila.previousElementSibling.getAttribute('data-item-bloque');
       const movido = nota && (siguiente ? NotasCore.moverItem(nota, itemId, siguiente, false)
         : anterior ? NotasCore.moverItem(nota, itemId, anterior, true) : false);
       if (movido) this.notaCambiada(nota, { meta: true });
@@ -1010,6 +1061,454 @@ defineAppMethods({
     const nota = this.buscarNota(id);
     const hechos = nota ? NotasCore.hechos(nota) : [];
     if (hechos.length) this.quitarItemsNota(nota, hechos, `${hechos.length} completados quitados.`);
+  },
+
+  // ---------------- Notas mixtas: añadir la otra parte ----------------
+  anadirCasillasNota(id) {
+    this._notaConCasillas = id;
+    this.renderNotaEditor();
+    this.enfocarNuevoItemNota();
+  },
+
+  anadirTextoNota(id) {
+    this._notaConTexto = id;
+    this.renderNotaEditor();
+    document.getElementById('nota-editor-texto')?.focus();
+  },
+
+  // Cierra esta nota y abre otra (una casilla convertida en nota, o la lista a la que se movió algo)
+  abrirOtraNota(id) {
+    if (this.notaAbiertaId) this.cerrarNota();
+    setTimeout(() => this.abrirNota(id), 130);
+  },
+
+  // Desde otra pantalla (el chip «Nota» de una tarea): ir a Listas y abrirla
+  abrirNotaDesdeFuera(id, ev) {
+    this.detenerClic(ev);
+    if (!this.buscarNota(id)) return this.showToast('Esa nota ya no está.');
+    this.navigate('notas');
+    this.abrirNota(id);
+  },
+
+  async copiarTextoNota(id) {
+    const nota = this.buscarNota(id);
+    if (!nota) return;
+    try {
+      await navigator.clipboard.writeText(NotasCore.comoTexto(nota));
+      this.showToast('📋 Copiado. Pégalo donde quieras.');
+    } catch (e) {
+      this.showToast('No se pudo copiar en este dispositivo.');
+    }
+  },
+
+  textoFechaNota(iso) {
+    const d = new Date(iso);
+    if (!Number.isFinite(d.getTime())) return '';
+    const dia = this.formatDue(iso);
+    const hora = d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+    return /\d{1,2}:\d{2}/.test(dia) ? dia : `${dia}, ${hora}`;
+  },
+
+  // ---------------- Recordatorio de la nota (avisos push, prefijo «nota:») ----------------
+  // Como los de Agenda y Hábitos: cada dispositivo deja en el servidor los avisos de los próximos días,
+  // y solo envía si algo cambió. El servidor no avisa si la nota se borró, se archivó o cambió de hora.
+  async programarAvisosNotas() {
+    if (!this.backendAvailable) return;
+    const reminders = NotasCore.avisos(this.listaNotas(), Date.now());
+    const firma = JSON.stringify(reminders);
+    if (firma === this._avisosNotas || (!reminders.length && this._avisosNotas === undefined && !this.listaNotas().some(n => n && n.avisoAt))) return;
+    this._avisosNotas = firma;
+    try {
+      const res = await fetch(`${this.API_BASE}/push/reminders/replace`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefix: 'nota:', reminders })
+      });
+      if (!res.ok) this._avisosNotas = undefined;
+    } catch (e) { this._avisosNotas = undefined; }
+  },
+
+  guardarAvisoNota(id) {
+    const nota = this.buscarNota(id);
+    const cuando = this.dueFromInput(this._notaPanel && this._notaPanel.cuando);
+    if (!nota) return;
+    if (!cuando) return this.showToast('Elige el día y la hora.');
+    if (new Date(cuando).getTime() <= Date.now()) return this.showToast('Esa hora ya pasó. Elige otra.');
+    nota.avisoAt = cuando;
+    this._notaPanel = null;
+    this.notaCambiada(nota, { meta: true });
+    this.refrescarNotas();
+    const sinPermiso = typeof Notification !== 'undefined' && Notification.permission !== 'granted' && !window.NexusNative;
+    this.showToast(`⏰ Te aviso ${this.textoFechaNota(cuando)}.${sinPermiso ? ' Activa los avisos en Ajustes para recibirlo.' : ''}`);
+  },
+
+  quitarAvisoNota(id) {
+    const nota = this.buscarNota(id);
+    if (!nota || !nota.avisoAt) return;
+    const antes = nota.avisoAt;
+    nota.avisoAt = null;
+    this._notaPanel = null;
+    this.notaCambiada(nota, { meta: true });
+    this.refrescarNotas();
+    this.showToast('Aviso quitado.', () => {
+      const actual = this.buscarNota(id);
+      if (!actual) return;
+      actual.avisoAt = antes;
+      this.notaCambiada(actual, { meta: true });
+      this.refrescarNotas();
+    }, 'Deshacer');
+  },
+
+  // ---------------- Panel «Más» de una casilla o de la nota ----------------
+  // Un solo panel abierto a la vez, debajo de la casilla (o arriba si es la nota entera).
+  // Lo escrito en él se guarda aquí para que un repintado (sincronizar) no lo borre.
+  abrirPanelNota(id, itemId = '') {
+    const p = this._notaPanel;
+    if (p && p.notaId === id && p.itemId === (itemId || '')) this._notaPanel = null;
+    else this._notaPanel = { notaId: id, itemId: itemId || '', modo: '', cuando: '', proyecto: '', dura: '60', destino: '' };
+    this.renderNotaEditor();
+  },
+
+  cerrarPanelNota() {
+    this._notaPanel = null;
+    this.renderNotaEditor();
+  },
+
+  setModoPanelNota(modo) {
+    const p = this._notaPanel;
+    if (!p) return;
+    p.modo = p.modo === modo ? '' : modo;
+    const nota = this.buscarNota(p.notaId);
+    if (!p.cuando && (p.modo === 'aviso' || p.modo === 'evento')) {
+      const manana = new Date();
+      manana.setDate(manana.getDate() + 1);
+      manana.setHours(9, 0, 0, 0);
+      p.cuando = this.dueToInput(p.modo === 'aviso' && nota && nota.avisoAt ? nota.avisoAt : manana.toISOString());
+    }
+    this.renderNotaEditor();
+  },
+
+  setCampoPanelNota(campo, valor) {
+    if (this._notaPanel && ['cuando', 'proyecto', 'dura', 'destino'].includes(campo)) this._notaPanel[campo] = String(valor || '');
+  },
+
+  proyectosParaNota() {
+    return (this.state.projects || []).filter(p => p && !p.inBaul && !p.deleted && !p.archived);
+  },
+
+  // Listas a las que se puede mover o copiar un pendiente (las activas, sin esta)
+  listasDestino(nota) {
+    return NotasCore.visibles(this.listaNotas()).filter(n => n.id !== nota.id && !NotasCore.estaLlena(n));
+  },
+
+  renderPanelNota(nota, item) {
+    const p = this._notaPanel;
+    if (!p) return '';
+    const id = nota.id;
+    const agenda = this.moduloActivo('agenda');
+    const opcion = (modo, texto) => html`<button type="button" data-on-click="${accion('setModoPanelNota', modo)}" aria-pressed="${String(p.modo === modo)}"
+      class="min-h-[40px] px-3 rounded-xl text-xs font-semibold border transition ${p.modo === modo ? 'bg-cyan-500/15 border-cyan-500/50' : 'border-slate-500/30 hover:bg-slate-500/20'}">${texto}</button>`;
+    const principal = (metodo, texto, ...args) => html`<button type="button" data-on-click="${accion(metodo, id, ...args)}"
+      class="min-h-[40px] px-4 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-bold transition">${texto}</button>`;
+    const secundario = (metodo, texto, ...args) => html`<button type="button" data-on-click="${accion(metodo, id, ...args)}"
+      class="min-h-[40px] px-3 rounded-xl text-xs font-semibold border border-slate-500/30 hover:bg-slate-500/20 transition">${texto}</button>`;
+    const fecha = etiqueta => html`<label class="flex flex-col gap-1 text-xs"><span class="opacity-80">${etiqueta}</span>
+      <input type="datetime-local" id="nota-panel-cuando" value="${p.cuando}" data-on-input="${accion('setCampoPanelNota', 'cuando', '$value')}"
+        class="nota-select min-h-[40px] px-2 rounded-xl theme-card border text-sm"></label>`;
+    const destinos = item ? this.listasDestino(nota) : [];
+    const opciones = item
+      ? [opcion('tarea', '✅ Tarea'), agenda ? opcion('evento', '🗓️ Agenda') : '', opcion('nota', '📝 Nota aparte'), destinos.length ? opcion('mover', '↪ Mover o copiar') : '']
+      : [opcion('aviso', NotasCore.avisoVigente(nota) ? `⏰ ${this.textoFechaNota(nota.avisoAt)}` : '⏰ Recordármelo'), opcion('tarea', '✅ Tarea'), agenda ? opcion('evento', '🗓️ Agenda') : ''];
+    let detalle = '';
+    if (p.modo === 'aviso') {
+      detalle = html`${fecha('¿Cuándo te aviso?')}
+        <div class="flex flex-wrap gap-1">${principal('guardarAvisoNota', 'Guardar aviso')}${nota.avisoAt ? secundario('quitarAvisoNota', 'Quitar aviso') : ''}</div>`;
+    } else if (p.modo === 'tarea') {
+      const proyectos = this.proyectosParaNota();
+      const elegido = proyectos.some(x => x.id === p.proyecto) ? p.proyecto : (proyectos.find(x => x.id === nota.projectId) || proyectos[0] || {}).id || '';
+      p.proyecto = elegido;
+      detalle = proyectos.length ? html`
+        <label class="flex flex-col gap-1 text-xs"><span class="opacity-80">Proyecto</span>
+          <select data-on-change="${accion('setCampoPanelNota', 'proyecto', '$value')}" class="nota-select min-h-[40px] rounded-xl theme-card border px-2 text-sm">
+            ${proyectos.map(x => html`<option value="${x.id}" ${x.id === elegido ? raw('selected') : ''}>${x.emoji || '📁'} ${x.name}</option>`)}
+          </select></label>
+        ${fecha('Para cuándo (si tiene fecha límite)')}
+        <div>${principal('crearTareaDesdeNota', 'Crear tarea')}</div>`
+        : html`<p class="text-xs opacity-80">Aún no tienes proyectos. Crea uno en Hacer y vuelve aquí.</p>`;
+    } else if (p.modo === 'evento') {
+      const dura = (valor, texto) => html`<option value="${valor}" ${p.dura === valor ? raw('selected') : ''}>${texto}</option>`;
+      detalle = html`${fecha('Día y hora')}
+        <label class="flex flex-col gap-1 text-xs"><span class="opacity-80">Duración</span>
+          <select data-on-change="${accion('setCampoPanelNota', 'dura', '$value')}" class="nota-select min-h-[40px] rounded-xl theme-card border px-2 text-sm">
+            ${dura('30', '30 min')}${dura('60', '1 hora')}${dura('120', '2 horas')}${dura('dia', 'Todo el día')}
+          </select></label>
+        <div>${principal('crearEventoDesdeNota', 'Apuntar en la Agenda')}</div>`;
+    } else if (p.modo === 'nota' && item) {
+      detalle = html`<p class="text-xs opacity-80">Se crea aparte con este nombre y la casilla queda enlazada.</p>
+        <div class="flex flex-wrap gap-1">${principal('notaApartirDeItem', '☑ Como lista', 'lista')}${secundario('notaApartirDeItem', '📝 Como nota de texto', 'nota')}</div>`;
+    } else if (p.modo === 'mover' && item) {
+      const elegido = destinos.some(n => n.id === p.destino) ? p.destino : destinos[0].id;
+      p.destino = elegido;
+      detalle = html`
+        <label class="flex flex-col gap-1 text-xs"><span class="opacity-80">A la lista</span>
+          <select data-on-change="${accion('setCampoPanelNota', 'destino', '$value')}" class="nota-select min-h-[40px] rounded-xl theme-card border px-2 text-sm">
+            ${destinos.map(n => html`<option value="${n.id}" ${n.id === elegido ? raw('selected') : ''}>${NotasCore.resumen(n)}</option>`)}
+          </select></label>
+        <div class="flex flex-wrap gap-1">${principal('moverItemAOtraLista', 'Mover', false)}${secundario('moverItemAOtraLista', 'Copiar', true)}</div>`;
+    }
+    return html`
+      <div class="my-2 p-3 rounded-2xl border border-slate-500/30 space-y-2" role="group" aria-label="${item ? `Opciones de «${item.text}»` : 'Recordar o llevar la nota'}">
+        <div class="flex items-start gap-2">
+          <p class="flex-1 min-w-0 text-xs font-semibold opacity-80 break-words">${item ? `«${item.text}» →` : 'Esta nota →'}</p>
+          <button type="button" data-on-click="${accion('cerrarPanelNota')}" aria-label="Cerrar opciones" class="h-8 w-8 shrink-0 -mt-1 rounded-full opacity-70 hover:opacity-100 hover:bg-slate-500/20">✕</button>
+        </div>
+        <div class="flex flex-wrap gap-1">${opciones.filter(Boolean)}</div>
+        ${detalle}
+      </div>`;
+  },
+
+  // Título para lo que se crea desde la nota: la casilla o, si es la nota entera, su título o primera línea
+  tituloDesdePanel(nota) {
+    const p = this._notaPanel;
+    const item = p && p.itemId ? (nota.items || []).find(i => i.id === p.itemId && !i.deleted) : null;
+    return { item, titulo: (item ? item.text : NotasCore.resumen(nota)).slice(0, 120) };
+  },
+
+  crearTareaDesdeNota(id) {
+    const nota = this.buscarNota(id);
+    const p = this._notaPanel;
+    if (!nota || !p) return;
+    const proyecto = this.proyectosParaNota().find(x => x.id === p.proyecto);
+    if (!proyecto) return this.showToast('Elige un proyecto.');
+    const { item, titulo } = this.tituloDesdePanel(nota);
+    const dueAt = this.dueFromInput(p.cuando);
+    const tarea = this.mandarATarea(proyecto, { title: titulo, dueAt, enlace: { tipo: 'nota', id }, alFinal: true });
+    this.saveState();
+    if (item) {
+      NotasCore.enlazarItem(nota, item.id, { tipo: 'tarea', id: tarea.id, proyecto: proyecto.id });
+      this.notaCambiada(nota);
+    }
+    this._notaPanel = null;
+    this.refrescarNotas();
+    this.showToast(`✅ Tarea en ${proyecto.emoji || '📁'} ${proyecto.name}${dueAt ? ` · ${this.textoFechaNota(dueAt)}` : ''}`, () => {
+      this.cerrarNota();
+      this.openKanbanProject(proyecto.id);
+    }, 'Ver');
+  },
+
+  crearEventoDesdeNota(id) {
+    const nota = this.buscarNota(id);
+    const p = this._notaPanel;
+    if (!nota || !p || !this.moduloActivo('agenda')) return;
+    const start = this.dueFromInput(p.cuando);
+    if (!start) return this.showToast('Elige el día y la hora.');
+    const { item, titulo } = this.tituloDesdePanel(nota);
+    const evento = this.armarEvento({ title: titulo, start, minutos: Number(p.dura) || 60, allDay: p.dura === 'dia', enlace: { tipo: 'nota', id } });
+    if (!evento) return this.showToast('No pude apuntarlo: revisa la fecha.');
+    this.modGuardar('events', evento);
+    this.programarAvisosAgenda();
+    if (item) {
+      NotasCore.enlazarItem(nota, item.id, { tipo: 'evento', id: evento.id });
+      this.notaCambiada(nota);
+    }
+    this._notaPanel = null;
+    this.refrescarNotas();
+    this.showToast(`🗓️ En la Agenda: ${evento.title} · ${this.textoFechaNota(evento.start)}`, () => {
+      this.cerrarNota();
+      this.abrirEventoAgenda(evento.id);
+    }, 'Ver');
+  },
+
+  // Una casilla pasa a ser su propia lista o nota; la casilla se queda y la abre
+  notaApartirDeItem(id, kind = 'lista') {
+    const nota = this.buscarNota(id);
+    const p = this._notaPanel;
+    const item = nota && p ? (nota.items || []).find(i => i.id === p.itemId && !i.deleted) : null;
+    if (!item) return;
+    const nueva = NotasCore.notaDesdeItem(item, kind);
+    if (!nueva) return;
+    nueva.color = nota.color || 'ninguno';
+    if (nota.projectId) nueva.projectId = nota.projectId;
+    if (NotasCore.etiquetas(nota).length) nueva.labels = NotasCore.etiquetas(nota);
+    this.listaNotas().push(nueva);
+    NotasCore.enlazarItem(nota, item.id, { tipo: 'nota', id: nueva.id });
+    this.notaCambiada(nueva, { meta: true });
+    this.notaCambiada(nota);
+    this._notaPanel = null;
+    this.refrescarNotas();
+    this.showToast(`${kind === 'lista' ? '☑' : '📝'} Creada «${nueva.title.slice(0, 40)}».`, () => this.abrirOtraNota(nueva.id), 'Abrir');
+  },
+
+  moverItemAOtraLista(id, copiar = false) {
+    const nota = this.buscarNota(id);
+    const p = this._notaPanel;
+    const destino = p ? this.buscarNota(p.destino) : null;
+    const item = nota && p ? (nota.items || []).find(i => i.id === p.itemId && !i.deleted) : null;
+    if (!nota || !destino || !item) return;
+    const texto = item.text;
+    const nuevo = NotasCore.moverItemANota(nota, destino, item.id, { copiar });
+    if (!nuevo) return this.avisarListaLlena();
+    this._notaPanel = null;
+    this.notaCambiada(destino, { meta: true });
+    this.notaCambiada(nota);
+    this.refrescarNotas();
+    const nombre = NotasCore.resumen(destino).slice(0, 40);
+    this.showToast(`${copiar ? '📄 Copiado' : '↪ Movido'} a «${nombre}».`, () => {
+      const d = this.buscarNota(destino.id);
+      const o = this.buscarNota(nota.id);
+      const copia = d && (d.items || []).find(i => i.id === nuevo.id && !i.deleted);
+      if (copia) { NotasCore.marcarBorrado(copia); this.notaCambiada(d); }
+      const original = o && (o.items || []).find(i => i.id === item.id);
+      if (!copiar && original && original.deleted) {
+        delete original.deleted;
+        original.text = texto;
+        original.updatedAt = new Date().toISOString();
+        this.notaCambiada(o);
+      }
+      this.refrescarNotas();
+    }, 'Deshacer');
+  },
+
+  // ---------------- Enlaces: a qué se convirtió cada casilla y la nota ----------------
+  iconoRefItem(item) {
+    const ref = item && item.ref;
+    const icono = ref ? { tarea: '✅', evento: '🗓️', nota: '📝' }[ref.tipo] : '';
+    return icono ? html` <span class="text-xs opacity-80" title="Enlazada">${icono}</span>` : '';
+  },
+
+  chipRefItem(notaId, item) {
+    const ref = item && item.ref;
+    if (!ref || item.deleted) return '';
+    const datos = { tarea: ['✅', 'Abrir la tarea'], evento: ['🗓️', 'Abrir en la Agenda'], nota: ['📝', 'Abrir su nota'] }[ref.tipo];
+    if (!datos) return '';
+    return html`<button type="button" data-on-click="${accion('abrirRefItem', notaId, item.id)}" title="${datos[1]}" aria-label="${datos[1]}: ${item.text}"
+      class="h-9 px-1.5 shrink-0 rounded-full text-xs opacity-80 hover:opacity-100 hover:bg-slate-500/20 transition">${datos[0]}↗</button>`;
+  },
+
+  abrirRefItem(notaId, itemId) {
+    const par = this.itemDeNota(notaId, itemId);
+    const ref = par && par.item.ref;
+    if (!ref) return;
+    if (ref.tipo === 'nota') {
+      if (!this.buscarNota(ref.id)) return this.showToast('Esa nota ya no está (mira en la papelera).');
+      return this.abrirOtraNota(ref.id);
+    }
+    if (ref.tipo === 'evento') {
+      if (!this.moduloActivo('agenda') || !AgendaCore.porId(this.modVivos('events'), ref.id)) return this.showToast('Ese evento ya no está en la Agenda.');
+      this.cerrarNota();
+      return this.abrirEventoAgenda(ref.id);
+    }
+    const proyecto = (this.state.projects || []).find(x => x.id === ref.proyecto && !x.inBaul);
+    if (!proyecto || !(proyecto.tasks || []).some(t => t.id === ref.id)) return this.showToast('Esa tarea ya no está.');
+    this.cerrarNota();
+    this.openKanbanProject(proyecto.id);
+  },
+
+  // Arriba del editor: el aviso de la nota y lo que se creó a partir de la nota entera
+  renderEnlacesNota(nota) {
+    const deItems = new Set(NotasCore.itemsVivos(nota).map(i => i.ref && i.ref.id).filter(Boolean));
+    const chips = [];
+    const chip = (texto, metodo, ...args) => html`<button type="button" data-on-click="${accion(metodo, ...args)}"
+      class="min-h-[32px] px-2.5 rounded-full text-xs font-semibold border border-slate-500/30 hover:bg-slate-500/20 transition break-words text-left">${texto}</button>`;
+    if (NotasCore.avisoVigente(nota)) {
+      const pasado = NotasCore.tiempo(nota.avisoAt) < Date.now();
+      chips.push(chip(`⏰ ${pasado ? 'Avisado' : 'Aviso'} ${this.textoFechaNota(nota.avisoAt)}`, 'abrirPanelNota', nota.id, ''));
+    }
+    for (const proyecto of this.proyectosParaNota()) {
+      for (const t of proyecto.tasks || []) {
+        if (t && t.enlace && t.enlace.tipo === 'nota' && t.enlace.id === nota.id && !deItems.has(t.id)) {
+          chips.push(chip(`${t.column === 'victorias' ? '✔️' : '✅'} ${String(t.title || '').slice(0, 40)}`, 'irATareaDesdeNota', proyecto.id));
+        }
+      }
+    }
+    if (this.moduloActivo('agenda')) {
+      for (const ev of this.modVivos('events')) {
+        if (ev && ev.enlace && ev.enlace.tipo === 'nota' && ev.enlace.id === nota.id && !deItems.has(ev.id)) {
+          chips.push(chip(`🗓️ ${this.textoFechaNota(ev.start)}`, 'irAEventoDesdeNota', ev.id));
+        }
+      }
+    }
+    if (!chips.length) return '';
+    return html`<div class="flex flex-wrap gap-1 pb-2" aria-label="Enlazado con esta nota">${chips.slice(0, 6)}</div>`;
+  },
+
+  irATareaDesdeNota(proyectoId) {
+    this.cerrarNota();
+    this.openKanbanProject(proyectoId);
+  },
+
+  irAEventoDesdeNota(eventoId) {
+    this.cerrarNota();
+    this.abrirEventoAgenda(eventoId);
+  },
+
+  // ---------------- Orden de las tarjetas ----------------
+  notasEnPantalla() {
+    return NotasCore.visibles(this.listaNotas(), { archivo: this.notasVista === 'archivo', busqueda: this.notasBusqueda || '', etiqueta: this.notasEtiqueta || '' });
+  },
+
+  // Alt+↑ / Alt+↓ con la tarjeta enfocada: sube o baja un puesto (teclado y lector de pantalla)
+  teclaTarjetaNota(id, ev) {
+    if (!ev || !ev.altKey || (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown')) return;
+    ev.preventDefault();
+    const nota = this.buscarNota(id);
+    if (!nota || !NotasCore.moverNotaUnPuesto(this.notasEnPantalla(), id, ev.key === 'ArrowUp' ? -1 : 1)) return;
+    this.notaCambiada(nota, { meta: true });
+    this.renderNotasGrid();
+    document.getElementById(`tarjeta-abrir-${id}`)?.focus({ preventScroll: false });
+  },
+
+  alternarOrdenarNotas() {
+    this._notasOrdenando = !this._notasOrdenando;
+    this.renderNotasGrid();
+  },
+
+  // Arrastrar una tarjeta para cambiarla de sitio: con ratón siempre; con el dedo, en el modo «Ordenar»
+  // (las tarjetas llevan touch-action: none y la página no se desplaza al arrastrar).
+  // Las casillas no arrastran. Se mueve dentro de su grupo (fijadas u otras).
+  empezarArrastreNota(ev) {
+    const ordenando = this._notasOrdenando === true;
+    if (this.notasVista === 'papelera' || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
+    if (ev.pointerType !== 'mouse' && !ordenando) return;
+    const objetivo = ev.target instanceof Element ? ev.target : null;
+    const tarjeta = objetivo ? objetivo.closest('[data-nota-tarjeta]') : null;
+    if (!tarjeta || !(tarjeta instanceof HTMLElement) || (!ordenando && objetivo.closest('input, label'))) return;
+    const id = tarjeta.getAttribute('data-nota-tarjeta');
+    const x0 = ev.clientX;
+    const y0 = ev.clientY;
+    let arrastrando = false;
+    const mover = e => {
+      if (!arrastrando) {
+        if (Math.hypot(e.clientX - x0, e.clientY - y0) < 6) return;
+        arrastrando = true;
+        tarjeta.classList.add('opacity-60', 'ring-2', 'ring-cyan-400');
+      }
+      tarjeta.style.pointerEvents = 'none';
+      const debajo = document.elementFromPoint(e.clientX, e.clientY);
+      tarjeta.style.pointerEvents = '';
+      const destino = debajo ? debajo.closest('[data-nota-tarjeta]') : null;
+      if (!destino || destino === tarjeta || destino.parentElement !== tarjeta.parentElement) return;
+      const r = destino.getBoundingClientRect();
+      destino.parentElement.insertBefore(tarjeta, e.clientY > r.top + r.height / 2 ? destino.nextSibling : destino);
+    };
+    const terminar = () => {
+      window.removeEventListener('pointermove', mover);
+      window.removeEventListener('pointerup', terminar);
+      window.removeEventListener('pointercancel', terminar);
+      if (!arrastrando) return;
+      tarjeta.classList.remove('opacity-60', 'ring-2', 'ring-cyan-400');
+      // El clic que llega al soltar no debe abrir la nota
+      const tragar = e => { e.stopPropagation(); e.preventDefault(); };
+      window.addEventListener('click', tragar, { capture: true, once: true });
+      setTimeout(() => window.removeEventListener('click', tragar, { capture: true }), 300);
+      const vecino = el => (el && el.getAttribute ? this.buscarNota(el.getAttribute('data-nota-tarjeta') || '') : null);
+      const nota = this.buscarNota(id || '');
+      if (nota && NotasCore.colocarEntre(nota, vecino(tarjeta.previousElementSibling), vecino(tarjeta.nextElementSibling))) {
+        this.notaCambiada(nota, { meta: true });
+      }
+      this.renderNotasGrid();
+    };
+    window.addEventListener('pointermove', mover);
+    window.addEventListener('pointerup', terminar);
+    window.addEventListener('pointercancel', terminar);
   },
 
   // ---------------- Widgets de Android (puente NexusNative; en el navegador no hace nada) ----------------

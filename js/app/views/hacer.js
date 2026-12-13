@@ -246,6 +246,10 @@ defineAppMethods({
     }
     const link = ProyectosCore.enlaceSeguro(t.link);
     if (link) chips.push(`<a href="${esc(link)}" target="_blank" rel="noopener noreferrer" class="text-[11px] px-1.5 min-h-[24px] inline-flex items-center rounded-full theme-card-subtle text-cyan-300 hover:underline" title="${esc(link)}" data-on-click="${accion('detenerEvento', '$event')}">🔗 ${esc(ProyectosCore.dominio(link) || 'Enlace')}</a>`);
+    // Salió de una nota de Listas (casilla o nota convertida en tarea): volver a ella
+    if (t.enlace && t.enlace.tipo === 'nota' && typeof this.buscarNota === 'function' && this.buscarNota(t.enlace.id)) {
+      chips.push(`<button type="button" class="text-[11px] px-1.5 min-h-[24px] inline-flex items-center rounded-full theme-card-subtle text-cyan-300 hover:underline" title="Abrir la nota de la que salió" data-on-click="${accion('abrirNotaDesdeFuera', t.enlace.id, '$event')}">📝 Nota</button>`);
+    }
     return chips.join('');
   },
 

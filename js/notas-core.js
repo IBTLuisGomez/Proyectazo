@@ -3,9 +3,14 @@
 // Lo usan la vista (js/app/views/notas.js) y los tests de Node. La misma regla de mezcla está en
 // server/store.py (merge_nota) y en el widget de Android (NotasStore.kt): si cambias una, cambia las tres.
 //
-// Nota:  { id, kind: 'lista'|'nota', title, text, color, pinned, archived, deleted, trashedAt, items, createdAt, updatedAt, metaAt }
+// Nota:  { id, kind: 'lista'|'nota', title, text, color, pinned, archived, deleted, trashedAt, items, createdAt, updatedAt, metaAt,
+//          orden?, avisoAt? }
+//   kind      = lo que sale primero en el editor; una nota puede tener texto y casillas a la vez (nota mixta)
 //   trashedAt = en la papelera desde esa fecha (se recupera durante DIAS_PAPELERA; después se borra de verdad)
-// Item:  { id, text, done, updatedAt, deleted? }
+//   orden     = posición elegida a mano en el tablero (menor = antes). Sin orden, la más nueva va arriba.
+//   avisoAt   = fecha y hora del recordatorio de la nota (aviso push, como los de Agenda y Hábitos); null = sin aviso
+// Item:  { id, text, done, updatedAt, deleted?, ref? }
+//   ref = a qué se convirtió: { tipo: 'tarea'|'evento'|'nota', id, proyecto? } (la casilla se queda y enlaza)
 //   updatedAt = último cambio de cualquier tipo (decide qué se envía al sincronizar)
 //   metaAt    = último cambio de título, texto, color, fijada, archivada, borrada u orden
 // Borrar deja una marca (deleted) en vez de quitar: así otro dispositivo no resucita lo borrado.
@@ -81,6 +86,11 @@ const NotasCore = (() => {
     const out = { ...pierde, ...gana };
     for (const flag of ['pinned', 'archived', 'deleted']) out[flag] = gana[flag] === true;
     out.trashedAt = gana.trashedAt || null;
+    // Un dispositivo con la app antigua no manda estos campos: entonces se conserva lo que había
+    for (const campo of ['orden', 'avisoAt']) {
+      if (campo in gana) out[campo] = gana[campo] ?? null;
+      else if (campo in pierde) out[campo] = pierde[campo] ?? null;
+    }
     const porId = new Map();
     for (const item of [...(gana.items || []), ...(pierde.items || [])]) {
       if (!item || !item.id) continue;
@@ -169,9 +179,54 @@ const NotasCore = (() => {
     return [...new Set(visibles(notas, { archivo }).flatMap(etiquetas))].sort((a, b) => a.localeCompare(b));
   }
 
-  // Fijadas primero; dentro de cada grupo, la más nueva arriba (editar no las cambia de sitio)
+  // Posición en el tablero: la elegida a mano (orden) o, si no hay, la de su creación (la más nueva arriba).
+  // Las dos escalas son la misma (milisegundos en negativo), así que se mezclan sin renumerar nada.
+  function claveOrden(n) {
+    return Number.isFinite(n && n.orden) ? n.orden : -tiempo(n && n.createdAt);
+  }
+
+  // Fijadas primero; dentro de cada grupo, por su posición (editar no las cambia de sitio)
   function ordenar(notas) {
-    return [...notas].sort((a, b) => (b.pinned === true) - (a.pinned === true) || tiempo(b.createdAt) - tiempo(a.createdAt));
+    return [...notas].sort((a, b) => (b.pinned === true) - (a.pinned === true) || claveOrden(a) - claveOrden(b)
+      || String(a.id).localeCompare(String(b.id)));
+  }
+
+  // Pone la nota entre `anterior` y `siguiente` (cualquiera puede faltar: principio o final)
+  function colocarEntre(n, anterior, siguiente, now = ahora()) {
+    const a = anterior ? claveOrden(anterior) : null;
+    const b = siguiente ? claveOrden(siguiente) : null;
+    let orden;
+    if (a !== null && b !== null) orden = a < b ? a + (b - a) / 2 : a + 1;
+    else if (a !== null) orden = a + 1000;
+    else if (b !== null) orden = b - 1000;
+    else return false;
+    n.orden = orden;
+    n.updatedAt = now;
+    n.metaAt = now;
+    return true;
+  }
+
+  // Mueve la nota `id` delante (o detrás) de `destinoId` dentro de la lista ya ordenada que se ve
+  function moverNota(vistas, id, destinoId, despues = false, now = ahora()) {
+    if (id === destinoId) return false;
+    const lista = (vistas || []).filter(n => n && n.id !== id);
+    const nota = (vistas || []).find(n => n && n.id === id);
+    const i = lista.findIndex(n => n.id === destinoId);
+    if (!nota || i < 0) return false;
+    const pos = despues ? i + 1 : i;
+    return colocarEntre(nota, lista[pos - 1] || null, lista[pos] || null, now);
+  }
+
+  // Sube o baja una nota un puesto entre las que se ven (Alt+↑ / Alt+↓ en la tarjeta)
+  function moverNotaUnPuesto(vistas, id, delta, now = ahora()) {
+    const nota = (vistas || []).find(n => n && n.id === id);
+    if (!nota) return false;
+    // Solo entre las de su grupo (fijadas u otras)
+    const grupo = vistas.filter(n => n && (n.pinned === true) === (nota.pinned === true));
+    const i = grupo.findIndex(n => n.id === id);
+    const destino = grupo[i + (delta < 0 ? -1 : 1)];
+    if (i < 0 || !destino) return false;
+    return moverNota(grupo, id, destino.id, delta > 0, now);
   }
 
   // Las del Baúl solo se ven con baul: true (y entonces da igual si están archivadas)
@@ -264,6 +319,85 @@ const NotasCore = (() => {
     return copia;
   }
 
+  // ---------------- Notas mixtas: casillas que se convierten en otras cosas ----------------
+  const TIPOS_REF = ['tarea', 'evento', 'nota'];
+
+  // Recuerda en la casilla a qué se convirtió (la casilla se queda en la nota y enlaza con lo nuevo)
+  function enlazarItem(n, itemId, ref, now = ahora()) {
+    const item = (n.items || []).find(i => i && i.id === itemId && !i.deleted);
+    if (!item || !ref || !TIPOS_REF.includes(ref.tipo) || !ref.id) return false;
+    item.ref = { tipo: ref.tipo, id: String(ref.id).slice(0, 80) };
+    if (ref.proyecto) item.ref.proyecto = String(ref.proyecto).slice(0, 80);
+    item.updatedAt = now;
+    return true;
+  }
+
+  // Una casilla pasa a ser su propia nota o lista (la casilla se queda y la abre)
+  function notaDesdeItem(item, kind = 'lista', now = ahora()) {
+    const nueva = crear({ kind, title: String(item && item.text || '').trim().slice(0, 300) }, now);
+    return nueva.title ? nueva : null;
+  }
+
+  // Mueve (o copia) un pendiente a otra lista. Si la de destino está llena no hace nada.
+  function moverItemANota(origen, destino, itemId, { copiar = false } = {}, now = ahora()) {
+    if (!origen || !destino || origen.id === destino.id || destino.deleted || estaLlena(destino)) return null;
+    const item = (origen.items || []).find(i => i && i.id === itemId && !i.deleted);
+    if (!item || !String(item.text || '').trim()) return null;
+    const nuevo = { ...crearItem(item.text, now), done: item.done === true };
+    destino.items = [...(destino.items || []), nuevo];
+    destino.updatedAt = now;
+    destino.metaAt = now;
+    if (!copiar) {
+      marcarBorrado(item, now);
+      origen.updatedAt = now;
+    }
+    return nuevo;
+  }
+
+  // Lo que se lee de una nota en una línea (título, o su primera línea o casilla)
+  function resumen(n) {
+    const t = String(n && n.title || '').trim();
+    if (t) return t;
+    const linea = String(n && n.text || '').split(/\r?\n/).map(l => l.trim()).find(Boolean);
+    if (linea) return linea.slice(0, 80);
+    const item = itemsVivos(n || {}).find(i => String(i.text || '').trim());
+    return item ? item.text.slice(0, 80) : (n && n.kind === 'lista' ? 'Lista sin título' : 'Nota sin título');
+  }
+
+  // Texto plano para copiar al portapapeles (WhatsApp, correo): título, texto y casillas
+  function comoTexto(n) {
+    const partes = [];
+    if (String(n.title || '').trim()) partes.push(n.title.trim());
+    if (String(n.text || '').trim()) partes.push(n.text.trim());
+    const items = itemsVivos(n).filter(i => String(i.text || '').trim());
+    if (items.length) partes.push(items.map(i => `${i.done ? '☑' : '☐'} ${i.text}`).join('\n'));
+    return partes.join('\n\n');
+  }
+
+  // ---------------- Recordatorio de la nota ----------------
+  const DIAS_AVISO = 30; // el servidor acepta avisos a 31 días como mucho; los más lejanos se programan al acercarse
+
+  function avisoVigente(n) {
+    return !!(n && n.avisoAt && !n.deleted && !n.trashedAt && !n.archived && Number.isFinite(tiempo(n.avisoAt)) && tiempo(n.avisoAt) > 0);
+  }
+
+  // Avisos push de las notas (prefijo «nota:»). Las del Baúl no: el título saldría en la notificación.
+  function avisos(notas, ahoraMs = Date.now()) {
+    const hasta = ahoraMs + DIAS_AVISO * DIA_MS;
+    return (notas || []).filter(n => avisoVigente(n) && n.inBaul !== true)
+      .map(n => ({ n, at: tiempo(n.avisoAt) }))
+      .filter(x => x.at > ahoraMs && x.at < hasta)
+      .sort((a, b) => a.at - b.at)
+      .slice(0, 200)
+      .map(({ n, at }) => {
+        const pendientesN = pendientes(n).length;
+        return {
+          taskId: `nota:${n.id}:${at}`, title: `📝 ${resumen(n).slice(0, 120)}`, sendAt: at,
+          body: pendientesN ? `Te quedan ${pendientesN} ${pendientesN === 1 ? 'pendiente' : 'pendientes'} en esta lista.` : 'Lo apuntaste en Listas y notas.'
+        };
+      });
+  }
+
   // Lista ↔ nota de texto (el botón "casillas" de Keep): cada línea es un elemento y al revés
   function aLista(n, now = ahora()) {
     const lineas = String(n.text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
@@ -333,7 +467,8 @@ const NotasCore = (() => {
     aPapelera, sacarDePapelera, borrarDeVerdad, enPapelera, papelera, diasEnPapelera, vaciarCaducadas,
     moverItem, moverItemUnPuesto, duplicar, marcarBorrado, desmarcarTodo, insertarItemDespues, tiempo, uid, crear, crearItem, mezclar, mezclarListas, itemsVivos, pendientes, hechos,
     limpiarEtiquetas, etiquetas, todasEtiquetas, estaVacia, ordenar, visibles, aLista, aTexto, aplicarOperacion,
-    desdePensamiento, anadirTexto
+    desdePensamiento, anadirTexto, claveOrden, colocarEntre, moverNota, moverNotaUnPuesto, enlazarItem, notaDesdeItem,
+    moverItemANota, resumen, comoTexto, avisoVigente, avisos, DIAS_AVISO
   };
 })();
 
