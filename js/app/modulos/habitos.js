@@ -349,6 +349,29 @@ const HabitosCore = (() => {
     return claveDia(ahoraMs);
   }
 
+  // «hice ejercicio», «marca el hábito meditar», «ya tomé la pastilla», «leer hecho ayer», «desmarca meditar»
+  // → { nombre, dia, hecho } o null. Quien llama comprueba con buscar() que el hábito existe.
+  const VERBO_HECHO = '(?:marca(?:r|me)?|completa(?:r)?|apunta(?:r)?|registra(?:r)?|ya\\s+(?:hice|he\\s+hecho|tom[eé]|me\\s+tom[eé])|hice|he\\s+hecho|complet[eé]|termin[eé]|tom[eé]|me\\s+tom[eé])';
+  function interpretarHecho(texto) {
+    let t = String(texto || '').trim().replace(/[.!¡]+$/g, '').replace(/\s+/g, ' ');
+    if (!t || t.length > 100) return null;
+    let dia = null;
+    const d = /\s+(hoy|ayer|anteayer|antier)$/i.exec(t);
+    if (d) { dia = d[1].toLowerCase() === 'hoy' ? null : d[1].toLowerCase(); t = t.slice(0, d.index).trim(); }
+    let hecho = true;
+    let m = /^(?:desmarca(?:r)?|quita(?:r)?\s+(?:el\s+)?hecho\s+(?:de|del|a)|no\s+hice)\s+(?:el\s+h[aá]bito\s+(?:de\s+)?)?(.+)$/i.exec(t);
+    if (m) hecho = false;
+    else m = new RegExp(`^${VERBO_HECHO}\\s+(?:como\\s+hecho\\s+)?(?:el\\s+h[aá]bito\\s+(?:de\\s+)?|h[aá]bito\\s+(?:de\\s+)?)?(.+?)(?:\\s+(?:como\\s+)?(?:hecho|hecha|completado|completada))?$`, 'i').exec(t)
+      || /^(?:h[aá]bito\s+(?:de\s+)?)?(.+?)\s+(?:hecho|hecha|completado|completada|listo|lista)$/i.exec(t);
+    if (!m) return null;
+    if (!dia) {
+      const d2 = /\s+(ayer|anteayer|antier)$/i.exec(m[1]);
+      if (d2) { dia = d2[1].toLowerCase(); m[1] = m[1].slice(0, d2.index); }
+    }
+    const nombre = m[1].trim().replace(/^(?:el|la|los|las|mi|mis)\s+/i, '');
+    return nombre ? { nombre, dia, hecho } : null;
+  }
+
   // Por nombre: exacto primero, luego por coincidencia parcial (lo usa Jarvis)
   function buscar(habitos, nombre) {
     const n = String(nombre || '').trim().toLowerCase();
@@ -364,7 +387,7 @@ const HabitosCore = (() => {
   return {
     LETRAS, DIAS_ATRAS, MAX_HORAS, claveDia, crear, editar, limpiarDias, limpiarHora, limpiarHoras, limpiarVeces, avisos, programa,
     sugeribles, toca, hecho, horas, tomas, tomaHecha, siguienteToma, marcar, marcarToma, marcable, racha, mejorRacha, unidadRacha, hechosEn, hechosSemana, mapa, pendientesHoy, ordenFicha, textoDias,
-    diaDesdeTexto, buscar, pausar, reanudar, enPausa, pausadoHoy
+    diaDesdeTexto, buscar, interpretarHecho, pausar, reanudar, enPausa, pausadoHoy
   };
 })();
 
@@ -492,6 +515,7 @@ const fechaCorta = clave => {
               <p class="font-semibold text-sm truncate">${h.emoji} ${h.name}</p>
               <p class="text-[11px] theme-text-muted">${detalle}</p>
             </div>
+            ${raw(this.botonFavorito ? this.botonFavorito('habito', h.id, 'w-11 h-11') : '')}
             <button type="button" data-on-click="${accion('editarHabito', h.id)}" class="${btnChico}" aria-label="Editar ${h.name}" title="Editar, pausar o quitar">✏️</button>
           </div>
           ${tomasHoy.length && HabitosCore.toca(h, ahora) ? html`

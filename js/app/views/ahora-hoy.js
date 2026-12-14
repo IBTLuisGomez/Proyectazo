@@ -427,7 +427,9 @@ defineAppMethods({
       fetch(`${this.API_BASE}/pensadero`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content: text, category: 'humo_blanco' })
+        // Con el id local: sin él el servidor creaba otro y el sync subía el local, así que quedaban dos copias
+        // y al borrar una en un dispositivo la otra «reaparecía» en todos
+        body: JSON.stringify({ id: newItem.id, content: text, category: 'humo_blanco' })
       }).catch(() => {});
     }
 

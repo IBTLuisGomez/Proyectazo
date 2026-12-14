@@ -23,6 +23,28 @@ const NotasCore = (() => {
   };
   // Los que ofrece el selector. Los demás siguen pintándose en las notas que ya los tienen.
   const COLORES_SELECTOR = ['ninguno', 'coral', 'arena', 'menta', 'cielo', 'lavanda'];
+  // Además de las claves de COLORES, una nota puede llevar un color libre «#rrggbb» (selector de color).
+  // Misma regla en server/store.py (NOTA_COLOR_LIBRE).
+  const COLOR_LIBRE = /^#[0-9a-f]{6}$/;
+
+  function colorValido(color) {
+    return typeof color === 'string' && (Object.prototype.hasOwnProperty.call(COLORES, color) || COLOR_LIBRE.test(color));
+  }
+
+  // «r, g, b» del color de la nota (o null si no tiene): sirve tanto para las claves como para «#rrggbb»
+  function rgbDe(color) {
+    if (typeof color !== 'string') return null;
+    if (Object.prototype.hasOwnProperty.call(COLORES, color)) return COLORES[color].rgb;
+    if (!COLOR_LIBRE.test(color)) return null;
+    return [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16)).join(', ');
+  }
+
+  // Valor para un <input type="color">: el hex del color de la nota, o uno por defecto
+  function hexDe(color, porDefecto = '#06b6d4') {
+    const rgb = rgbDe(color);
+    if (!rgb) return porDefecto;
+    return '#' + rgb.split(',').map(n => Number(n).toString(16).padStart(2, '0')).join('');
+  }
   // Mismos valores en server/store.py (NOTA_ITEMS_MAX, NOTA_MARCA_DIAS, NOTA_PAPELERA_DIAS)
   const MAX_ITEMS = 500;      // pendientes vivos por lista (las marcas de borrado no cuentan)
   const DIAS_MARCA = 30;      // las marcas de borrado de un pendiente se limpian pasado este tiempo
@@ -329,7 +351,7 @@ const NotasCore = (() => {
   }
 
   return {
-    COLORES, COLORES_SELECTOR, MAX_ITEMS, DIAS_MARCA, DIAS_PAPELERA, podarItems, estaLlena,
+    COLORES, COLORES_SELECTOR, colorValido, rgbDe, hexDe, MAX_ITEMS, DIAS_MARCA, DIAS_PAPELERA, podarItems, estaLlena,
     aPapelera, sacarDePapelera, borrarDeVerdad, enPapelera, papelera, diasEnPapelera, vaciarCaducadas,
     moverItem, moverItemUnPuesto, duplicar, marcarBorrado, desmarcarTodo, insertarItemDespues, tiempo, uid, crear, crearItem, mezclar, mezclarListas, itemsVivos, pendientes, hechos,
     limpiarEtiquetas, etiquetas, todasEtiquetas, estaVacia, ordenar, visibles, aLista, aTexto, aplicarOperacion,

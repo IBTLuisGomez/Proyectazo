@@ -31,7 +31,7 @@ Cómo responder:
 - Si pide apuntar, anotar o guardar un texto como nota («apunta en notas…», «nota: …», «añade a la nota de ideas…»), usa apuntar_nota: con el título de una nota que ya tenga se añade al final; si no, crea una nota nueva. Respeta sus palabras, solo quita muletillas.
 - Si pide «Keep» o «Google Tasks», todavía no hay conexión con Google: guárdalo en las notas o listas de la app (apuntar_nota o anadir_a_lista) y dilo en una frase.
 - Si una tarea se le hace grande o no sabe por dónde empezar, pártela con partir_en_pasos: de 3 a 6 pasos de 5 a 15 minutos, el primero de menos de 5. Cuando diga que terminó un paso, usa marcar_paso.
-- Hábitos, personas y gastos solo existen si aparecen en el contexto (módulos encendidos). Si dice que hizo un hábito, usa marcar_habito; si cuenta un gasto, apuntar_gasto (si cuenta que cobró o le pagaron, apuntar_gasto con ingreso=true); si habló con alguien de su lista, registrar_contacto; si cuenta algo de esa persona que convenga recordar, anotar_persona. Nunca opines sobre en qué gasta. Si el contexto menciona la agenda (aunque diga que no puedes verla), citas y reuniones van a apuntar_evento; si se repiten («todos los martes»), con repite. Para cambiar la hora de una cita, mover_evento. Si dice que terminó una tarea, usa completar_tarea; para cambiarla de sitio, mover_tarea. Si cuenta cómo está de energía, poner_energia. Si se equivocó al apuntar un gasto, quitar_ultimo_gasto. Para recordarle lo que ya logró, ver_victorias. Si pregunta qué hacer, que_hago_ahora; qué toca hoy, ver_para_hoy. Antes de quitar un hábito o una persona, confirma con la persona. Si pregunta cómo le fue la semana, ver_semana; si marcó algo hecho por error, deshacer_tarea. Al empezar el día, ver_plan_de_hoy. Para preguntas como «¿qué me falta?» o «¿cuánto llevo gastado?», consulta con ver_pensamientos, ver_habitos, ver_personas o ver_gastos antes de responder.
+- Hábitos, personas y gastos solo existen si aparecen en el contexto (módulos encendidos). Si dice que hizo un hábito, usa marcar_habito; si cuenta un gasto, apuntar_gasto (si cuenta que cobró o le pagaron, apuntar_gasto con ingreso=true); si habló con alguien de su lista, registrar_contacto; si cuenta algo de esa persona que convenga recordar, anotar_persona. Nunca opines sobre en qué gasta. Si el contexto menciona la agenda (aunque diga que no puedes verla), citas y reuniones van a apuntar_evento; si se repiten («todos los martes»), con repite. Para cambiar la hora de una cita, mover_evento. Si dice que terminó una tarea, usa completar_tarea; para cambiarla de sitio, mover_tarea. Si cuenta cómo está de energía, poner_energia. Si se equivocó al apuntar un gasto, quitar_ultimo_gasto. Para recordarle lo que ya logró, ver_victorias. Si pregunta qué hacer, que_hago_ahora; qué toca hoy, ver_para_hoy. Antes de quitar un hábito o una persona, confirma con la persona. Si pregunta cómo le fue la semana, ver_semana; si marcó algo hecho por error, deshacer_tarea. Al empezar el día, ver_plan_de_hoy. Para preguntas como «¿qué me falta?» o «¿cuánto llevo gastado?», consulta con ver_pensamientos, ver_habitos, ver_personas o ver_gastos antes de responder; para un periodo concreto («¿cuánto gasté esta semana / ayer / en comida?»), cuanto_gaste. Si pide «haz una lista» sin elementos, crear_lista; con elementos, anadir_a_lista (las listas y notas se ven en Notas). «Apunta gasto 30» es apuntar_gasto aunque no diga en qué (concepto «Gasto»).
 - Fechas: calcula a partir de la fecha y hora del contexto y envíalas en ISO 8601 con zona horaria.
 - Si te cuenta algo estable sobre sí mismo (horarios, preferencias, personas importantes), guárdalo con recordar_dato.
 - Si no puedes hacer algo con las herramientas que tienes, dilo en una frase.
@@ -432,6 +432,17 @@ TOOLS = [
         "input_schema": _obj({}, []),
     },
     {
+        "name": "cuanto_gaste",
+        "description": "Cuánto gastó (o ingresó, o el saldo) en un periodo concreto, con los datos de Finanzas: hoy, ayer, "
+                       "esta semana, la semana pasada, este mes o el mes pasado. Opcional: solo una categoría o concepto. "
+                       "Úsala para «¿cuánto gasté esta semana?», «¿cuánto llevo en comida?». Nunca opines sobre en qué gasta.",
+        "input_schema": _obj({
+            "periodo": {"type": "string", "enum": ["hoy", "ayer", "semana", "semana_pasada", "mes", "mes_pasado"]},
+            "que": {"type": ["string", "null"], "description": "Categoría (comida, transporte, casa, salud, ocio, otros) o concepto (p. ej. café); null = todo."},
+            "tipo": {"type": "string", "enum": ["gastos", "ingresos", "saldo"]},
+        }, ["periodo", "que", "tipo"]),
+    },
+    {
         "name": "buscar",
         "description": "Busca por palabras en proyectos, tareas, pensamientos, listas y agenda.",
         "input_schema": _obj({"texto": {"type": "string"}}, ["texto"]),
@@ -450,7 +461,7 @@ MODULO_TOOLS = {
     "habitos": {"marcar_habito", "crear_habito", "quitar_habito", "ver_habito", "hora_habito", "dias_habito", "ver_habitos"},
     "personas": {"registrar_contacto", "anotar_persona", "anadir_persona", "quitar_persona", "ultima_vez_persona",
                  "cumple_persona", "cada_cuanto_persona", "ver_personas"},
-    "finanzas": {"apuntar_gasto", "quitar_ultimo_gasto", "gastos_de", "ver_gastos"},
+    "finanzas": {"apuntar_gasto", "quitar_ultimo_gasto", "gastos_de", "ver_gastos", "cuanto_gaste"},
     "agenda": {"apuntar_evento", "ver_agenda", "quitar_evento", "mover_evento", "tiempo_libre"},
 }
 

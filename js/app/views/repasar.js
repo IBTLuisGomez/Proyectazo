@@ -6,13 +6,17 @@
 defineAppMethods({
 
   repasarTabs() {
+    const fichas = this.fichasDeModulos();
+    const fav = fichas.filter(f => f.view === 'mod-favoritos');
     return [
+      ...fav,
       { view: 'hacer', icon: '⚡', label: 'Tareas' },
       { view: 'notas', icon: '📝', label: 'Listas' },
       { view: 'hoy', icon: '💼', label: 'Proyectos' },
       { view: 'freeform', icon: '🎨', label: 'Lienzo' },
       { view: 'bitacora', icon: '📜', label: 'Historial' },
-      ...this.fichasDeModulos(),
+      // Favoritos va delante de todo (si está encendido)
+      ...fichas.filter(f => f.view !== 'mod-favoritos'),
       { view: 'baul', icon: '🔒', label: 'Baúl' },
       { view: 'mas', icon: '⚙️', label: 'Ajustes' }
     ];
@@ -41,6 +45,7 @@ defineAppMethods({
     container.innerHTML = html`
       <div class="space-y-4">
         <button type="button" data-on-click="${accion('abrirBuscador')}" class="w-full min-h-[44px] px-4 rounded-xl theme-card-subtle border theme-border text-sm text-left theme-text-muted">🔎 Buscar en todo</button>
+        ${raw(typeof this.renderAccesosFavoritos === 'function' ? this.renderAccesosFavoritos() : '')}
         <div role="tablist" aria-label="Repasar" class="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">${tabs}</div>
         <div id="repasar-panel" role="tabpanel" class="min-w-0"></div>
       </div>`;
