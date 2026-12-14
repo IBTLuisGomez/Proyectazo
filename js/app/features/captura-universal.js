@@ -167,11 +167,10 @@ defineAppMethods({
   guardarTarjetaCaptura(t, { silent = true } = {}) {
     const fuente = { source: 'captura-universal', skipSplit: true, silent, noModulos: true };
     if (t.tipo === 'gasto' && this.moduloActivo('finanzas')) {
-      // La cuenta («con débito») va en la nota hasta que Finanzas tenga cuentas
-      const note = t.cuenta ? `${t.note} (${cuCuenta(t.cuenta)})` : t.note;
-      const gasto = this.apuntarGasto({ amount: t.amount, note, diasAtras: t.diasAtras, ingreso: t.ingreso || undefined, account: t.cuenta || undefined }, { silent: true });
+      // La cuenta («con débito») es un campo del gasto (cuentas simples de Finanzas)
+      const gasto = this.apuntarGasto({ amount: t.amount, note: t.note, diasAtras: t.diasAtras, ingreso: t.ingreso || undefined, cuenta: t.cuenta || undefined }, { silent: true });
       if (!gasto) return null;
-      return { resumen: `${t.ingreso ? '💰' : '💸'} ${FinanzasCore.dinero(gasto.amount)} ${gasto.note}`, deshacer: () => this.borrarGasto(gasto.id, true) };
+      return { resumen: `${t.ingreso ? '💰' : '💸'} ${FinanzasCore.dinero(gasto.amount)} ${gasto.note}${gasto.cuenta ? ` (${cuCuenta(gasto.cuenta)})` : ''}`, deshacer: () => this.borrarGasto(gasto.id, true) };
     }
     if (t.tipo === 'evento' && this.moduloActivo('agenda') && t.at) {
       const evento = this.armarEvento({ title: t.titulo, start: new Date(t.at).toISOString(), minutos: t.minutos || 60 });

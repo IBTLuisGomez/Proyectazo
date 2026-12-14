@@ -598,7 +598,7 @@ test('finanzas: tope del mes opcional y umbral según la moneda', () => {
   assert.equal(FinanzasCore.esAlto(25000), true);
   FinanzasCore.setMoneda('MXN');
   assert.equal(FinanzasCore.umbralPorDefecto('EUR'), 30);
-  assert.deepEqual(FinanzasCore.ajustes([], { moneda: 'EUR', gastoAlto: 40, gastosNexus: true }), { moneda: 'EUR', gastoAlto: 40, gastosNexus: true, tope: null, presupuestos: {}, sincronizado: false }, 'lee los ajustes viejos del dispositivo');
+  assert.deepEqual(FinanzasCore.ajustes([], { moneda: 'EUR', gastoAlto: 40, gastosNexus: true }), { moneda: 'EUR', gastoAlto: 40, gastosNexus: true, tope: null, presupuestos: {}, cuentas: false, sincronizado: false }, 'lee los ajustes viejos del dispositivo');
   assert.equal(FinanzasCore.ajustes([{ id: 'ajustes', moneda: 'USD', tope: 900 }], { moneda: 'EUR', gastosNexus: true }).gastosNexus, false, 'el documento sincronizado gana');
 });
 

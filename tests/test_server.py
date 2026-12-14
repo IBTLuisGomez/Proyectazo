@@ -1122,6 +1122,22 @@ def test_finanzas_suscripciones_y_presupuestos_se_validan(api):
     assert (d["s3"]["cada"], d["s3"]["auto"]) == (1, True), "los fijos de antes siguen siendo mensuales y automáticos"
 
 
+def test_finanzas_cuentas_simples_se_validan(api):
+    api.login()
+    T = "2026-01-01T12:00:00.000Z"
+    gastos = [
+        {"id": "g1", "amount": 65, "note": "café", "cuenta": "debito", "updatedAt": T},
+        {"id": "g2", "amount": 65, "note": "café", "cuenta": "bitcoin", "updatedAt": T},
+        {"id": "i1", "amount": 900, "note": "venta", "ingreso": True, "cuenta": "efectivo", "updatedAt": T},
+    ]
+    finance = [{"id": "ajustes", "cuentas": True, "updatedAt": T}]
+    data = api.call("POST", "/api/sync", {"modulos": {"finance": finance, "expenses": gastos}})[1]["modulos"]
+    g = {d["id"]: d for d in data["expenses"]}
+    assert g["g1"]["cuenta"] == "debito"
+    assert "cuenta" not in g["g2"] and "cuenta" not in g["i1"]
+    assert data["finance"][0]["cuentas"] is True
+
+
 def test_avisos_de_pagos_no_salen_si_ya_se_pago_o_se_quito(api):
     api.login()
     T = "2026-01-01T12:00:00.000Z"

@@ -983,12 +983,22 @@ defineAppMethods({
 
   // Puente Soltar → Agenda: el pensamiento pasa a un bloque de 30 min a su hora (si tiene una futura)
   // o en el primer hueco libre. Sale de Soltar como cuando se manda a un proyecto; Deshacer lo devuelve.
-  pensamientoAAgenda(target) {
+  // Desde «¿A la agenda?» llega la cita con su hora y duración («de 16 a 17:30»): es un evento, no un bloque.
+  pensamientoAAgenda(target, { minutos = 0, inicioMs = null } = {}) {
     const item = this.getPensaderoItem(target);
     if (!item || !this.moduloActivo('agenda')) return;
     const due = item.dueAt ? new Date(item.dueAt).getTime() : NaN;
-    const evento = this.agendarBloque({ title: CapturaParser.quitarFecha(item.content), minutos: 30, inicioMs: Number.isFinite(due) && due > Date.now() ? due : null });
+    let evento = null;
+    if (minutos > 0 && Number(inicioMs) > Date.now()) {
+      const titulo = typeof CapturaUniversal !== 'undefined' ? CapturaUniversal.clasificar(item.content, { agenda: true }).titulo : CapturaParser.quitarFecha(item.content);
+      evento = this.armarEvento({ title: titulo || item.content, start: new Date(Number(inicioMs)).toISOString(), minutos });
+      if (evento) { this.modGuardar('events', evento); this.programarAvisosAgenda(); }
+    } else {
+      evento = this.agendarBloque({ title: CapturaParser.quitarFecha(item.content), minutos: 30, inicioMs: Number.isFinite(due) && due > Date.now() ? due : null });
+    }
     if (!evento) return;
+    // El aviso del pensamiento sobra: ya avisa la Agenda
+    if (item.dueAt && typeof this.quitarAvisos === 'function') this.quitarAvisos([item.id]).catch(() => {});
     const idx = this.getPensaderoIndex(item.id);
     this.deletePensaderoItem(item.id, { diferido: true });
     const cuando = this.textoAviso(evento.start).replace(' · ⏰ ', '');
@@ -997,6 +1007,7 @@ defineAppMethods({
       this.programarAvisosAgenda();
       this.cancelPendingDelete(item.id);
       this.state.pensadero.splice(Math.min(idx, this.state.pensadero.length), 0, { ...item, updatedAt: new Date().toISOString() });
+      if (item.dueAt && new Date(item.dueAt).getTime() > Date.now() && this.backendAvailable) this.scheduleBackgroundPush(item.id, item.content, item.dueAt);
     }), 'Deshacer');
   },
 
@@ -1073,6 +1084,7 @@ defineAppMethods({
     this.showToast('🧹 Pensamiento archivado', () => this.undoableRestore(() => {
       this.cancelPendingDelete(item.id);
       this.state.pensadero.splice(Math.min(idx, this.state.pensadero.length), 0, { ...item, updatedAt: new Date().toISOString() });
+      if (item.dueAt && new Date(item.dueAt).getTime() > Date.now() && this.backendAvailable) this.scheduleBackgroundPush(item.id, item.content, item.dueAt);
     }), 'Deshacer');
   },
 
