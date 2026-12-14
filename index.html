@@ -2264,7 +2264,13 @@
 
           <div>
             <label for="edit-task-due" class="block text-xs font-bold mb-1">📅 Para cuándo (opcional)</label>
-            <input type="datetime-local" id="edit-task-due" class="w-full px-3 py-2 rounded-xl theme-card-subtle border theme-border text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            <input type="datetime-local" id="edit-task-due" aria-describedby="edit-task-fechas-ayuda" class="w-full px-3 py-2 rounded-xl theme-card-subtle border theme-border text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+
+          <div>
+            <label for="edit-task-deadline" class="block text-xs font-bold mb-1">⏳ Terminar antes de (opcional)</label>
+            <input type="date" id="edit-task-deadline" aria-describedby="edit-task-fechas-ayuda" class="w-full px-3 py-2 rounded-xl theme-card-subtle border theme-border text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            <p id="edit-task-fechas-ayuda" class="text-[11px] theme-text-muted mt-1">🔔 Te aviso a la hora de «Para cuándo», y el día antes y el mismo día a las 9:00 si pones fecha límite.</p>
           </div>
 
           <!-- Más opciones: plegadas para que la ficha siga corta. Se abren solas si la tarea ya tiene alguna. -->
@@ -2400,7 +2406,13 @@
 
           <div>
             <label for="add-task-due" class="block text-xs font-bold mb-1">📅 Para cuándo (opcional)</label>
-            <input type="datetime-local" id="add-task-due" class="w-full px-3 py-2 rounded-xl theme-card-subtle border theme-border text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            <input type="datetime-local" id="add-task-due" aria-describedby="add-task-fechas-ayuda" class="w-full px-3 py-2 rounded-xl theme-card-subtle border theme-border text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+
+          <div>
+            <label for="add-task-deadline" class="block text-xs font-bold mb-1">⏳ Terminar antes de (opcional)</label>
+            <input type="date" id="add-task-deadline" aria-describedby="add-task-fechas-ayuda" class="w-full px-3 py-2 rounded-xl theme-card-subtle border theme-border text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            <p id="add-task-fechas-ayuda" class="text-[11px] theme-text-muted mt-1">🔔 Te aviso a la hora de «Para cuándo», y el día antes y el mismo día a las 9:00 si pones fecha límite.</p>
           </div>
 
           <div>

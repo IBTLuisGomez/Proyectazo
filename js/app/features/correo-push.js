@@ -191,7 +191,8 @@ defineAppMethods({
     const recipEl = document.getElementById('schedule-email-recipient');
     const fb = document.getElementById('schedule-email-feedback');
 
-    if (titleEl) titleEl.textContent = decodeURIComponent(cleanTitle);
+    // El título llega en claro (antes se decodificaba y «Pagar 100% luz» rompía el modal)
+    if (titleEl) titleEl.textContent = cleanTitle;
     if (idEl) idEl.value = taskId;
     if (projEl) projEl.value = projectId || '';
     if (fb) {
@@ -292,7 +293,7 @@ defineAppMethods({
       if (!res.ok) throw new Error(String(res.status));
       const avisos = await res.json();
       // Los de hábitos y agenda se recalculan solos: aquí solo los que pusiste a mano o con fecha
-      const propios = avisos.filter(a => !/^(habito|evento):/.test(a.taskId || ''));
+      const propios = avisos.filter(a => !/^(habito|evento|persona):/.test(a.taskId || ''));
       if (!propios.length) {
         ul.innerHTML = '<li class="theme-text-muted">No tienes avisos programados.</li>';
         return;
@@ -382,6 +383,25 @@ defineAppMethods({
     }
   },
 
+  // ---------------- Avisos de una tarea (una sola pieza para tareas, pensamientos y notas) ----------------
+  // ProyectosCore.cambiosAvisos dice qué programar y qué quitar al pasar de `antes` a `despues`
+  // (una copia de la tarea antes del cambio y la tarea ya cambiada; null si se crea o se borra).
+  // Cada aviso tiene su id: <id> «Para cuándo», <id>:limite:<n> «Terminar antes de», <id>:seguir
+  // «Volver a preguntar», <id>:aviso «Recordar». Sin servidor no se hace nada (el siguiente cambio lo pone).
+  sincronizarAvisosTarea(antes, despues) {
+    if (!this.backendAvailable) return;
+    const { programar, quitar } = ProyectosCore.cambiosAvisos(antes, despues, Date.now());
+    if (quitar.length) this.quitarAvisos(quitar).catch(() => {});
+    programar.forEach(a => this.scheduleBackgroundPush(a.taskId, a.title, a.sendAt).catch(() => {}));
+  },
+
+  async quitarAvisos(taskIds) {
+    const res = await fetch(`${this.API_BASE}/push/reminders/cancel`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ taskIds })
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  },
+
   async scheduleBackgroundPush(taskId, title, scheduledTime) {
     const res = await fetch(`${this.API_BASE}/push/reminders`, {
       method: 'POST',
@@ -427,7 +447,8 @@ defineAppMethods({
     // Notificación push (independiente del correo: no necesita Gmail configurado)
     if (wantsPush) {
       try {
-        await this.scheduleBackgroundPush(taskId, title, sendAt);
+        // «Recordar» es un aviso suelto: no pisa el de «Para cuándo» ni el de la fecha límite
+        await this.scheduleBackgroundPush(`${taskId}:aviso`, title, sendAt);
       } catch (err) {
         if (fb) {
           fb.textContent = 'No pude programar el aviso. Revisa la conexión e inténtalo de nuevo.';
