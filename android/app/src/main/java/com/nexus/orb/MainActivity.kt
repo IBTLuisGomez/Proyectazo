@@ -7,17 +7,21 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
+import android.net.http.SslError
 import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.webkit.PermissionRequest
+import android.webkit.SslErrorHandler
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.URLUtil
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -28,6 +32,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import com.nexus.orb.notas.NotasStore
 
 class MainActivity : AppCompatActivity() {
 
@@ -59,6 +64,10 @@ class MainActivity : AppCompatActivity() {
     // Un solo diálogo de conexión a la vez
     private var serverDialog: AlertDialog? = null
 
+    // La página principal es la del servidor configurado: el puente solo atiende entonces (ver NexusNativeBridge)
+    @Volatile
+    private var paginaPropia = false
+
     companion object {
         const val EXTRA_OPEN_NOTAS = "open_notas"
         const val EXTRA_OPEN_NOTA_ID = "open_nota_id"
@@ -79,7 +88,10 @@ class MainActivity : AppCompatActivity() {
         fun normalizarServidor(texto: String): String? {
             var url = texto.trim().trimEnd('/')
             if (url.isEmpty()) return null
-            if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) {
+            val conEsquema = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://").containsMatchIn(url)
+            val esHttp = url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)
+            if (conEsquema && !esHttp) return null // ftp://, file://, content://…
+            if (!esHttp) {
                 url = "http://$url"
             }
             val uri = Uri.parse(url)
@@ -177,7 +189,8 @@ class MainActivity : AppCompatActivity() {
         settings.setSupportZoom(false)
         settings.builtInZoomControls = false
         settings.displayZoomControls = false
-        settings.textZoom = 100
+        // Respeta el tamaño de letra del sistema (vista cansada, dislexia), con tope para no romper las vistas
+        settings.textZoom = (resources.configuration.fontScale * 100).toInt().coerceIn(85, 130)
         settings.cacheMode = WebSettings.LOAD_DEFAULT
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -188,18 +201,26 @@ class MainActivity : AppCompatActivity() {
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
 
         // Native JavaScript bridge
-        webView.addJavascriptInterface(NexusNativeBridge(this), "NexusNative")
+        webView.addJavascriptInterface(
+            NexusNativeBridge(this, permitido = { paginaPropia }, alCambiarServidor = {
+                runOnUiThread { showServerConfigDialog(getServerUrl(), DialogoServidor.CAMBIAR) }
+            }),
+            "NexusNative"
+        )
 
         // Descargas: las exportaciones de la web son blob: o data:, que el WebView no sabe guardar.
         // Se leen en la página y se pasan al puente (NexusNative.saveDownload); un enlace http(s) va al navegador.
-        webView.setDownloadListener { url, _, _, mimetype, _ ->
+        webView.setDownloadListener { url, _, contentDisposition, mimetype, _ ->
             val esLocal = url.startsWith("blob:") || url.startsWith("data:")
             if (esLocal) {
-                val js = "(function(u,m){fetch(u).then(function(r){return r.blob();}).then(function(b){" +
+                // El nombre: el que pidió la web con <a download> (lo anota injectFormFactor) o el de la cabecera
+                val porCabecera = if (contentDisposition.isNullOrBlank()) "" else URLUtil.guessFileName(url, contentDisposition, mimetype)
+                val js = "(function(u,m,c){var d=window.__nexusDescarga;var n=(d&&d.h===u&&d.n)||c;" +
+                    "fetch(u).then(function(r){return r.blob();}).then(function(b){" +
                     "var f=new FileReader();f.onloadend=function(){var s=String(f.result||'');" +
-                    "NexusNative.saveDownload('',b.type||m,s.substring(s.indexOf(',')+1));};f.readAsDataURL(b);" +
+                    "NexusNative.saveDownload(n,b.type||m,s.substring(s.indexOf(',')+1));};f.readAsDataURL(b);" +
                     "}).catch(function(){NexusNative.saveDownload('','','');});})(" +
-                    jsString(url) + "," + jsString(mimetype ?: "") + ");"
+                    jsString(url) + "," + jsString(mimetype ?: "") + "," + jsString(porCabecera) + ");"
                 webView.evaluateJavascript(js, null)
             } else {
                 try {
@@ -227,6 +248,7 @@ class MainActivity : AppCompatActivity() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 progressBar.visibility = View.VISIBLE
                 pageReady = false
+                paginaPropia = url != null && esMiServidor(Uri.parse(url))
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
@@ -239,7 +261,22 @@ class MainActivity : AppCompatActivity() {
             // Solo cuando falla la página principal: un icono o una imagen rota no debe abrir el diálogo
             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
                 if (request?.isForMainFrame != true) return
-                showServerConfigDialog(getServerUrl())
+                showServerConfigDialog(getServerUrl(), DialogoServidor.SIN_CONEXION)
+            }
+
+            // Servidor caído detrás del proxy (Caddy/nginx responde 502-504): mismo aviso que sin conexión
+            override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, errorResponse: WebResourceResponse?) {
+                if (request?.isForMainFrame != true) return
+                if ((errorResponse?.statusCode ?: 0) in 502..504) showServerConfigDialog(getServerUrl(), DialogoServidor.SIN_CONEXION)
+            }
+
+            // Certificado que el móvil no conoce (p. ej. el HTTPS de casa sin instalar su certificado raíz).
+            // Nunca se acepta: se explica qué pasa en vez de decir «comprueba la Wi-Fi».
+            @SuppressLint("WebViewClientOnReceivedSslError")
+            override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
+                handler?.cancel()
+                val url = error?.url ?: return
+                if (esMiServidor(Uri.parse(url))) showServerConfigDialog(getServerUrl(), DialogoServidor.CERTIFICADO)
             }
         }
 
@@ -311,6 +348,10 @@ class MainActivity : AppCompatActivity() {
         val form = if (resources.configuration.smallestScreenWidthDp >= 600) "tablet" else "phone"
         val js = "document.documentElement.dataset.native='android';" +
             "document.documentElement.dataset.form='$form';" +
+            // Anota el nombre de cada <a download> antes de que el WebView lo pierda (ver setDownloadListener)
+            "if(!window.__nexusDescargaLista){window.__nexusDescargaLista=1;document.addEventListener('click',function(e){" +
+            "var a=e.target&&e.target.closest?e.target.closest('a[download]'):null;" +
+            "if(a)window.__nexusDescarga={h:a.href,n:a.getAttribute('download')||''};},true);}" +
             "if(typeof app!=='undefined'&&app&&app.applyFormFactor)app.applyFormFactor();"
         webView.evaluateJavascript(js, null)
     }
@@ -336,11 +377,14 @@ class MainActivity : AppCompatActivity() {
     private fun hasAudioPermission(): Boolean =
         ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
+    private enum class DialogoServidor { BIENVENIDA, SIN_CONEXION, CERTIFICADO, CAMBIAR }
+
     /**
      * Pide o corrige la dirección del servidor.
-     * [fallida] null = primer arranque (bienvenida); si no, la dirección que no respondió.
+     * [actual] la dirección guardada (null en el primer arranque); [motivo] por qué se abre.
      */
-    private fun showServerConfigDialog(fallida: String?) {
+    private fun showServerConfigDialog(actual: String?, motivo: DialogoServidor = DialogoServidor.BIENVENIDA) {
+        val fallida = if (motivo == DialogoServidor.BIENVENIDA) null else actual
         if (isFinishing || serverDialog?.isShowing == true) return
         val pad = (20 * resources.displayMetrics.density).toInt()
         val input = EditText(this).apply {
@@ -359,8 +403,12 @@ class MainActivity : AppCompatActivity() {
             addView(input)
             addView(aviso)
         }
-        val mensaje = if (fallida == null) getString(R.string.servidor_bienvenida)
-            else getString(R.string.servidor_error, fallida)
+        val mensaje = when (motivo) {
+            DialogoServidor.BIENVENIDA -> getString(R.string.servidor_bienvenida)
+            DialogoServidor.SIN_CONEXION -> getString(R.string.servidor_error, fallida)
+            DialogoServidor.CERTIFICADO -> getString(R.string.servidor_certificado, fallida)
+            DialogoServidor.CAMBIAR -> getString(R.string.servidor_cambiar, fallida)
+        }
 
         val builder = AlertDialog.Builder(this)
             .setTitle(R.string.servidor_titulo)
@@ -368,8 +416,10 @@ class MainActivity : AppCompatActivity() {
             .setView(contenido)
             .setPositiveButton(R.string.servidor_conectar, null)
             .setCancelable(fallida != null)
-        if (fallida != null) {
-            builder.setNegativeButton(R.string.servidor_reintentar) { _, _ -> webView.reload() }
+        when (motivo) {
+            DialogoServidor.BIENVENIDA -> {}
+            DialogoServidor.CAMBIAR -> builder.setNegativeButton(R.string.servidor_cancelar, null)
+            else -> builder.setNegativeButton(R.string.servidor_reintentar) { _, _ -> cargarConIntent(getServerUrl()) }
         }
         val dialog = builder.create()
         dialog.setOnShowListener {
@@ -379,6 +429,10 @@ class MainActivity : AppCompatActivity() {
                 if (url == null) {
                     Toast.makeText(this, R.string.servidor_invalido, Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
+                }
+                if (url != getServerUrl()) {
+                    // Otro servidor: la sesión del widget era del anterior; la app la vuelve a dar al entrar
+                    NotasStore.setSession(this, "", "")
                 }
                 setServerUrl(url)
                 dialog.dismiss()
