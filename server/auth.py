@@ -401,6 +401,15 @@ class LoginRateLimiter:
             self._prune(q, time.monotonic())
             return len(q) >= self.MAX_FAILURES
 
+    def has_failures(self, key):
+        """¿Ha fallado algo con esta clave en la última ventana?"""
+        with self._lock:
+            q = self._failures.get(key)
+            if not q:
+                return False
+            self._prune(q, time.monotonic())
+            return bool(q)
+
     def record_failure(self, key):
         with self._lock:
             q = self._failures.setdefault(key, deque())

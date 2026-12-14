@@ -83,15 +83,21 @@ def health(h, **_):
 def login(h, body, **_):
     ip = h.client_ip()
     cuenta = "u:" + str(body.get("username") or "").strip().lower()[:80]
-    if h.ctx.limiter.is_blocked(ip) or h.ctx.limiter.is_blocked(cuenta):
+    cuenta_ip = cuenta + "|" + ip
+    # El bloqueo por cuenta (frena ataques repartidos entre IPs) solo alcanza a las IPs que ya fallaron con
+    # esa cuenta: así 5 intentos ajenos no dejan fuera al dueño real, que entra desde una IP limpia (H2).
+    cuenta_bloqueada = h.ctx.limiter.is_blocked(cuenta) and h.ctx.limiter.has_failures(cuenta_ip)
+    if h.ctx.limiter.is_blocked(ip) or cuenta_bloqueada:
         return 429, {"error": "Demasiados intentos. Espera un minuto y vuelve a probar."}, {"Retry-After": "60"}
     issued = h.ctx.auth.login(body.get("username"), body.get("password"), body.get("remember") is not False, h.headers.get("User-Agent"))
     if not issued:
         h.ctx.limiter.record_failure(ip)
-        h.ctx.limiter.record_failure(cuenta)  # también por cuenta: frena ataques repartidos entre IPs
+        h.ctx.limiter.record_failure(cuenta)
+        h.ctx.limiter.record_failure(cuenta_ip)
         return 401, {"error": "Usuario o contraseña incorrectos."}
     h.ctx.limiter.reset(ip)
     h.ctx.limiter.reset(cuenta)
+    h.ctx.limiter.reset(cuenta_ip)
     return 200, issued
 
 

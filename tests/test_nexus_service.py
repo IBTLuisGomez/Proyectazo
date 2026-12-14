@@ -122,3 +122,87 @@ def test_ai_models_configurables(nexus, monkeypatch):
     assert nexus.ai_models() == ["modelo-a", "modelo-b"]
     monkeypatch.setenv("NEXUS_AI_MODELS", " , ")
     assert nexus.ai_models() == ["gemini-flash-latest", "gemini-flash-lite-latest"]
+
+
+# ---------------- Correo: conexión SMTP verificada (hallazgo H3) y puerto 465 (H4) ----------------
+class _FakeSMTP:
+    instancias = []
+
+    def __init__(self, host, port, timeout=None, context=None):
+        self.host, self.port, self.context = host, port, context
+        self.tls_context = None
+        self.enviados = []
+        _FakeSMTP.instancias.append(self)
+
+    def ehlo(self):
+        pass
+
+    def starttls(self, context=None):
+        self.tls_context = context
+
+    def login(self, user, pwd):
+        pass
+
+    def sendmail(self, de, para, msg):
+        self.enviados.append((de, para))
+
+    def quit(self):
+        pass
+
+    def close(self):
+        pass
+
+
+class _FakeSMTPSSL(_FakeSMTP):
+    pass
+
+
+@pytest.fixture
+def smtp_falso(nexus, monkeypatch):
+    import ssl
+    _FakeSMTP.instancias = []
+    monkeypatch.setattr(nexus.smtplib, "SMTP", _FakeSMTP)
+    monkeypatch.setattr(nexus.smtplib, "SMTP_SSL", _FakeSMTPSSL)
+    monkeypatch.setitem(nexus.mail_manager.config, "gmail_user", "dueno@gmail.com")
+    monkeypatch.setitem(nexus.mail_manager.config, "gmail_app_password", "abcd efgh ijkl mnop")
+    return ssl
+
+
+def _verifica_certificado(contexto, ssl):
+    return contexto is not None and contexto.verify_mode == ssl.CERT_REQUIRED and contexto.check_hostname
+
+
+def test_starttls_587_comprueba_el_certificado(nexus, smtp_falso, monkeypatch):
+    monkeypatch.setitem(nexus.mail_manager.config, "smtp_port", 587)
+    assert nexus.mail_manager.enviar_sistema("ana@ejemplo.com", "Asunto", "Texto") is True
+    conexion = _FakeSMTP.instancias[-1]
+    assert type(conexion) is _FakeSMTP and conexion.port == 587
+    # Sin contexto, smtplib usa uno que NO comprueba el certificado (CERT_NONE)
+    assert _verifica_certificado(conexion.tls_context, smtp_falso)
+    assert conexion.enviados == [("dueno@gmail.com", ["ana@ejemplo.com"])]
+
+
+def test_puerto_465_usa_tls_directo_y_envia(nexus, smtp_falso, monkeypatch):
+    # Antes: SMTP()+starttls() en el 465 fallaba siempre (recuperar contraseña incluido)
+    monkeypatch.setitem(nexus.mail_manager.config, "smtp_port", 465)
+    assert nexus.mail_manager.enviar_sistema("ana@ejemplo.com", "Asunto", "Texto") is True
+    conexion = _FakeSMTP.instancias[-1]
+    assert type(conexion) is _FakeSMTPSSL and conexion.port == 465
+    assert _verifica_certificado(conexion.context, smtp_falso)
+    assert conexion.enviados
+
+
+def test_recordatorio_programado_usa_conexion_verificada(nexus, smtp_falso, monkeypatch):
+    monkeypatch.setitem(nexus.mail_manager.config, "smtp_port", 587)
+    monkeypatch.setattr(nexus.mail_manager, "_save_reminders", lambda: None)
+    aviso = {"task_title": "Llamar", "recipient": "dueno@gmail.com", "status": "pending"}
+    nexus.mail_manager._send_scheduled_email(aviso)
+    assert aviso["status"] == "sent"
+    assert _verifica_certificado(_FakeSMTP.instancias[-1].tls_context, smtp_falso)
+
+
+def test_prueba_de_conexion_verifica_en_ambos_puertos(nexus, smtp_falso, monkeypatch):
+    monkeypatch.setattr(nexus.mail_manager, "save_config", lambda cfg: None)
+    res = nexus.mail_manager.test_connection("dueno@gmail.com", "abcdefghijklmnop", "dueno@gmail.com")
+    assert res["success"] is True
+    assert _verifica_certificado(_FakeSMTP.instancias[0].tls_context, smtp_falso)
