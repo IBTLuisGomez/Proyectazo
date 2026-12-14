@@ -1177,6 +1177,61 @@ def test_notas_tope_cuenta_solo_vivos_papelera_y_vacios(api):
     assert todas["n6"]["deleted"] is True and todas["n6"]["items"] == [] and todas["n6"]["title"] == ""
 
 
+def test_notas_mixtas_orden_aviso_y_enlaces(api):
+    """Notas mixtas (texto y casillas), orden a mano, recordatorio y casillas convertidas en tarea/evento/nota."""
+    from datetime import datetime, timezone
+    api.login()
+    aviso = "2026-12-20T09:00:00.000Z"
+    mixta = _lista(id="n9", text="Para el viaje", orden=-1.5e12, avisoAt=aviso)
+    mixta["items"][0]["ref"] = {"tipo": "tarea", "id": "t1", "proyecto": "p1", "otra": "x"}
+    mixta["items"][1]["ref"] = {"tipo": "virus", "id": "x"}
+    nota = next(n for n in api.call("POST", "/api/sync", {"notas": [mixta]})[1]["notas"] if n["id"] == "n9")
+    assert nota["text"] == "Para el viaje" and [i["text"] for i in nota["items"]] == ["Pan", "Leche"]
+    assert nota["orden"] == -1.5e12 and nota["avisoAt"] == aviso
+    assert nota["items"][0]["ref"] == {"tipo": "tarea", "id": "t1", "proyecto": "p1"}
+    assert "ref" not in nota["items"][1], "un enlace de tipo desconocido se descarta"
+    # Un dispositivo con la app antigua (sin orden ni aviso) cambia el título: se conservan los dos
+    antigua = _lista(id="n9", title="Viaje", text="Para el viaje", metaAt=T2, updatedAt=T2)
+    nota = next(n for n in api.call("POST", "/api/sync", {"notas": [antigua]})[1]["notas"] if n["id"] == "n9")
+    assert nota["title"] == "Viaje" and nota["orden"] == -1.5e12 and nota["avisoAt"] == aviso
+    # Quitar el aviso (null) sí lo quita; valores raros se limpian
+    quitar = _lista(id="n9", title="Viaje", text="Para el viaje", metaAt=T3, updatedAt=T3, avisoAt=None, orden="arriba")
+    nota = next(n for n in api.call("POST", "/api/sync", {"notas": [quitar]})[1]["notas"] if n["id"] == "n9")
+    assert nota["avisoAt"] is None and nota["orden"] is None
+
+    # Avisos con prefijo «nota:»: no se envían si la nota cambió de hora, se archivó o se borró
+    enviados = []
+    api.ctx.push.send_to_user = lambda uid, title, body, url=None, tag=None: enviados.append((title, url))
+    url = "/api/push/reminders/replace"
+    ms = int(datetime(2026, 12, 20, 9, tzinfo=timezone.utc).timestamp() * 1000)
+    ahora_ms = int(time.time() * 1000)
+    uno = lambda nid, at: {"prefix": "nota:", "reminders": [{"taskId": f"nota:{nid}:{at}", "title": "📝 Viaje", "sendAt": ahora_ms - 1000}]}  # noqa: E731
+    api.call("POST", "/api/sync", {"notas": [_lista(id="n10", avisoAt=aviso)]})
+    assert api.call("POST", url, uno("n10", ms))[0] == 200
+    api.ctx.push.dispatch_due()
+    assert enviados == [("⏰ 📝 Viaje", "./index.html#notas")]
+    api.call("POST", url, uno("n10", ms + 60000))  # la hora cambió en otro dispositivo
+    api.ctx.push.dispatch_due()
+    api.call("POST", "/api/sync", {"notas": [_lista(id="n10", avisoAt=aviso, archived=True, metaAt=T2, updatedAt=T2)]})
+    api.call("POST", url, uno("n10", ms))
+    api.ctx.push.dispatch_due()
+    assert len(enviados) == 1
+    assert api.call("POST", url, {"prefix": "nota:", "reminders": [{"taskId": "evento:x:0", "title": "a", "sendAt": ahora_ms}]})[0] == 400
+
+
+def test_notas_blocs_y_texto_largo(api):
+    api.login()
+    largo = "palabra " * 12_000  # ~96.000 caracteres: un documento largo cabe entero
+    nota = _lista(id="n20", kind="nota", items=[], text=largo, bloc="  Viaje   a Lisboa ")
+    guardada = next(n for n in api.call("POST", "/api/sync", {"notas": [nota]})[1]["notas"] if n["id"] == "n20")
+    assert guardada["text"] == largo and guardada["bloc"] == "Viaje a Lisboa"
+    antigua = _lista(id="n20", kind="nota", items=[], text="corto", metaAt=T2, updatedAt=T2)
+    guardada = next(n for n in api.call("POST", "/api/sync", {"notas": [antigua]})[1]["notas"] if n["id"] == "n20")
+    assert guardada["bloc"] == "Viaje a Lisboa", "la app antigua no borra el bloc"
+    fuera = _lista(id="n20", kind="nota", items=[], text="corto", metaAt=T3, updatedAt=T3, bloc="")
+    assert next(n for n in api.call("POST", "/api/sync", {"notas": [fuera]})[1]["notas"] if n["id"] == "n20")["bloc"] is None
+
+
 def test_color_libre_en_notas_y_postits():
     from server.store import clean_nota, clean_lienzo
     base = {"id": "nc", "kind": "nota", "createdAt": "2026-01-01T10:00:00Z", "updatedAt": "2026-01-01T10:00:00Z"}
