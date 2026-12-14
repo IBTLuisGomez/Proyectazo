@@ -422,6 +422,8 @@ defineAppMethods({
     document.getElementById('add-task-is-bureaucratic').checked = false;
     document.getElementById('add-task-notes').value = '';
     document.getElementById('add-task-due').value = '';
+    const limiteNuevo = /** @type {HTMLInputElement|null} */ (document.getElementById('add-task-deadline'));
+    if (limiteNuevo) limiteNuevo.value = '';
 
     this.openModal('modal-add-task');
     setTimeout(() => document.getElementById('add-task-title')?.focus(), 100);
@@ -436,6 +438,7 @@ defineAppMethods({
     const isBureaucratic = document.getElementById('add-task-is-bureaucratic').checked;
     const notes = document.getElementById('add-task-notes').value.trim();
     const dueAt = this.dueFromInput(document.getElementById('add-task-due').value);
+    const deadline = ProyectosCore.limpiarLimite(/** @type {HTMLInputElement|null} */ (document.getElementById('add-task-deadline'))?.value);
 
     if (!title) return;
 
@@ -455,12 +458,13 @@ defineAppMethods({
       isBureaucratic: isBureaucratic,
       notes: notes || null,
       dueAt,
+      deadline,
       createdAt: new Date().toISOString()
     };
 
     if (!project.tasks) project.tasks = [];
     project.tasks.push(newTask);
-    if (dueAt && this.backendAvailable) this.scheduleBackgroundPush(newTask.id, title, dueAt).catch(() => {});
+    this.sincronizarAvisosTarea(null, newTask);
     this.saveState();
     this.closeModal('modal-add-task');
     this.showToast('✓ Tarea agregada con éxito');
@@ -500,6 +504,8 @@ defineAppMethods({
     document.getElementById('edit-task-notes').value = task.notes || '';
     document.getElementById('edit-task-code').value = task.codeSnippet || '';
     document.getElementById('edit-task-due').value = this.dueToInput(task.dueAt);
+    const limiteEl = /** @type {HTMLInputElement|null} */ (document.getElementById('edit-task-deadline'));
+    if (limiteEl) limiteEl.value = ProyectosCore.limpiarLimite(task.deadline) || '';
     // Más opciones: enlace, repetir y a quién se espera (plegadas si están vacías)
     document.getElementById('edit-task-link').value = task.link || '';
     document.getElementById('edit-task-repeat').value = ProyectosCore.REPETICIONES[task.repeat] ? task.repeat : '';
@@ -526,6 +532,7 @@ defineAppMethods({
     const notes = document.getElementById('edit-task-notes').value.trim();
     const codeSnippet = document.getElementById('edit-task-code').value.trim();
     const dueAt = this.dueFromInput(document.getElementById('edit-task-due').value);
+    const deadline = ProyectosCore.limpiarLimite(/** @type {HTMLInputElement|null} */ (document.getElementById('edit-task-deadline'))?.value);
     const linkEscrito = document.getElementById('edit-task-link').value.trim();
     const link = ProyectosCore.enlaceSeguro(linkEscrito);
     const repeatSel = document.getElementById('edit-task-repeat').value;
@@ -554,6 +561,7 @@ defineAppMethods({
     if (taskIndex === -1) return;
 
     const task = origProject.tasks[taskIndex];
+    const antes = { ...task }; // para mover o quitar sus avisos al final
     const columnaAntes = task.column;
     // «Hecho» elegido en el selector pasa por marcarHecha (recompensa, doneAt, repetir y Deshacer)
     const marcarComoHecha = column === 'victorias' && columnaAntes !== 'victorias';
@@ -567,17 +575,15 @@ defineAppMethods({
     // Un paso escrito y sin pulsar Enter también cuenta
     const pendiente = (document.getElementById('edit-task-step-input')?.value || '').trim();
     task.steps = PasosCore.normalizar([...(this._editSteps || []), ...(pendiente ? [{ text: pendiente }] : [])]);
-    // Fecha nueva → mover el aviso push (el servidor reemplaza el pendiente de esta tarea)
-    if (dueAt && dueAt !== task.dueAt && this.backendAvailable) this.scheduleBackgroundPush(task.id, title, dueAt).catch(() => {});
     task.dueAt = dueAt;
+    task.deadline = deadline;
     task.link = link;
     task.repeat = repeat;
     task.waitingFor = waitingFor;
-    if (followUpAt && followUpAt !== task.followUpAt && this.backendAvailable) {
-      this.scheduleBackgroundPush(task.id, `Preguntar${waitingFor ? ' a ' + waitingFor : ''}: ${title}`, followUpAt).catch(() => {});
-    }
     task.followUpAt = followUpAt;
     task.updatedAt = new Date().toISOString();
+    // Fecha nueva, cambiada o borrada (y título nuevo) → mover o quitar sus avisos push
+    this.sincronizarAvisosTarea(antes, task);
 
     // Si cambió de proyecto asignado:
     if (origProjId !== newProjId) {
@@ -593,7 +599,7 @@ defineAppMethods({
     // Antes los cambios de la tarea solo llegaban al servidor con la sincronización completa.
     // Los campos vacíos van como null: el servidor los quita (antes volvía el texto viejo con el sync).
     const { id: _id, ...campos } = task;
-    for (const k of ['notes', 'codeSnippet', 'dueAt', 'link', 'repeat', 'waitingFor', 'followUpAt', 'doneAt']) {
+    for (const k of ['notes', 'codeSnippet', 'dueAt', 'deadline', 'link', 'repeat', 'waitingFor', 'followUpAt', 'doneAt']) {
       if (campos[k] === undefined || campos[k] === '') campos[k] = null;
     }
     if (marcarComoHecha) delete campos.column; // la columna la manda marcarHecha (evita dos PUT cruzados)
