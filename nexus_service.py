@@ -415,7 +415,7 @@ class GoogleMailManager:
         try:
             msg = MIMEText(texto, "plain", "utf-8")
             msg["Subject"] = asunto
-            msg["From"] = f"Hive Brain <{gmail_user}>"
+            msg["From"] = f"Nexus <{gmail_user}>"
             msg["To"] = destino
             server = conectar_smtp(self.config.get("smtp_server", "smtp.gmail.com"), self.config.get("smtp_port", 587))
             server.login(gmail_user, pwd)

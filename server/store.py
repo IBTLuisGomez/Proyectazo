@@ -1084,7 +1084,16 @@ class Store:
         inbox.sort(key=lambda d: parse_dt(d.get("createdAt")) or epoch, reverse=True)
         return {"projects": self.list_projects(owner), "inbox": inbox, "pensadero": self.list_pensadero(owner),
                 "notas": self.list_notas(owner, include_deleted=True), "modulos": self.list_modulos(owner),
-                "deleted": self.list_tombstones(owner)}
+                "deleted": self.list_tombstones(owner), "wipedAt": self.wiped_at(owner)}
+
+    # «Vaciar mis datos»: la marca evita que otro equipo con sesión vuelva a subir lo que se vació
+    @staticmethod
+    def _wipe_key(owner):
+        return f"wipe.{int(owner)}"
+
+    def wiped_at(self, owner):
+        row = self.db.one("SELECT value FROM settings WHERE key = ?", (self._wipe_key(owner),))
+        return row["value"] if row else None
 
     def push(self, owner, incoming):
         if not isinstance(incoming, dict):
@@ -1093,6 +1102,13 @@ class Store:
             with self.db.transaction() as conn:
                 for table in ("projects", "inbox", "pensadero", "notas", "modulos", "tombstones"):
                     conn.execute(f"DELETE FROM {table} WHERE owner_id = ?", (owner,))
+                conn.execute("INSERT INTO settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                             (self._wipe_key(owner), iso(now())))
+            return self.pull(owner)
+        wiped = self.wiped_at(owner)
+        if wiped and incoming.get("wipeSeen") != wiped:
+            # Este equipo aún no se enteró del vaciado: lo que manda es de antes y se ignora. Con la respuesta
+            # ve `wipedAt` y se vacía también.
             return self.pull(owner)
         for project in incoming.get("projects") or []:
             if isinstance(project, dict) and project.get("id") not in DEMO_PROJECT_IDS:
