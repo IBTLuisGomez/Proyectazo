@@ -226,7 +226,7 @@ def test_sync_gana_lo_mas_nuevo_y_conserva_campos(api):
     assert api.call("POST", "/api/sync", {"wipe": True})[0] == 428  # sin confirmación no se borra nada
     assert api.call("GET", "/api/sync")[1]["projects"]
     status, data, _ = api.call("POST", "/api/sync", {"wipe": True}, headers={"X-Confirm-Wipe": "BORRAR-TODO"})
-    vacio = {"habits": [], "people": [], "expenses": [], "energy": [], "events": [], "lienzo": [], "finance": []}
+    vacio = {"habits": [], "people": [], "expenses": [], "energy": [], "events": [], "lienzo": [], "finance": [], "favorites": []}
     assert data == {"projects": [], "inbox": [], "pensadero": [], "notas": [], "modulos": vacio,
                     "deleted": {"projects": [], "tasks": [], "pensadero": []}}
 
@@ -499,7 +499,7 @@ def test_modulos_ignora_lo_no_valido_y_separa_cuentas(api):
     basura = {"secretos": [{"id": "x", "updatedAt": T1}], "people": ["texto", {"sin": "id"}, {"id": "p1", "name": "Ana", "ownerId": 99, "_interno": 1}],
               "expenses": [{"id": "g1", "amount": 65, "note": "x", "extra": "x" * 50000}]}
     data = api.call("POST", "/api/sync", {"modulos": basura})[1]["modulos"]
-    assert set(data) == {"habits", "people", "expenses", "energy", "events", "lienzo", "finance"}
+    assert set(data) == {"habits", "people", "expenses", "energy", "events", "lienzo", "finance", "favorites"}
     assert data["expenses"] == [], "un documento enorme no se guarda"
     assert len(data["people"]) == 1 and "ownerId" not in data["people"][0] and "_interno" not in data["people"][0]
     assert data["people"][0]["updatedAt"], "sin fecha se le pone la del servidor"
@@ -1043,3 +1043,37 @@ def test_notas_tope_cuenta_solo_vivos_papelera_y_vacios(api):
     todas = {n["id"]: n for n in api.call("GET", "/api/sync")[1]["notas"]}
     assert todas["n5"]["trashedAt"] and todas["n5"]["items"]
     assert todas["n6"]["deleted"] is True and todas["n6"]["items"] == [] and todas["n6"]["title"] == ""
+
+
+def test_color_libre_en_notas_y_postits():
+    from server.store import clean_nota, clean_lienzo
+    base = {"id": "nc", "kind": "nota", "createdAt": "2026-01-01T10:00:00Z", "updatedAt": "2026-01-01T10:00:00Z"}
+    assert clean_nota({**base, "color": "#a1b2c3"})["color"] == "#a1b2c3"
+    assert clean_nota({**base, "color": "menta"})["color"] == "menta"
+    for malo in ("#a1b2c3\n", "#ABC", "red;", "#a1b2c3; x", None, 5):
+        assert clean_nota({**base, "color": malo})["color"] == "ninguno"
+    doc = clean_lienzo({"id": "lienzo", "notes": [{"id": "p1", "color": "#123456"}, {"id": "p2", "color": "url(x)"}]})
+    assert doc["notes"][0]["color"] == "#123456" and "color" not in doc["notes"][1]
+
+
+def test_favoritos_se_validan_y_sincronizan(api):
+    api.login()
+    T = "2026-01-01T12:00:00.000Z"
+    favs = [
+        {"id": "f1", "tipo": "nota", "ref": "n1", "nombre": " Compras ", "icono": "🛒", "color": "#a1b2c3", "orden": 2, "extra": 1, "updatedAt": T},
+        {"id": "f2", "tipo": "enlace", "ref": "https://example.com/x", "nombre": "Web", "color": "red;", "updatedAt": T},
+        {"id": "f3", "tipo": "enlace", "ref": "javascript:alert(1)", "nombre": "Malo", "updatedAt": T},
+        {"id": "f4", "tipo": "vista", "ref": "mod-finanzas", "nombre": "Finanzas", "updatedAt": T},
+        {"id": "f5", "tipo": "vista", "ref": "nada", "nombre": "X", "updatedAt": T},
+        {"id": "f6", "tipo": "raro", "ref": "a", "nombre": "X", "updatedAt": T},
+        {"id": "f7", "tipo": "persona", "ref": "p1", "nombre": "", "updatedAt": T},
+    ]
+    data = api.call("POST", "/api/sync", {"modulos": {"favorites": favs}})[1]["modulos"]
+    por_id = {d["id"]: d for d in data["favorites"]}
+    assert sorted(por_id) == ["f1", "f2", "f4"]
+    f1 = por_id["f1"]
+    assert (f1["nombre"], f1["icono"], f1["color"], f1["orden"], "extra" in f1) == ("Compras", "🛒", "#a1b2c3", 2, False)
+    assert por_id["f2"]["color"] == "" and por_id["f2"]["icono"] == "⭐"
+    # Borrar viaja como marca
+    data = api.call("POST", "/api/sync", {"modulos": {"favorites": [{"id": "f1", "deleted": True, "updatedAt": "2026-01-02T12:00:00.000Z"}]}})[1]["modulos"]
+    assert {d["id"]: d for d in data["favorites"]}["f1"]["deleted"] is True

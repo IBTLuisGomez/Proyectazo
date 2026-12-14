@@ -523,6 +523,7 @@ defineAppMethods({
             <select data-on-change="${accion('changeKanbanProject', '$value')}" class="text-xl sm:text-2xl font-display font-extrabold bg-transparent border-b theme-border pb-0.5 focus:outline-none cursor-pointer max-w-full" aria-label="Cambiar de proyecto">
               ${projects.map(p => `<option value="${esc(p.id)}" ${p.id === project.id ? 'selected' : ''} class="theme-card text-sm">${esc(p.emoji || '🎯')} ${esc(p.name)}</option>`).join('')}
             </select>
+            ${typeof this.botonFavorito === 'function' ? this.botonFavorito('proyecto', project.id) : ''}
             ${totalFoco >= LIMITE_FOCO ? `<span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-bold">Foco completo (${totalFoco}/${LIMITE_FOCO})</span>` : ''}
           </div>
           ${project.objective ? `<p class="text-xs font-semibold mt-1">🎯 ${esc(project.objective)}</p>` : ''}

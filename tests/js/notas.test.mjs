@@ -245,3 +245,15 @@ test('duplicar: copia título, color y pendientes con ids nuevos, sin fijar', ()
   assert.deepEqual(copia.items.map(i => [i.text, i.done]), [['Pan', false], ['Leche', true]]);
   assert.ok(copia.items.every(i => !['a', 'b'].includes(i.id)));
 });
+
+test('color libre: «#rrggbb» vale además de los colores con nombre', () => {
+  assert.ok(NotasCore.colorValido('#a1b2c3'));
+  assert.ok(NotasCore.colorValido('menta'));
+  for (const malo of ['#ABC', '#A1B2C3', 'red', '#a1b2c3;', '', null, 'toString']) assert.ok(!NotasCore.colorValido(malo), String(malo));
+  assert.equal(NotasCore.rgbDe('#ff8000'), '255, 128, 0');
+  assert.equal(NotasCore.rgbDe('menta'), NotasCore.COLORES.menta.rgb);
+  assert.equal(NotasCore.rgbDe('ninguno'), null);
+  assert.equal(NotasCore.hexDe('#ff8000'), '#ff8000');
+  assert.equal(NotasCore.hexDe('cielo'), '#06b6d4');
+  assert.equal(NotasCore.hexDe('ninguno', '#000000'), '#000000');
+});
