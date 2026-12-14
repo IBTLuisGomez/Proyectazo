@@ -353,3 +353,15 @@ test('dividir: corta en el cursor, la nueva va justo detrás con su título y lo
   assert.equal(NotasCore.dividir(n, n.text.length), null, 'al final no corta');
   assert.equal(NotasCore.MAX_TEXTO, 100000);
 });
+
+test('color libre: «#rrggbb» vale además de los colores con nombre', () => {
+  assert.ok(NotasCore.colorValido('#a1b2c3'));
+  assert.ok(NotasCore.colorValido('menta'));
+  for (const malo of ['#ABC', '#A1B2C3', 'red', '#a1b2c3;', '', null, 'toString']) assert.ok(!NotasCore.colorValido(malo), String(malo));
+  assert.equal(NotasCore.rgbDe('#ff8000'), '255, 128, 0');
+  assert.equal(NotasCore.rgbDe('menta'), NotasCore.COLORES.menta.rgb);
+  assert.equal(NotasCore.rgbDe('ninguno'), null);
+  assert.equal(NotasCore.hexDe('#ff8000'), '#ff8000');
+  assert.equal(NotasCore.hexDe('cielo'), '#06b6d4');
+  assert.equal(NotasCore.hexDe('ninguno', '#000000'), '#000000');
+});

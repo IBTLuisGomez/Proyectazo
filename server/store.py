@@ -173,6 +173,7 @@ NOTA_MARCA_DIAS = 30          # las marcas de borrado de un pendiente se limpian
 NOTA_PAPELERA_DIAS = 7        # una nota en la papelera se borra de verdad pasado este tiempo
 NOTAS_POR_CUENTA_MAX = 5000  # notas y listas vivas por cuenta (las borradas no cuentan)
 NOTA_COLORES = ("ninguno", "coral", "naranja", "arena", "menta", "cielo", "azul", "lavanda", "rosa")  # js/notas-core.js
+NOTA_COLOR_LIBRE = re.compile(r"^#[0-9a-f]{6}$")  # color libre del selector (js/notas-core.js COLOR_LIBRE)
 # Lo único que se guarda de una nota: el resto de campos que mande un cliente se descarta.
 NOTA_CAMPOS = ("id", "kind", "title", "text", "color", "pinned", "archived", "deleted", "items", "labels",
                "trashedAt", "projectId", "inBaul", "baulSellado", "baulSal", "ocultoWidget", "createdAt", "updatedAt",
@@ -240,7 +241,8 @@ def clean_nota(incoming):
     doc = normalize_dates({k: v for k, v in incoming.items() if k in NOTA_CAMPOS})
     stamp = iso(now())
     doc["id"] = str(doc["id"]) if not _no_id(doc.get("id")) else short_id("n")
-    doc["color"] = doc.get("color") if doc.get("color") in NOTA_COLORES else "ninguno"
+    color = doc.get("color")
+    doc["color"] = color if isinstance(color, str) and (color in NOTA_COLORES or NOTA_COLOR_LIBRE.fullmatch(color)) else "ninguno"
     if "projectId" in doc and not (doc["projectId"] is None or isinstance(doc["projectId"], str)):
         doc["projectId"] = None
     if "inBaul" in doc:
@@ -348,7 +350,7 @@ def merge_nota(existing, incoming):
 # ---------------- Módulos opcionales (la misma regla que js/modulos-core.js) ----------------
 # Hábitos, personas, gastos y energía del día: documentos JSON por colección. El servidor no
 # interpreta su contenido; solo los guarda por cuenta y los mezcla entre dispositivos.
-MODULO_KINDS = ("habits", "people", "expenses", "energy", "events", "lienzo", "finance")
+MODULO_KINDS = ("habits", "people", "expenses", "energy", "events", "lienzo", "finance", "favorites")
 # El Lienzo es un solo documento con el dibujo (JPEG reducido) y los post-it
 LIENZO_DOC_MAX = 900_000
 LIENZO_NOTAS_MAX, LIENZO_NOTA_TEXTO_MAX = 40, 1000
@@ -431,6 +433,37 @@ def clean_finanzas(doc):
     }
 
 
+FAVORITO_TIPOS = ("nota", "proyecto", "tarea", "persona", "habito", "evento", "vista", "enlace")  # js/app/modulos/favoritos.js
+FAVORITO_VISTAS = ("soltar", "ahora", "hacer", "notas", "hoy", "freeform", "bitacora", "mod-habitos", "mod-personas",
+                   "mod-finanzas", "mod-agenda", "mas")
+
+
+def clean_favorito(doc):
+    """Colección «favorites» (js/app/modulos/favoritos.js): acceso rápido con icono y color."""
+    tipo = doc.get("tipo")
+    if tipo not in FAVORITO_TIPOS:
+        return None
+    ref = str(doc.get("ref") or "").strip()
+    if tipo == "enlace":
+        ref = ref[:500] if re.fullmatch(r"https?://[^\s<>\"']+", ref) else ""
+    elif tipo == "vista":
+        ref = ref if ref in FAVORITO_VISTAS else ""
+    else:
+        ref = ref[:200]
+    nombre = str(doc.get("nombre") or "").strip()[:60]
+    if not ref or not nombre:
+        return None
+    color = doc.get("color")
+    orden = doc.get("orden")
+    return {
+        "id": doc["id"], "tipo": tipo, "ref": ref, "nombre": nombre,
+        "icono": str(doc.get("icono") or "").strip()[:8] or "⭐",
+        "color": color if isinstance(color, str) and NOTA_COLOR_LIBRE.fullmatch(color) else "",
+        "orden": orden if isinstance(orden, (int, float)) and not isinstance(orden, bool) and orden == orden else 0,
+        "createdAt": doc.get("createdAt"), "updatedAt": doc["updatedAt"],
+    }
+
+
 def clean_modulo_doc(incoming, kind=None):
     """Valida un documento de módulo. Devuelve None si no se puede guardar."""
     if not isinstance(incoming, dict) or _no_id(incoming.get("id")):
@@ -451,6 +484,10 @@ def clean_modulo_doc(incoming, kind=None):
             return None
     if kind == "finance" and not doc.get("deleted"):
         doc = clean_finanzas(doc)
+        if doc is None:
+            return None
+    if kind == "favorites" and not doc.get("deleted"):
+        doc = clean_favorito(doc)
         if doc is None:
             return None
     if kind == "lienzo":
@@ -482,6 +519,9 @@ def clean_lienzo(doc):
             "borderClass": nota.get("borderClass") if nota.get("borderClass") in LIENZO_BORDES else "border-amber-500",
             "x": _numero(nota.get("x")), "y": _numero(nota.get("y")),
         })
+        color = nota.get("color")
+        if isinstance(color, str) and NOTA_COLOR_LIBRE.fullmatch(color):
+            notas[-1]["color"] = color  # color libre del selector (js/app/views/lienzo.js)
     doc["notes"] = notas[:LIENZO_NOTAS_MAX]
     doc = {k: v for k, v in doc.items() if k in ("id", "image", "notes", "createdAt", "updatedAt")}
     return doc if len(dumps(doc)) <= LIENZO_DOC_MAX else None
@@ -786,7 +826,11 @@ class Store:
         return self.db.one(f"SELECT owner_id, doc FROM {table} WHERE id = ?", (item_id,))
 
     def list_pensadero(self, owner, category=None):
-        docs = [loads(r["doc"]) for r in self.db.query("SELECT doc FROM pensadero WHERE owner_id = ?", (owner,))]
+        # Un pensamiento con marca de borrado no se entrega aunque siga en la tabla (llegó un alta
+        # retrasada después del borrado): si no, cada dispositivo lo volvía a pintar.
+        docs = [loads(r["doc"]) for r in self.db.query(
+            "SELECT doc FROM pensadero p WHERE owner_id = ? AND NOT EXISTS (SELECT 1 FROM tombstones t "
+            "WHERE t.owner_id = p.owner_id AND t.kind = 'pensadero' AND t.id = p.id)", (owner,))]
         if category:
             docs = [d for d in docs if d.get("category") == category]
         epoch = parse_dt("1970-01-01T00:00:00Z")
@@ -819,9 +863,20 @@ class Store:
         for key in ("amount", "contactName"):
             if not _blank(payload.get(key)):
                 doc[key] = str(payload[key])
+        # Lo que el resto de dispositivos necesita ver: la hora del aviso, «Luego» congelado y el origen
+        due = parse_dt(payload.get("dueAt")) if isinstance(payload.get("dueAt"), str) else None
+        if due:
+            doc["dueAt"] = iso(due)
+        if isinstance(payload.get("hibernatedUntil"), (int, float)) and not isinstance(payload.get("hibernatedUntil"), bool):
+            doc["hibernatedUntil"] = payload["hibernatedUntil"]
+        for key in ("source", "cognitiveWeight", "module"):
+            if isinstance(payload.get(key), str) and 0 < len(payload[key]) <= 40:
+                doc[key] = payload[key]
         if payload.get("drawingData"):  # boceto del Lienzo, ya validado como data:image en _pensadero_limpio
             doc["drawingData"] = payload["drawingData"]
             doc["isPinned"] = True
+        if self._is_tombstoned(owner, "pensadero", doc["id"]):
+            return doc  # el alta llegó después de su borrado (red lenta): no se resucita
         self.db.execute("INSERT INTO pensadero(id, owner_id, doc) VALUES (?, ?, ?)", (doc["id"], owner, dumps(doc)))
         return doc
 
