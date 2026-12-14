@@ -81,7 +81,7 @@ def test_auth_y_401(api):
     assert api.call("GET", "/api/health", token=None)[0] == 200
     body = api.login()
     assert body["username"] == "ana" and body["expiresAt"] > 0
-    assert api.call("GET", "/api/auth/me")[1] == {"username": "ana", "email": None, "emailVerified": False, "role": "owner", "expiresAt": api.call("GET", "/api/auth/me")[1]["expiresAt"]}
+    assert api.call("GET", "/api/auth/me")[1] == {"id": 1, "username": "ana", "email": None, "emailVerified": False, "role": "owner", "expiresAt": api.call("GET", "/api/auth/me")[1]["expiresAt"]}
     assert api.call("POST", "/api/auth/logout")[0] == 204
     assert api.call("GET", "/api/auth/me")[0] == 401
 
@@ -227,6 +227,7 @@ def test_sync_gana_lo_mas_nuevo_y_conserva_campos(api):
     assert api.call("GET", "/api/sync")[1]["projects"]
     status, data, _ = api.call("POST", "/api/sync", {"wipe": True}, headers={"X-Confirm-Wipe": "BORRAR-TODO"})
     vacio = {"habits": [], "people": [], "expenses": [], "energy": [], "events": [], "lienzo": [], "finance": [], "favorites": []}
+    assert data.pop("wipedAt")
     assert data == {"projects": [], "inbox": [], "pensadero": [], "notas": [], "modulos": vacio,
                     "deleted": {"projects": [], "tasks": [], "pensadero": []}}
 
@@ -530,9 +531,9 @@ def test_modulos_mezcla_las_marcas_dia_a_dia(api):
     pc = {"id": "h1", "name": "Agua", "updatedAt": T2,
           "marks": {"2026-01-01": {"done": True, "at": T2}, "2026-01-02": {"done": False, "at": T1}}}
     for primero, segundo in ((movil, pc), (pc, movil)):
-        api.call("POST", "/api/sync", {"wipe": True}, headers={"X-Confirm-Wipe": "BORRAR-TODO"})
-        api.call("POST", "/api/sync", {"modulos": {"habits": [primero]}})
-        marks = api.call("POST", "/api/sync", {"modulos": {"habits": [segundo]}})[1]["modulos"]["habits"][0]["marks"]
+        visto = api.call("POST", "/api/sync", {"wipe": True}, headers={"X-Confirm-Wipe": "BORRAR-TODO"})[1]["wipedAt"]
+        api.call("POST", "/api/sync", {"wipeSeen": visto, "modulos": {"habits": [primero]}})
+        marks = api.call("POST", "/api/sync", {"wipeSeen": visto, "modulos": {"habits": [segundo]}})[1]["modulos"]["habits"][0]["marks"]
         assert marks == {"2026-01-01": {"done": True, "at": T2}, "2026-01-02": {"done": True, "at": T3}}
 
 
@@ -831,7 +832,9 @@ def test_registro_manda_verificacion_y_sirve_una_vez(api, monkeypatch):
     assert len(enviados) == 1
     # cambiar el correo lo deja sin confirmar y manda otro enlace
     assert api.call("PUT", "/api/auth/email", {"email": "dora2@ejemplo.com", "password": "clave-larga-dora"}, token=tok)[1]["emailVerified"] is False
-    assert len(enviados) == 2 and enviados[1][0] == "dora2@ejemplo.com"
+    # el correo de antes (confirmado) recibe el aviso y el nuevo, el enlace
+    assert len(enviados) == 3 and enviados[1][0] == "dora@ejemplo.com" and "cambió el correo" in enviados[1][1]
+    assert "do***@ejemplo.com" in enviados[1][2] and enviados[2][0] == "dora2@ejemplo.com"
 
 
 def test_verificacion_invalida_caducada_y_reenvio(api, monkeypatch):
@@ -992,7 +995,9 @@ def test_dueno_explicito_invitaciones_y_cuentas(api, monkeypatch):
     api.login()
     assert api.call("POST", f"/api/admin/cuentas/{eva_id}/desactivar", {"disabled": True})[0] == 200
     assert api.call("GET", "/api/auth/me", token=eva_token)[0] == 401
-    assert api.call("POST", "/api/auth/login", {"username": "eva", "password": "nueva-clave-eva"}, token=None)[0] == 401
+    pausada = api.call("POST", "/api/auth/login", {"username": "eva", "password": "nueva-clave-eva"}, token=None)
+    assert pausada[0] == 403 and "pausa" in pausada[1]["error"]  # con la contraseña correcta se explica
+    assert api.call("POST", "/api/auth/login", {"username": "eva", "password": "otra-mala-xx"}, token=None)[0] == 401
     assert api.call("POST", f"/api/admin/cuentas/{eva_id}/desactivar", {"disabled": False})[0] == 200
     api.login("eva", "nueva-clave-eva")
 
@@ -1280,3 +1285,54 @@ def test_favoritos_se_validan_y_sincronizan(api):
     # Borrar viaja como marca
     data = api.call("POST", "/api/sync", {"modulos": {"favorites": [{"id": "f1", "deleted": True, "updatedAt": "2026-01-02T12:00:00.000Z"}]}})[1]["modulos"]
     assert {d["id"]: d for d in data["favorites"]}["f1"]["deleted"] is True
+
+
+def test_vaciar_no_lo_deshace_otro_equipo(api):
+    api.login()
+    viejo = {"projects": [{"id": "p1", "name": "Antes", "updatedAt": "2026-01-01T00:00:00Z", "tasks": []}]}
+    api.call("POST", "/api/sync", viejo)
+    assert api.call("GET", "/api/sync")[1]["wipedAt"] is None
+    visto = api.call("POST", "/api/sync", {"wipe": True}, headers={"X-Confirm-Wipe": "BORRAR-TODO"})[1]["wipedAt"]
+    # Otro equipo que no se enteró vuelve a mandar lo de antes: se ignora y recibe la marca
+    data = api.call("POST", "/api/sync", viejo)[1]
+    assert data["projects"] == [] and data["wipedAt"] == visto
+    # Ya enterado, lo nuevo sí entra
+    nuevo = {"wipeSeen": visto, "projects": [{"id": "p2", "name": "Después", "tasks": []}]}
+    assert [p["id"] for p in api.call("POST", "/api/sync", nuevo)[1]["projects"]] == ["p2"]
+
+
+def test_usuarios_sin_distinguir_mayusculas(api, monkeypatch):
+    monkeypatch.setenv("NEXUS_REGISTRO", "abierto")
+    alta = lambda u, e: api.call("POST", "/api/auth/register", {"username": u, "email": e, "password": "x" * 10, "acceptTerms": True}, token=None)
+    s, body, _ = alta("Luis", "l@ejemplo.com")
+    assert s == 201 and body["userId"] > 1
+    assert alta("luis", "otro@ejemplo.com")[0] == 400
+    assert api.call("POST", "/api/auth/login", {"username": "LUIS", "password": "x" * 10}, token=None)[0] == 200
+    api.login()
+    assert api.call("POST", "/api/auth/credentials", {"currentPassword": "contraseña-larga", "newUsername": "LUIS"})[0] == 400
+
+
+def test_rutas_con_contrasena_tienen_limite(api):
+    api.login()
+    for _ in range(5):
+        assert api.call("POST", "/api/auth/credentials", {"currentPassword": "mala", "newUsername": "ana"})[0] == 400
+    assert api.call("POST", "/api/auth/credentials", {"currentPassword": "contraseña-larga", "newUsername": "ana"})[0] == 429
+    assert api.call("POST", "/api/auth/cuenta/borrar", {"password": "contraseña-larga"})[0] == 429
+
+
+def test_codigo_del_dueno_es_dictable_y_avisa(api, monkeypatch):
+    import re
+    monkeypatch.setenv("NEXUS_REGISTRO", "abierto")
+    s, eva, _ = api.call("POST", "/api/auth/register", {"username": "eva", "email": "e@ejemplo.com", "password": "x" * 10, "acceptTerms": True}, token=None)
+    api.db.execute("UPDATE users SET email_verified_at = '2026-01-01T00:00:00Z' WHERE id = ?", (eva["userId"],))
+    enviados = []
+    monkeypatch.setattr(api_mail(), "enviar_sistema", lambda d, a, t: enviados.append((d, a, t)) or True)
+    api.login()
+    codigo = api.call("POST", f"/api/admin/cuentas/{eva['userId']}/restablecer", {})[1]["code"]
+    assert re.fullmatch(r"[0-9a-f]{6}(-[0-9a-f]{6}){3}", codigo)
+    assert enviados and enviados[0][0] == "e@ejemplo.com" and "ana" in enviados[0][2]
+
+
+def api_mail():
+    import nexus_service
+    return nexus_service.mail_manager
