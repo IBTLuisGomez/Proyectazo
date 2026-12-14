@@ -261,7 +261,15 @@ defineAppMethods({
     if (input) input.value = '';
 
     if (this._jarvisMode === 'local') return this.runJarvisLocal(text);
+    // «¿Cuánto gasté esta semana?» sin permiso para que la IA vea los gastos: se responde aquí,
+    // con los datos de Finanzas, y los importes no salen del dispositivo
+    const dinero = this.jarvisConsultaDinero(text, { soloSinPermiso: true });
+    if (dinero) {
+      this.renderJarvisLog(this.jarvisRespuestaLocal(text, dinero, { vista: 'mod-finanzas' }));
+      return;
+    }
     this._jarvisDeshacer = []; // lo que se puede deshacer es solo lo de este turno
+    this._jarvisIr = null;
 
     let history = this.jarvisHistory();
     let restarted = false;
@@ -314,7 +322,7 @@ defineAppMethods({
         }
 
         if (body.stop_reason !== 'tool_use' || !calls.length) {
-          this.renderJarvisLog(this.jarvisBotonDeshacer());
+          this.renderJarvisLog(this.jarvisPieTurno());
           this.speakJarvis(body.content);
           return;
         }
@@ -323,9 +331,9 @@ defineAppMethods({
         history.push({ role: 'user', content: results });
         jarvisWrite(jarvisClave(JARVIS.CHAT_KEY), history);
       }
-      this.renderJarvisLog(html`<p class="text-xs text-amber-300">He hecho varias acciones seguidas y me paro aquí. ¿Sigo?</p>${this.jarvisBotonDeshacer()}`);
+      this.renderJarvisLog(html`<p class="text-xs text-amber-300">He hecho varias acciones seguidas y me paro aquí. ¿Sigo?</p>${this.jarvisPieTurno()}`);
     } catch (err) {
-      this.renderJarvisLog(html`<p class="text-xs text-rose-300">⚠️ ${err.message || 'Sin conexión con Nexus'}. Lo que escribiste no se ha perdido: está arriba.</p>${this.jarvisBotonDeshacer()}`);
+      this.renderJarvisLog(html`<p class="text-xs text-rose-300">⚠️ ${err.message || 'Sin conexión con Nexus'}. Lo que escribiste no se ha perdido: está arriba.</p>${this.jarvisPieTurno()}`);
     } finally {
       this._jarvisBusy = false;
       if (sendBtn) sendBtn.disabled = false;
@@ -337,6 +345,15 @@ defineAppMethods({
   // Sin IA: el panel sigue abierto y dice dónde quedó lo dicho (antes se cerraba y parecía un fallo)
   runJarvisLocal(text) {
     this._jarvisDeshacer = [];
+    this._jarvisIr = null;
+    // Lo que se pide a otro módulo (gasto, hábito, pregunta de dinero, lista nueva) va antes que el proyecto
+    const accionModulo = this.jarvisAccionLocal(text);
+    if (accionModulo) {
+      this.saveState?.();
+      if (this.currentView) this.render();
+      this.renderJarvisLog(this.jarvisRespuestaLocal(text, accionModulo));
+      return;
+    }
     const proyecto = this.jarvisProyecto();
     let aviso;
     if (proyecto) {
@@ -349,10 +366,96 @@ defineAppMethods({
     } else {
       // Intérprete local existente: entiende "para <proyecto>: …", fechas y categorías sin IA
       const [r] = this.captureThought(text, { source: 'jarvis-local', voiceRoute: true, silent: true }) || [];
-      aviso = r && r.kind === 'task' ? `Tarea en ${r.projectName}: ${text}` : `Guardado en Soltar: ${text}`;
+      aviso = r && r.kind === 'task' ? `Tarea en ${r.projectName}: ${text}`
+        : r && r.kind === 'gasto' ? `Apuntado en Finanzas: ${text}`
+          : `Guardado en Soltar: ${text}`;
+      if (r && r.kind === 'gasto') this._jarvisIr = { vista: 'mod-finanzas' };
     }
     if (this.currentView) this.render();
-    this.renderJarvisLog(html`<div class="text-[12px] text-emerald-300">✓ ${aviso}</div>${this.jarvisBotonDeshacer()}`);
+    this.renderJarvisLog(html`<div class="text-[12px] text-emerald-300">✓ ${aviso}</div>${this.jarvisPieTurno()}`);
+  },
+
+  // Respuesta sin IA en el panel: lo que dijo la persona y lo que hizo Nexus, con «Ver en …» y Deshacer
+  jarvisRespuestaLocal(dicho, respuesta, ir = null) {
+    if (ir) this._jarvisIr = ir;
+    return html`<div class="ml-10 p-3 rounded-2xl bg-cyan-600/20 border border-cyan-600/30 text-white">${dicho}</div>
+      <div class="mr-10 p-3 rounded-2xl bg-slate-900 border border-slate-800 text-slate-100 whitespace-pre-wrap">${respuesta}</div>${this.jarvisPieTurno()}`;
+  },
+
+  // Órdenes a los módulos que se entienden sin IA. Devuelve el texto de la respuesta, o null.
+  //   «apunta gasto 30 en gasolina», «gasté 120 en super», «cobré 500»       → Finanzas
+  //   «¿cuánto gasté esta semana?», «¿cuánto llevo en comida este mes?»     → respuesta con datos de Finanzas
+  //   «hice ejercicio», «marca el hábito meditar», «leer hecho ayer»          → Hábitos
+  //   «haz una lista de viaje»                                               → lista nueva en Notas
+  jarvisAccionLocal(text) {
+    const t = String(text || '').trim();
+    if (!t) return null;
+    const pregunta = this.jarvisConsultaDinero(t);
+    if (pregunta) { this._jarvisIr = { vista: 'mod-finanzas' }; return pregunta; }
+    const gasto = this.jarvisGastoLocal(t);
+    if (gasto) return gasto;
+    const habito = this.jarvisHabitoLocal(t);
+    if (habito) return habito;
+    const lista = t.replace(/[.。!]+$/, '').match(/^(?:haz(?:me)?|crea(?:r|me)?|cr[eé]ame|abre|empieza|nueva)\s+(?:una\s+)?(?:nueva\s+)?lista\s+(?:(?:de\s+las|de\s+los|de\s+la|del|de|para)\s+)?([^:,]{1,80})$/iu);
+    if (lista) {
+      const nombre = lista[1].trim();
+      const titulo = nombre.charAt(0).toUpperCase() + nombre.slice(1);
+      const r = this.runJarvisTool({ id: 'local', name: 'crear_lista', input: { nombre: titulo } });
+      return r.is_error ? null : `${r.content} Está en Notas; ábrela y añade lo que quieras, o dime «añade a la lista ${titulo.toLowerCase()}: …».`;
+    }
+    return null;
+  },
+
+  // Pregunta de dinero → frase con los datos de Finanzas (calculada en el dispositivo), o null.
+  // soloSinPermiso: en modo IA solo se responde aquí si la IA no puede ver los gastos.
+  jarvisConsultaDinero(text, { soloSinPermiso = false } = {}) {
+    if (!this.moduloActivo?.('finanzas') || typeof FinanzasCore === 'undefined') return null;
+    const pregunta = FinanzasCore.consulta(text);
+    if (!pregunta) return null;
+    if (soloSinPermiso && this._nexusVeGastos()) return null;
+    if (this.finanzasPreparar) this.finanzasPreparar();
+    return FinanzasCore.fraseResumen(FinanzasCore.resumenPeriodo(this.modVivos('expenses'), Date.now(), pregunta), pregunta);
+  },
+
+  // «apunta gasto 30 en gasolina», «gasto de 45 en comida», «anota 120 de luz», «gasté 30», «cobré 500 de sueldo»
+  jarvisGastoLocal(text) {
+    if (!this.moduloActivo?.('finanzas') || typeof FinanzasCore === 'undefined') return null;
+    const t = String(text || '').trim().replace(/[.。!]+$/, '').replace(/\s+/g, ' ');
+    const verbo = '(?:apunta|ap[uú]ntame|anota|an[oó]tame|registra|reg[ií]strame|pon|ponme|a[ñn]ade|agrega|mete|guarda)';
+    let datos = null;
+    const tipo = t.match(new RegExp(`^(?:${verbo}\\s+)?(?:un\\s+|el\\s+|mi\\s+|nuevo\\s+)?(gasto|ingreso|cobro)\\s+(?:de\\s+)?(.+)$`, 'iu'));
+    if (tipo) datos = FinanzasCore.interpretar(`${/gasto/i.test(tipo[1]) ? 'gasté' : 'cobré'} ${tipo[2]}`);
+    if (!datos) {
+      // «anota 120 de luz»: verbo y número al principio
+      const num = t.match(/^(?:apunta|ap[uú]ntame|anota|an[oó]tame|registra|reg[ií]strame)\s+(\$?\s*\d.*)$/iu);
+      if (num) datos = FinanzasCore.interpretar(`gasté ${num[1]}`);
+    }
+    if (!datos) datos = FinanzasCore.interpretar(t, { estricto: true });
+    if (!datos) return null;
+    const gasto = this.apuntarGasto(datos, { silent: true });
+    if (!gasto) return null;
+    this.jarvisPoderDeshacer(`${gasto.ingreso ? 'Ingreso' : 'Gasto'} de ${FinanzasCore.dinero(gasto.amount)}`, () => this.borrarGasto(gasto.id, true));
+    this._jarvisIr = { vista: 'mod-finanzas' };
+    const cuando = datos.diasAtras === 1 ? ' (ayer)' : datos.diasAtras > 1 ? ` (hace ${datos.diasAtras} días)` : '';
+    if (gasto.ingreso) return `💰 Ingreso apuntado en Finanzas${cuando}: ${FinanzasCore.dinero(gasto.amount)} · ${gasto.note}.`;
+    const semana = FinanzasCore.totales(this.modVivos('expenses'), Date.now()).semana;
+    return `💸 Gasto apuntado en Finanzas${cuando}: ${FinanzasCore.dinero(gasto.amount)} · ${gasto.note}. Esta semana llevas ${FinanzasCore.dinero(semana)}.`;
+  },
+
+  // «hice ejercicio», «marca el hábito meditar», «ya tomé la pastilla», «leer hecho ayer»
+  jarvisHabitoLocal(text) {
+    if (!this.moduloActivo?.('habitos') || typeof HabitosCore === 'undefined') return null;
+    const orden = HabitosCore.interpretarHecho(text);
+    if (!orden) return null;
+    // Sin IA no se adivina: el nombre tiene que estar dentro del de un hábito («meditar» → «Meditar 10 min»)
+    const n = orden.nombre.toLowerCase();
+    const vivos = this.modVivos('habits');
+    const habito = vivos.find(h => h.name.toLowerCase() === n)
+      || (n.length >= 3 ? vivos.find(h => h.name.toLowerCase().includes(n)) : null)
+      || (/medicaci|medicina|pastilla|pasti|f[aá]rmaco/.test(n) ? HabitosCore.buscar(vivos, n) : null);
+    if (!habito) return null;
+    const r = this.runJarvisTool({ id: 'local', name: 'marcar_habito', input: { habito: habito.name, hecho: orden.hecho, dia: orden.dia } });
+    return r.is_error ? r.content : `🌱 ${r.content}`;
   },
 
   // Sin IA también se entienden las dos órdenes de dictado más comunes:
@@ -399,6 +502,25 @@ defineAppMethods({
   jarvisPoderDeshacer(texto, fn) {
     if (!Array.isArray(this._jarvisDeshacer)) this._jarvisDeshacer = [];
     this._jarvisDeshacer.push({ texto, fn });
+  },
+
+  // Debajo de la respuesta: «Ver en Notas / Finanzas / Hábitos» (si Nexus cambió algo allí) y Deshacer
+  jarvisPieTurno() {
+    const ir = this._jarvisIr;
+    const nombres = { notas: '📝 Ver en Notas', 'mod-finanzas': '💸 Abrir Finanzas', 'mod-habitos': '🌱 Abrir Hábitos', 'mod-agenda': '📅 Abrir Agenda' };
+    const boton = ir && nombres[ir.vista]
+      ? html`<button type="button" data-on-click="${accion('irDesdeJarvis', ir.vista, ir.id || null)}" class="min-h-[36px] px-3 rounded-xl bg-cyan-700/30 border border-cyan-600/40 text-white text-[12px] font-semibold hover:bg-cyan-700/50">${nombres[ir.vista]}</button>`
+      : null;
+    const deshacer = this.jarvisBotonDeshacer();
+    if (!boton) return deshacer;
+    return html`<div class="flex flex-wrap items-center gap-2 mt-1">${boton}${deshacer}</div>`;
+  },
+
+  irDesdeJarvis(vista, id = null) {
+    if (!['notas', 'mod-finanzas', 'mod-habitos', 'mod-agenda'].includes(vista)) return;
+    this.closeJarvis();
+    if (vista === 'notas' && id && this.abrirDesdeWidget) return this.abrirDesdeWidget(id);
+    this.navigate(vista);
   },
 
   jarvisBotonDeshacer() {
@@ -673,6 +795,7 @@ defineAppMethods({
             else this.jarvisRestaurarItems(creada, nuevos, 'deleted', true);
           });
           this.jarvisAvisarDestinos({ tipo: 'lista', accion: nueva ? 'crear' : 'anadir', id: lista.id, titulo: lista.title, elementos: anadir });
+          this._jarvisIr = { vista: 'notas', id: lista.id };
           return ok(`${nueva ? 'Lista nueva' : 'Añadido a'} ${lista.title}: ${anadir.join(', ')}`);
         }
         case 'apuntar_nota': {
@@ -692,6 +815,7 @@ defineAppMethods({
               this.refrescarNotas();
             });
             this.jarvisAvisarDestinos({ tipo: 'nota', accion: 'anadir', id: existente.id, titulo: existente.title, texto });
+            this._jarvisIr = { vista: 'notas', id: existente.id };
             return ok(`Añadido a la nota ${existente.title}.`);
           }
           const nota = NotasCore.crear({ kind: 'nota', title: titulo, text: texto });
@@ -705,6 +829,7 @@ defineAppMethods({
             this.refrescarNotas();
           });
           this.jarvisAvisarDestinos({ tipo: 'nota', accion: 'crear', id: nota.id, titulo, texto });
+          this._jarvisIr = { vista: 'notas', id: nota.id };
           return ok(titulo ? `Nota nueva en Notas: ${titulo}.` : 'Nota nueva en Notas.');
         }
         case 'ver_listas': {
@@ -779,6 +904,11 @@ defineAppMethods({
           const nuevo = HabitosCore.marcar(habito, clave, hecho);
           this.modGuardar('habits', nuevo);
           if (this.programarAvisosHabitos) this.programarAvisosHabitos();
+          this.jarvisPoderDeshacer(`${hecho ? 'Hecho' : 'Desmarcado'} ${cuando}: ${habito.med ? 'medicación' : habito.name}`, () => {
+            this.modGuardar('habits', { ...habito, updatedAt: new Date().toISOString() });
+            if (this.programarAvisosHabitos) this.programarAvisosHabitos();
+          });
+          this._jarvisIr = { vista: 'mod-habitos' };
           const racha = HabitosCore.racha(nuevo, ahora);
           return ok(hecho ? `Hecho ${cuando}: ${habito.name}${racha > 1 ? ` (racha de ${racha} ${HabitosCore.unidadRacha(nuevo, racha)})` : ''}` : `Desmarcado ${cuando}: ${habito.name}`);
         }
@@ -789,6 +919,8 @@ defineAppMethods({
           const ingreso = input.ingreso === true;
           const gasto = this.apuntarGasto({ amount: input.cantidad, note: str(input.concepto, 80), diasAtras, ingreso }, { silent: true });
           if (!gasto) return fail('Importe no válido.');
+          this.jarvisPoderDeshacer(`${ingreso ? 'Ingreso' : 'Gasto'} de ${FinanzasCore.dinero(gasto.amount)}`, () => this.borrarGasto(gasto.id, true));
+          this._jarvisIr = { vista: 'mod-finanzas' };
           const cuando = diasAtras === 1 ? ' (ayer)' : diasAtras === 2 ? ' (anteayer)' : '';
           // Sin permiso en Ajustes de Finanzas, ningún total sale del dispositivo
           if (!this._nexusVeGastos()) return ok(`${ingreso ? 'Ingreso' : 'Gasto'} apuntado${cuando}.`);
@@ -925,7 +1057,14 @@ defineAppMethods({
           this.notaCambiada(lista, { meta: true });
           this.refrescarNotas();
           this.jarvisAvisarDestinos({ tipo: 'lista', accion: 'crear', id: lista.id, titulo: nombre, elementos: [] });
-          return ok(`Lista creada: ${nombre}.`);
+          this.jarvisPoderDeshacer(`Lista nueva ${nombre}`, () => {
+            lista.deleted = true;
+            lista.updatedAt = new Date().toISOString();
+            this.notaCambiada(lista, { meta: true });
+            this.refrescarNotas();
+          });
+          this._jarvisIr = { vista: 'notas', id: lista.id };
+          return ok(`Lista creada en Notas: ${nombre}.`);
         }
         case 'quitar_de_lista': {
           const lista = this.jarvisFindList(input.lista);
@@ -1272,6 +1411,16 @@ defineAppMethods({
           const lineaTope = tope ? `\nTope del mes ${FinanzasCore.dinero(tope.tope)}: ${tope.pasado ? `${FinanzasCore.dinero(tope.pasado)} por encima` : `quedan ${FinanzasCore.dinero(tope.queda)}`}.` : '';
           const lineaSaldo = t.ingresos ? `\nIngresos del mes: ${FinanzasCore.dinero(t.ingresos)}. Saldo: ${t.saldo < 0 ? '-' : ''}${FinanzasCore.dinero(Math.abs(t.saldo))}.` : '';
           return ok(`Semana: ${FinanzasCore.dinero(t.semana)}. Mes: ${FinanzasCore.dinero(t.mes)} (${FinanzasCore.dinero(t.mediaDia)} al día). ${FinanzasCore.comparacion(t)}${cats ? `\nPor categoría este mes: ${cats}.` : ''}${mayores ? `\nLos más altos: ${mayores}.` : ''}${lineaTope}${lineaSaldo}`.trim());
+        }
+        case 'cuanto_gaste': {
+          if (!this.moduloActivo('finanzas')) return fail('El módulo Finanzas rápidas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
+          if (!this._nexusVeGastos()) return fail(SIN_PERMISO_GASTOS);
+          if (this.finanzasPreparar) this.finanzasPreparar();
+          const periodo = FinanzasCore.PERIODOS[input.periodo] ? input.periodo : 'mes';
+          const filtro = str(input.que, 40).toLowerCase() || null;
+          const pregunta = { periodo, filtro, ingresos: input.tipo === 'ingresos', saldo: input.tipo === 'saldo' };
+          this._jarvisIr = { vista: 'mod-finanzas' };
+          return ok(FinanzasCore.fraseResumen(FinanzasCore.resumenPeriodo(this.modVivos('expenses'), Date.now(), pregunta), pregunta));
         }
         case 'buscar': {
           // Los gastos y las notas sobre personas no salen del dispositivo

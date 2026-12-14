@@ -17,6 +17,7 @@ defineAppMethods({
     if (!ideas.length) ideas.push(raw);
     const multiple = ideas.length > 1;
     const results = [];
+    const creados = new Set(); // solo lo que esta captura creó (no lo que ya estaba y se repitió)
 
     for (const idea of ideas) {
       // «gasté 200 en café» va a Finanzas si ese módulo está encendido (js/app/modulos/finanzas.js)
@@ -60,6 +61,7 @@ defineAppMethods({
       if (!stored) continue;
       const { item, created } = stored;
       results.push(item);
+      creados.add(item.id);
 
       if (parsed.dueAt) this.scheduleCaptureReminder(item, created);
 
@@ -77,7 +79,8 @@ defineAppMethods({
     }
 
     if (multiple && !opts.silent) {
-      const ids = results.filter(r => r.kind !== 'task' && r.kind !== 'gasto').map(r => r.id);
+      // «Unir» antes borraba también un pensamiento antiguo que coincidía con una de las ideas
+      const ids = results.filter(r => r.kind !== 'task' && r.kind !== 'gasto' && creados.has(r.id)).map(r => r.id);
       this.showToast(`✂️ Separé ${ideas.length} ideas para que cada una vaya a su sitio`, () => {
         // Unir: deshacer la separación y guardar el texto como un solo pensamiento
         this.state.pensadero = (this.state.pensadero || []).filter(p => !ids.includes(p.id));

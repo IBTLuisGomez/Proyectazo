@@ -774,14 +774,20 @@ defineAppMethods({
 
     const notes = this.state.freeformNotes || [];
     layer.innerHTML = notes.map((note) => `
-      <div class="absolute pointer-events-auto w-48 p-3 rounded-2xl shadow-xl border ${note.colorClass} ${note.borderClass} transition-shadow select-none group"
-           style="left: ${note.x}px; top: ${note.y}px;" id="fnote-${note.id}">
+      <div class="absolute pointer-events-auto w-48 p-3 rounded-2xl shadow-xl border ${this.colorPostItLibre(note) ? '' : `${note.colorClass} ${note.borderClass}`} transition-shadow select-none group"
+           style="left: ${Number(note.x) || 0}px; top: ${Number(note.y) || 0}px;${this.estiloPostIt(note)}" id="fnote-${note.id}">
         <div class="flex items-center justify-between pb-1.5 mb-1 border-b border-black/15">
           <span class="text-[10px] font-mono font-bold tracking-wider uppercase opacity-80 cursor-grab active:cursor-grabbing"
                 data-on-pointerdown="${accion('startDragNote', '$event', note.id)}">
             📌 Post-it
           </span>
-          <button data-on-click="${accion('deleteFreeformStickyNote', note.id)}" class="text-xs font-bold opacity-60 hover:opacity-100 transition">✕</button>
+          <span class="flex items-center gap-1">
+            <label class="relative h-5 w-5 rounded-full border border-black/30 cursor-pointer overflow-hidden opacity-70 hover:opacity-100 transition" title="Color del post-it" aria-label="Color del post-it"
+                   style="background: conic-gradient(#f43f5e, #eab308, #10b981, #06b6d4, #8b5cf6, #f43f5e);">
+              <input type="color" value="${this.colorPostItLibre(note) || '#fbbf24'}" data-on-change="${accion('setFreeformStickyColor', note.id, '$value')}" class="absolute inset-0 h-full w-full cursor-pointer opacity-0">
+            </label>
+            <button data-on-click="${accion('deleteFreeformStickyNote', note.id)}" class="text-xs font-bold opacity-60 hover:opacity-100 transition" aria-label="Quitar post-it">✕</button>
+          </span>
         </div>
         <textarea placeholder="Escribe aquí tu pensamiento visual..." 
           data-on-input="${accion('updateFreeformStickyNote', note.id, '$value')}"
@@ -833,6 +839,30 @@ defineAppMethods({
       this._postitTimer = setTimeout(() => { this._postitTimer = null; this.saveState(); }, 400);
       this.publicarLienzo();
     }
+  },
+
+  // Color libre de un post-it («#rrggbb»); sin él se usan las clases de siempre (colorClass/borderClass)
+  colorPostItLibre(note) {
+    return note && typeof note.color === 'string' && /^#[0-9a-f]{6}$/.test(note.color) ? note.color : '';
+  },
+
+  estiloPostIt(note) {
+    const color = this.colorPostItLibre(note);
+    if (!color) return '';
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16));
+    // Texto oscuro sobre colores claros y blanco sobre oscuros (luminancia aproximada)
+    const texto = (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? '#0f172a' : '#f8fafc';
+    return ` background-color: ${color}; border-color: rgba(0, 0, 0, 0.25); color: ${texto};`;
+  },
+
+  setFreeformStickyColor(id, color) {
+    color = String(color || '').toLowerCase();
+    const note = (this.state.freeformNotes || []).find(n => n.id === id);
+    if (!note || !/^#[0-9a-f]{6}$/.test(color)) return;
+    note.color = color;
+    this.saveState();
+    this.renderFreeformNotes();
+    this.publicarLienzo();
   },
 
   deleteFreeformStickyNote(id) {

@@ -83,6 +83,7 @@ class NexusHiveBrainApp {
     this.renderColorPickers();
     this.navigate(this.currentView);
     this.checkBackendConnection();
+    this.iniciarSyncPeriodico();
     this.initGoogleMailStatus();
     this.revisarEstadoPush();
     this.initNotifications();
@@ -687,7 +688,7 @@ class NexusHiveBrainApp {
     });
     (this.state?.pensadero || []).forEach(item => {
       if (!item || !item.id) return;
-      map['n:' + item.id] = JSON.stringify([item.content, item.category, item.isResolved, item.isPinned]);
+      map['n:' + item.id] = this.firmaPensamiento(item);
     });
     return map;
   }
@@ -713,11 +714,49 @@ class NexusHiveBrainApp {
         }
       });
     });
+    let pensaderoCambio = false;
+    const vivos = new Set();
     (this.state.pensadero || []).forEach(item => {
       if (!item || !item.id) return;
-      const sig = JSON.stringify([item.content, item.category, item.isResolved, item.isPinned]);
-      if (prev['n:' + item.id] && prev['n:' + item.id] !== sig) item.updatedAt = now;
+      vivos.add(item.id);
+      const sig = this.firmaPensamiento(item);
+      if (!prev['n:' + item.id]) {
+        // Nuevo: con su hora desde el principio, para que el sync incremental lo suba y no dependa del alta
+        if (!item.updatedAt) item.updatedAt = item.createdAt || now;
+        pensaderoCambio = true;
+      } else if (prev['n:' + item.id] !== sig) {
+        item.updatedAt = now;
+        pensaderoCambio = true;
+      }
     });
+    if (!pensaderoCambio) pensaderoCambio = Object.keys(prev).some(k => k.startsWith('n:') && !vivos.has(k.slice(2)));
+    if (pensaderoCambio) this.programarSyncPronto();
+  }
+
+  firmaPensamiento(item) {
+    return JSON.stringify([item.content, item.category, item.isResolved, item.isPinned, item.dueAt || null,
+      item.hibernatedUntil || null, item.count || 1]);
+  }
+
+  // Un cambio en Soltar llega a los demás dispositivos en segundos, no al volver a abrir la app
+  programarSyncPronto(ms = 4000) {
+    if (!this.backendAvailable || typeof setTimeout !== 'function') return;
+    clearTimeout(this._syncProntoTimer);
+    this._syncProntoTimer = setTimeout(() => {
+      this._syncProntoTimer = null;
+      if (this._syncing) return this.programarSyncPronto(ms);
+      this.syncWithBackend(false);
+    }, ms);
+  }
+
+  // Con la app abierta y a la vista (el ordenador suele estarlo todo el día) se trae lo de los demás
+  // cada 2 minutos; antes solo se sincronizaba al abrir la app o al volver a ella.
+  iniciarSyncPeriodico() {
+    if (this._syncPeriodico) return;
+    this._syncPeriodico = setInterval(() => {
+      if (document.hidden || !this.backendAvailable || this._syncing) return;
+      this.syncWithBackend(false);
+    }, 2 * 60 * 1000);
   }
 
   getDefaultPensadero() {
@@ -2083,8 +2122,17 @@ class NexusHiveBrainApp {
     return Number.isFinite(time) ? time : 0;
   }
 
+  // Lo que llega de otro dispositivo no es un cambio de este: antes, al guardar, stampChangedEntities lo
+  // veía distinto y le ponía la hora de aquí. Así una copia vieja parecía la más nueva, pisaba lo editado
+  // en otro equipo y los dispositivos se reenviaban lo mismo sin fin.
   mergeRemoteIntoLocal(data) {
     if (!data) return;
+    this.stampChangedEntities(); // lo editado aquí y aún sin guardar conserva su hora
+    this._mezclarRemoto(data);
+    this.captureEntitySignatures();
+  }
+
+  _mezclarRemoto(data) {
     const demoIds = new Set(['p-focusflow', 'p-cytohelix', 'p-cytocore', 'proj_focusflow', 'proj_cytohelix', 'proj_cytocore']);
     if (!this.state.projects) this.state.projects = [];
     if (!this.state.pensadero) this.state.pensadero = [];
@@ -2100,9 +2148,9 @@ class NexusHiveBrainApp {
       const ids = new Set(deleted.tasks);
       for (const p of this.state.projects) if (p && Array.isArray(p.tasks)) p.tasks = p.tasks.filter(t => !t || !ids.has(t.id));
     }
-    if (Array.isArray(deleted.pensadero) && deleted.pensadero.length) {
-      const ids = new Set(deleted.pensadero);
-      this.state.pensadero = this.state.pensadero.filter(item => !item || !ids.has(item.id));
+    const pensaderoBorrado = new Set(Array.isArray(deleted.pensadero) ? deleted.pensadero : []);
+    if (pensaderoBorrado.size) {
+      this.state.pensadero = this.state.pensadero.filter(item => !item || !pensaderoBorrado.has(item.id));
     }
 
     for (const remote of data.projects || []) {
@@ -2133,7 +2181,7 @@ class NexusHiveBrainApp {
 
     for (const remote of data.pensadero || []) {
       if (!remote || !remote.id || remote.id.startsWith('pens_init_') || remote.id.startsWith('demo_')) continue;
-      if (this.isPendingDelete('pensadero', remote.id)) continue;
+      if (this.isPendingDelete('pensadero', remote.id) || pensaderoBorrado.has(remote.id)) continue;
       const content = (remote.content || '').trim();
       if (!content) continue;
       const local = this.state.pensadero.find(item => item.id === remote.id);

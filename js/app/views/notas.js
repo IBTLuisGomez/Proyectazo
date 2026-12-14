@@ -68,13 +68,13 @@ defineAppMethods({
   },
 
   estiloNota(nota) {
-    const color = NotasCore.COLORES[nota.color] || NotasCore.COLORES.ninguno;
-    return color.rgb ? `--nota-rgb: ${color.rgb};` : '';
+    const rgb = NotasCore.rgbDe(nota.color);
+    return rgb ? `--nota-rgb: ${rgb};` : '';
   },
 
   // assets/contraste.css fija el texto legible sobre cada color, en tema claro y oscuro
   claseNota(nota) {
-    return NotasCore.COLORES[nota.color] && NotasCore.COLORES[nota.color].rgb ? 'nota-color' : '';
+    return NotasCore.rgbDe(nota.color) ? 'nota-color' : '';
   },
 
   nombreProyecto(id) {
@@ -508,13 +508,20 @@ defineAppMethods({
         <button type="button" data-on-click="${accion('borrarItemNota', id, item.id)}" aria-label="Quitar pendiente" title="Quitar"
           class="h-9 w-9 shrink-0 rounded-full opacity-80 hover:opacity-100 hover:bg-slate-500/20 transition">✕</button>
       </div>`;
-    const actual = NotasCore.COLORES[nota.color] ? nota.color : 'ninguno';
+    const actual = NotasCore.colorValido(nota.color) ? nota.color : 'ninguno';
+    const libre = !NotasCore.COLORES[actual];
     // Los del selector y, si la nota trae uno antiguo, también ese (para que se vea cuál tiene)
-    const claves = NotasCore.COLORES_SELECTOR.includes(actual) ? NotasCore.COLORES_SELECTOR : [...NotasCore.COLORES_SELECTOR, actual];
-    const colores = claves.map(clave => [clave, NotasCore.COLORES[clave]]).map(([clave, color]) => html`
-      <button type="button" data-on-click="${accion('setNotaColor', id, clave)}" title="${color.nombre}" aria-label="Color ${color.nombre}" aria-pressed="${String((nota.color || 'ninguno') === clave)}"
+    const claves = libre || NotasCore.COLORES_SELECTOR.includes(actual) ? NotasCore.COLORES_SELECTOR : [...NotasCore.COLORES_SELECTOR, actual];
+    const colores = [...claves.map(clave => [clave, NotasCore.COLORES[clave]]).map(([clave, color]) => html`
+      <button type="button" data-on-click="${accion('setNotaColor', id, clave)}" title="${color.nombre}" aria-label="Color ${color.nombre}" aria-pressed="${String(actual === clave)}"
         style="${color.rgb ? `background-color: rgba(${color.rgb}, 0.85);` : ''}"
-        class="nota-swatch ${color.rgb ? '' : 'nota-swatch-ninguno'} h-7 w-7 shrink-0 rounded-full border-2 text-xs ${(nota.color || 'ninguno') === clave ? 'border-cyan-400 scale-110' : 'border-slate-500/40'}">${color.rgb ? '' : '⦸'}</button>`);
+        class="nota-swatch ${color.rgb ? '' : 'nota-swatch-ninguno'} h-7 w-7 shrink-0 rounded-full border-2 text-xs ${actual === clave ? 'border-cyan-400 scale-110' : 'border-slate-500/40'}">${color.rgb ? '' : '⦸'}</button>`),
+    // Cualquier otro color: selector del sistema. Se aplica al cerrarlo («change»), no a cada paso.
+    html`<label title="Otro color" aria-label="Elegir cualquier color" style="${libre ? `background-color: rgba(${NotasCore.rgbDe(actual)}, 0.85);` : 'background: conic-gradient(#f43f5e, #eab308, #10b981, #06b6d4, #8b5cf6, #f43f5e);'}"
+        class="nota-swatch relative h-7 w-7 shrink-0 rounded-full border-2 cursor-pointer overflow-hidden ${libre ? 'border-cyan-400 scale-110' : 'border-slate-500/40'}">
+        <input type="color" value="${NotasCore.hexDe(actual)}" data-on-change="${accion('setNotaColor', id, '$value')}"
+          class="absolute inset-0 h-full w-full cursor-pointer opacity-0">
+      </label>`];
     const accionPie = (metodo, texto) => html`<button type="button" data-on-click="${accion(metodo, id)}"
       class="min-h-[40px] px-3 rounded-xl text-xs font-semibold opacity-80 hover:opacity-100 hover:bg-slate-500/20 transition">${texto}</button>`;
 
@@ -526,6 +533,7 @@ defineAppMethods({
             class="flex-1 min-w-0 min-h-[44px] bg-transparent font-display font-bold text-lg outline-none">
           <button type="button" data-on-click="${accion('alternarNotaCompleta')}" title="${completa ? 'Volver al tamaño normal' : 'Pantalla completa'}" aria-label="${completa ? 'Volver al tamaño normal' : 'Pantalla completa'}" aria-pressed="${String(completa)}"
             class="h-10 w-10 shrink-0 rounded-full hover:bg-slate-500/20 transition opacity-70 hover:opacity-100">${completa ? '🗗' : '⛶'}</button>
+          ${nota.inBaul || typeof this.botonFavorito !== 'function' ? '' : raw(this.botonFavorito('nota', id))}
           <button type="button" data-on-click="${accion('fijarNota', id)}" title="${nota.pinned ? 'Dejar de fijar' : 'Fijar arriba'}" aria-label="${nota.pinned ? 'Dejar de fijar' : 'Fijar arriba'}"
             class="h-10 w-10 shrink-0 rounded-full hover:bg-slate-500/20 transition ${nota.pinned ? '' : 'opacity-60'}">${nota.pinned ? '📌' : '📍'}</button>
         </div>
@@ -666,7 +674,8 @@ defineAppMethods({
 
   setNotaColor(id, color) {
     const nota = this.buscarNota(id);
-    if (!nota || !NotasCore.COLORES[color]) return;
+    color = String(color || '').toLowerCase();
+    if (!nota || !NotasCore.colorValido(color)) return;
     nota.color = color;
     this.notaCambiada(nota, { meta: true });
     this.refrescarNotas();
