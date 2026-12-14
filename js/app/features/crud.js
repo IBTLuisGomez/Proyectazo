@@ -89,6 +89,8 @@ defineAppMethods({
   openProjectModal(projectId = null) {
     const titleEl = document.getElementById('project-modal-title');
     const deleteBtn = document.getElementById('btn-delete-project');
+    const plantillaBtn = document.getElementById('btn-plantilla-project');
+    if (plantillaBtn) plantillaBtn.classList.toggle('hidden', !projectId);
 
     if (projectId) {
       const p = this.state.projects.find(x => x.id === projectId);
@@ -628,6 +630,22 @@ defineAppMethods({
 
     if (marcarComoHecha) this.marcarHecha(targetProject.id, task.id);
     else this.showToast('✓ Tarea actualizada');
+  },
+
+  // «📑 Usar como plantilla»: proyecto nuevo con lo pendiente de este (todo en Siguiente, pasos sin marcar)
+  usarProyectoComoPlantilla() {
+    const id = /** @type {HTMLInputElement|null} */ (document.getElementById('project-form-id'))?.value;
+    const origen = (this.state.projects || []).find(p => p.id === id);
+    if (!origen) return;
+    const nuevo = ProyectosCore.copiaComoPlantilla(origen, () => this.uid(), Date.now());
+    this.state.projects.unshift(nuevo);
+    if (this.backendAvailable) {
+      fetch(`${this.API_BASE}/projects`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(nuevo) }).catch(() => {});
+    }
+    this.saveState();
+    this.closeModal('modal-project');
+    this.render();
+    this.showToast(`📑 ${nuevo.emoji} ${nuevo.name} creado con ${nuevo.tasks.length} tarea${nuevo.tasks.length === 1 ? '' : 's'}`, () => this.openProjectModal(nuevo.id), 'Renombrar');
   },
 
   deleteTaskFromEditModal() {
