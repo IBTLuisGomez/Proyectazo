@@ -658,10 +658,26 @@ def test_correo_solo_para_el_dueno_y_limite_de_ia(api):
 
 
 def test_login_limitado_tambien_por_cuenta(api):
+    # Ataque repartido: 5 fallos con la cuenta desde 5 IPs. Esas IPs quedan frenadas para la cuenta
     for i in range(5):
         api.call("POST", "/api/auth/login", {"username": "ana", "password": "mala"}, token=None, headers={"X-Real-IP": f"10.0.0.{i}"})
-    status, _, _ = api.call("POST", "/api/auth/login", {"username": "ana", "password": "contraseña-larga"}, token=None, headers={"X-Real-IP": "10.0.0.99"})
-    assert status == 429
+    for i in range(5):
+        status, _, _ = api.call("POST", "/api/auth/login", {"username": "ana", "password": "contraseña-larga"}, token=None,
+                                headers={"X-Real-IP": f"10.0.0.{i}"})
+        assert status == 429
+    # Una IP nueva que falla una vez pasa a estar frenada también
+    assert api.call("POST", "/api/auth/login", {"username": "ana", "password": "mala"}, token=None, headers={"X-Real-IP": "10.0.0.50"})[0] == 401
+    assert api.call("POST", "/api/auth/login", {"username": "ana", "password": "contraseña-larga"}, token=None,
+                    headers={"X-Real-IP": "10.0.0.50"})[0] == 429
+
+
+def test_fallos_ajenos_no_dejan_fuera_al_dueno_real(api):
+    # H2: antes, 5 fallos de cualquiera con tu usuario daban 429 a tu contraseña buena desde tu propia IP
+    for i in range(5):
+        api.call("POST", "/api/auth/login", {"username": "ana", "password": "mala"}, token=None, headers={"X-Real-IP": f"10.0.3.{i}"})
+    status, body, _ = api.call("POST", "/api/auth/login", {"username": "ana", "password": "contraseña-larga"}, token=None,
+                               headers={"X-Real-IP": "10.0.9.9"})
+    assert status == 200 and body["token"]
 
 
 def test_cuentas_registro_recuperar_sesiones_y_borrar(api, monkeypatch):
