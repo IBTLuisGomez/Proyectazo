@@ -754,6 +754,30 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
 
   // Conectar Google Calendar (u Outlook, iCloud) por su dirección iCal: se actualiza solo, sin cuenta de Google
   renderSuscripcionAgenda() {
+    const g = this._google;
+    if (g && g.conectado) return html`
+      <div class="text-sm">
+        <p>✅ Google Calendar conectado</p>
+        <p class="text-[11px] theme-text-muted mt-1">Aquí ves tu calendario de Google y se actualiza solo. Nexus no cambia tus eventos de Google.</p>
+        <label class="mt-2 flex items-center justify-between gap-3">
+          <span>Poner mis eventos de Nexus en Google
+            <span class="block text-[11px] theme-text-muted">En un calendario aparte llamado «Nexus», sin avisos de Google (ya avisa Nexus).</span></span>
+          <input type="checkbox" ${g.espejo !== false ? raw('checked') : ''} data-on-change="${accion('setEspejoGoogle', '$checked')}" class="w-5 h-5 shrink-0 accent-emerald-500" aria-label="Poner mis eventos de Nexus en Google"></label>
+        <div class="mt-2 flex gap-2">
+          <button type="button" data-on-click="${accion('refrescarSuscripcionAgenda', true)}" class="min-h-[44px] px-4 rounded-xl theme-card border theme-border text-sm font-semibold">Actualizar ahora</button>
+          <button type="button" data-on-click="${accion('desconectarGoogle')}" class="min-h-[44px] px-4 rounded-xl theme-card border theme-border text-sm">Desconectar</button>
+        </div>
+      </div>`;
+    const boton = g && g.disponible ? html`
+      <div class="text-sm">
+        <button type="button" data-on-click="${accion('conectarGoogle')}" class="min-h-[44px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold">Conectar con Google</button>
+        <p class="text-[11px] theme-text-muted mt-1">Ves tu Google Calendar aquí y tus bloques de foco salen en un calendario «Nexus» de Google.${this.enAppNativa() ? ' Se abre el navegador para dar permiso.' : ''}</p>
+      </div>` : '';
+    return html`${boton}${this.renderICalAgenda(!!boton)}`;
+  },
+
+  // Conexión solo de lectura por la dirección iCal (sin Google Cloud)
+  renderICalAgenda(hayGoogle = false) {
     const sus = this._agendaSus;
     if (sus === undefined) return html`<p class="text-[11px] theme-text-muted">Mirando si hay un calendario conectado…</p>`;
     if (sus && sus.activa) return html`
@@ -768,7 +792,7 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
     const ocupado = this._agendaSusOcupado;
     return html`
       <form data-on-submit="${accion('conectarSuscripcionAgenda', '$event')}" class="text-sm">
-        <p>Conectar Google Calendar</p>
+        <p>${hayGoogle ? 'O solo leer, con la dirección iCal' : 'Conectar Google Calendar'}</p>
         <p class="text-[11px] theme-text-muted mt-1">En Google Calendar (web): Configuración → tu calendario → «Dirección secreta en formato iCal». Cópiala y pégala aquí. Nexus solo la lee, no cambia nada en Google, y la guarda cifrada. También sirve un enlace de Outlook o iCloud.</p>
         ${sus && sus.cifrado === false ? html`<p class="text-[11px] text-amber-400 mt-1">El servidor no tiene NEXUS_SECRET_KEY: hace falta para guardar la dirección.</p>` : ''}
         <div class="mt-2 flex gap-2">
@@ -968,7 +992,11 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
 
   // Deja la agenda como el calendario (archivo o suscripción). Devuelve el origen y un mensaje para el usuario.
   aplicarICS(contenido, nombre = '') {
-    const leido = AgendaCore.leerICS(contenido);
+    return this.aplicarLeido(AgendaCore.leerICS(contenido), nombre);
+  },
+
+  // Lo mismo con eventos ya leídos ({ eventos, recortados, nombre, parciales? }): .ics o Google Calendar
+  aplicarLeido(leido, nombre = '') {
     const origen = leido.nombre || nombre || 'Calendario';
     const plan = AgendaCore.planImportar(this.modDocs('events'), leido, origen);
     const cambia = plan.guardar.length || plan.quitar.length;
@@ -996,6 +1024,10 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
 
   async cargarSuscripcionAgenda() {
     if (!this.backendAvailable) return;
+    try {
+      const g = await fetch(`${this.API_BASE}/google/estado`, { headers: { 'Accept': 'application/json' } });
+      if (g.ok) this._google = await g.json();
+    } catch (e) { /* sin red */ }
     try {
       const res = await fetch(`${this.API_BASE}/agenda/suscripcion`, { headers: { 'Accept': 'application/json' } });
       if (res.ok) { this._agendaSus = await res.json(); this.render(); }
@@ -1038,8 +1070,10 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
   // Trae los cambios del calendario suscrito. Sin `forzar`, como mucho cada 15 min y en silencio.
   async refrescarSuscripcionAgenda(forzar = false) {
     if (!this.backendAvailable || !this.moduloActivo('agenda')) return;
-    if (this._agendaSus && !this._agendaSus.activa && !forzar) return;
+    this.revisarVueltaGoogle();
     if (!forzar && this._agendaSusAt && Date.now() - this._agendaSusAt < 15 * 60000) return;
+    if ((forzar || this._google?.conectado !== false) && await this.refrescarGoogle(forzar)) return;
+    if (this._agendaSus && !this._agendaSus.activa && !forzar) return;
     this._agendaSusAt = Date.now();
     try {
       const res = await fetch(`${this.API_BASE}/agenda/suscripcion/leer`, { method: 'POST' });
@@ -1080,9 +1114,130 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
     this.showToast(`Calendario desconectado${quitados ? `: se quitaron ${quitados} eventos próximos` : ''}.`);
   },
 
+  // ---------------- Google Calendar conectado por OAuth ----------------
+  // El servidor guarda el permiso: aquí solo se pide «leer» (tu calendario principal) y «espejo»
+  // (tus eventos de Nexus en el calendario «Nexus» de Google).
+
+  async conectarGoogle() {
+    if (!this.backendAvailable) { this.showToast('Hace falta conexión con el servidor.'); return; }
+    try {
+      const res = await fetch(`${this.API_BASE}/google/conectar`, { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.url) { this.showToast(data.error || 'No pude empezar la conexión con Google.'); return; }
+      // En la app de Android o de escritorio esto abre el navegador (Google no deja entrar desde la app):
+      // al volver, la siguiente sincronización ya trae el calendario
+      this._google = undefined;
+      this._agendaSusAt = 0;
+      if (this.enAppNativa()) this.showToast('Termina en el navegador y vuelve a Nexus.');
+      window.location.assign(data.url);
+    } catch (e) { this.showToast('La red falló. Prueba otra vez.'); }
+  },
+
+  enAppNativa() {
+    return !!(typeof window !== 'undefined' && (window.NexusNative || window.electronAPI?.isElectron));
+  },
+
+  // Vuelta desde Google (…/index.html#google=ok|error): avisar una vez y limpiar la dirección
+  revisarVueltaGoogle() {
+    if (typeof window === 'undefined' || !/google=(ok|error)/.test(window.location?.hash || '')) return;
+    const ok = window.location.hash.includes('google=ok');
+    try { window.history.replaceState(null, '', window.location.pathname + window.location.search); } catch (e) { /* da igual */ }
+    this._google = ok ? { disponible: true, conectado: true, espejo: true } : undefined;
+    this._agendaSusAt = 0;
+    this.showToast(ok ? '🗓️ Google Calendar conectado. Trayendo tu calendario…' : 'No se pudo conectar Google. Prueba otra vez desde la Agenda.');
+  },
+
+  // true si Google está conectado (y se intentó leer); false si no lo está
+  async refrescarGoogle(forzar = false) {
+    let res;
+    try {
+      res = await fetch(`${this.API_BASE}/google/leer`, { method: 'POST' });
+    } catch (e) {
+      if (forzar) this.showToast('La red falló. Se intentará más tarde.');
+      return !!this._google?.conectado;
+    }
+    if (res.status === 204) { this._google = { ...(this._google || {}), conectado: false }; return false; }
+    this._agendaSusAt = Date.now();
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (data.reconectar) { this._google = { ...(this._google || {}), conectado: false }; this.render(); }
+      if (forzar || data.reconectar) this.showToast(data.error || 'No pude leer tu Google Calendar.');
+      return true;
+    }
+    this._google = { disponible: true, espejo: true, ...(this._google || {}), conectado: true };
+    const hecho = this.aplicarLeido(data, 'Google Calendar');
+    if (forzar) this.showToast(hecho.cambia ? hecho.mensaje : '🗓️ Tu Google Calendar ya estaba al día.');
+    this._espejoFirma = undefined;
+    this.programarEspejoGoogle(0);
+    return true;
+  },
+
+  // Tus eventos de Nexus (no los importados) de los próximos 30 días, para el calendario «Nexus» de Google
+  eventosParaGoogle(ahoraMs = Date.now()) {
+    return AgendaCore.vivos(this.modVivos('events'), ahoraMs - 864e5, ahoraMs + 30 * 864e5)
+      .filter(e => !e.origin && new Date(e.end).getTime() > ahoraMs)
+      .slice(0, 300)
+      .map(e => ({ id: e.id, title: e.title, start: e.start, end: e.end, allDay: !!e.allDay, free: !!e.free, place: e.place || '' }));
+  },
+
+  // Se agrupa: varios cambios seguidos mandan un solo espejo
+  programarEspejoGoogle(ms = 5000) {
+    if (!this._google?.conectado || this._google.espejo === false || !this.moduloActivo('agenda')) return;
+    clearTimeout(this._espejoTimer);
+    this._espejoTimer = setTimeout(() => this.enviarEspejoGoogle(), ms);
+  },
+
+  async enviarEspejoGoogle() {
+    if (!this.backendAvailable) return;
+    const eventos = this.eventosParaGoogle();
+    const firma = JSON.stringify(eventos);
+    if (firma === this._espejoFirma) return;
+    try {
+      const res = await fetch(`${this.API_BASE}/google/espejo`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ eventos })
+      });
+      if (res.ok) this._espejoFirma = firma;
+    } catch (e) { /* sin red: va en la próxima */ }
+  },
+
+  async setEspejoGoogle(activo) {
+    const valor = activo === true || activo === 'true';
+    try {
+      const res = await fetch(`${this.API_BASE}/google/ajustes`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ espejo: valor })
+      });
+      if (res.ok) this._google = await res.json();
+    } catch (e) { this.showToast('La red falló. Prueba otra vez.'); return; }
+    this._espejoFirma = undefined;
+    if (valor) this.programarEspejoGoogle(0);
+    this.render();
+    this.showToast(valor ? 'Tus eventos de Nexus saldrán en el calendario «Nexus» de Google.' : 'Nexus ya no escribe en tu Google Calendar.');
+  },
+
+  async desconectarGoogle() {
+    try {
+      const res = await fetch(`${this.API_BASE}/google/desconectar`, { method: 'POST' });
+      if (!res.ok) { this.showToast('No pude desconectar Google.'); return; }
+    } catch (e) { this.showToast('La red falló. Prueba otra vez.'); return; }
+    const ahora = Date.now();
+    const iso = new Date(ahora).toISOString();
+    let quitados = 0;
+    this.state.modulos.events = this.modDocs('events').map(d => {
+      if (!d || d.deleted || d.editado || d.origin !== 'Google Calendar' || new Date(d.start).getTime() <= ahora) return d;
+      quitados++;
+      return { id: d.id, deleted: true, createdAt: d.createdAt, updatedAt: iso };
+    });
+    this.saveState();
+    this._google = { ...(this._google || {}), conectado: false };
+    this.programarAvisosAgenda();
+    this.render();
+    this.showToast(`Google desconectado${quitados ? `: se quitaron ${quitados} eventos próximos` : ''}. El calendario «Nexus» sigue en tu Google por si lo quieres.`);
+  },
+
   // Como programarAvisosHabitos: sustituye en el servidor los avisos de la agenda
   async programarAvisosAgenda() {
     if (!this.backendAvailable) return;
+    this.programarEspejoGoogle();
     const activo = this.moduloActivo('agenda');
     const reminders = activo ? AgendaCore.avisos(this.modVivos('events'), Date.now(), this.ajustesAgenda().aviso) : [];
     const firma = JSON.stringify(reminders);

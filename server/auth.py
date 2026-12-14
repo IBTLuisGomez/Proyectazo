@@ -263,6 +263,7 @@ class Auth:
             for table in USER_TABLES:
                 conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (user["id"],))
             conn.execute("DELETE FROM settings WHERE key = ?", (f"agenda.ical.{int(user['id'])}",))  # server/calendario.py
+            conn.execute("DELETE FROM settings WHERE key LIKE ?", (f"google.%.{int(user['id'])}",))  # server/google_cal.py
             conn.execute("DELETE FROM users WHERE id = ?", (user["id"],))
 
     def logout(self, raw_token):
