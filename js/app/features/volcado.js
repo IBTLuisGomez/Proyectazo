@@ -23,6 +23,8 @@ defineAppMethods({
 
   // Paso 1: escribir sin pensar
   abrirVolcado() {
+    // Lo que se quedó a medias la última vez (se cerró la app o se pulsó «Luego»)
+    if (!this._volcado && typeof HBBorradores !== 'undefined') this._volcado = HBBorradores.leer('volcado');
     this.hojaVolcado('🌪️ Vacía la cabeza', 'Todo junto y sin orden. Yo lo separo y tú lo revisas.', html`
       <textarea id="volcado-texto" rows="8" maxlength="10000" data-on-input="${accion('setVolcado', '$value')}" aria-label="Todo lo que tienes en la cabeza"
         placeholder="Llamar al banco. Comprar pan; la presentación del lunes…"
@@ -33,6 +35,7 @@ defineAppMethods({
 
   setVolcado(texto) {
     this._volcado = String(texto || '');
+    if (typeof HBBorradores !== 'undefined') HBBorradores.guardar('volcado', this._volcado);
   },
 
   cerrarVolcado() {
@@ -76,6 +79,7 @@ defineAppMethods({
     const guardadas = ideas.flatMap(t => this.captureThought(t, { source: 'volcado', skipSplit: true, silent: true }));
     this._volcado = '';
     this._ideas = [];
+    if (typeof HBBorradores !== 'undefined') HBBorradores.borrar('volcado');
     const unicos = [...new Map(guardadas.filter(r => r && r.id && !r.kind).map(r => [r.id, r])).values()];
     if (this.currentView) this.render();
     if (!unicos.length) {

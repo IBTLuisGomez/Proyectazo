@@ -925,8 +925,21 @@ class NexusHiveBrainApp {
       this.showToast('📴 Sin conexión. Todo se sigue guardando en este equipo.');
     });
 
+    // Escribiendo en cualquier campo: el orbe baja el ritmo para que el teclado no vaya con retraso
+    const alEscribir = () => {
+      if (this.shaderEngine && typeof this.shaderEngine.setEscribiendo === 'function') {
+        this.shaderEngine.setEscribiendo(typeof HBFoco !== 'undefined' && HBFoco.escribiendo());
+      }
+    };
+    document.addEventListener('focusin', alEscribir);
+    document.addEventListener('focusout', () => setTimeout(alEscribir, 0));
+
+    // Al salir de la app (otra app, bloqueo, cerrar): guardar ya lo que se estaba escribiendo
+    window.addEventListener('pagehide', () => this.guardarLoPendiente());
+
     // Pestaña oculta: pausar el orbe (GPU/batería). Al volver: reanudar y revisar el servidor.
     document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.guardarLoPendiente();
       if (document.hidden) {
         // Solo reanudar después si estaba girando (en vistas sin orbe ya está parado a propósito)
         this._orbPausedByVisibility = !!(this.shaderEngine && this.shaderEngine.animId);
@@ -2390,6 +2403,13 @@ class NexusHiveBrainApp {
       window.history.pushState({ view: viewName }, '', `#${viewName}`);
     }
     this.currentView = viewName;
+
+    // Salir del Lienzo deja de estar en pantalla completa (si no, la página se quedaría sin desplazarse)
+    if (viewName !== 'freeform' && this.freeform && this.freeform.completo) {
+      this.freeform.completo = false;
+      this._lienzoCompletoEnHistorial = false;
+      document.body.classList.remove('lienzo-completo');
+    }
 
     // Si salimos de soltar, detener el loop del shader para ahorrar 85% de GPU y batería
     if (viewName !== 'soltar' && viewName !== 'pensadero' && viewName !== 'orbe' && this.shaderEngine) {

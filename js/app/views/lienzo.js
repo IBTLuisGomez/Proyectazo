@@ -37,6 +37,9 @@ defineAppMethods({
             <option value="">⚡ Vincular a proyecto…</option>
             ${(this.state.projects || []).filter(p => !p.inBaul).map(p => `<option value="${this.escapeHtml(p.id)}">${this.escapeHtml(p.emoji || '🎯')} ${this.escapeHtml(p.name)}</option>`).join('')}
           </select>
+          <button data-on-click="${accion('alternarLienzoCompleto')}" class="px-3 py-1.5 rounded-xl theme-card border theme-border text-xs font-semibold hover:brightness-110 transition" title="Ver el lienzo en pantalla completa (Esc para salir)" aria-label="Pantalla completa">
+            <span aria-hidden="true">⛶</span> Pantalla completa
+          </button>
           <button data-on-click="${accion('downloadFreeformPNG')}" class="px-3 py-1.5 rounded-xl theme-card border theme-border text-xs font-semibold hover:brightness-110 transition" title="Descargar como archivo de imagen PNG" aria-label="Descargar como archivo de imagen PNG">
             <span>💾</span> PNG
           </button>
@@ -44,8 +47,13 @@ defineAppMethods({
       </div>
 
       <!-- Contenedor del Lienzo e interacción táctil / stylus (Menú Freeform Flotante Integrado) -->
-      <div class="relative w-full rounded-3xl overflow-hidden border theme-border shadow-2xl bg-slate-950/70 select-none" id="freeform-canvas-container" style="min-height: 580px;">
-        <canvas id="freeform-canvas" class="w-full touch-none cursor-crosshair block"></canvas>
+      <div class="relative w-full rounded-3xl overflow-hidden border theme-border shadow-2xl bg-slate-950/70 select-none ${this.freeform.completo ? 'lienzo-completo' : ''}" id="freeform-canvas-container" style="min-height: 580px;">
+        <canvas id="freeform-canvas" class="touch-none cursor-crosshair block"></canvas>
+
+        <!-- Salir de pantalla completa (también con Esc o el botón Atrás) -->
+        <button type="button" id="freeform-salir-completo" data-on-click="${accion('alternarLienzoCompleto', false)}"
+          class="${this.freeform.completo ? '' : 'hidden'} fixed bottom-4 right-4 z-[61] min-h-[44px] px-4 rounded-full bg-slate-900/95 border border-slate-600 text-white text-xs font-bold shadow-xl"
+          style="margin-bottom: env(safe-area-inset-bottom, 0px);" title="Volver al tamaño normal (Esc)" aria-label="Salir de pantalla completa">🗗 Salir</button>
 
         <!-- ISLA DE HERRAMIENTAS FLOTANTE FREEFORM (MOVIBLE, REDIMENSIONABLE Y ADAPTABLE) -->
         <div id="freeform-floating-toolbar" class="absolute top-3 left-3 sm:left-1/2 sm:-translate-x-1/2 z-30 select-none shadow-2xl rounded-2xl border border-slate-700/80 bg-slate-900/95 backdrop-blur-xl text-white transition-all duration-200" style="touch-action: none;">
@@ -164,34 +172,18 @@ defineAppMethods({
     const canvas = document.getElementById('freeform-canvas');
     if (!canvas || !container) return;
 
-    const rect = container.getBoundingClientRect();
-    const width = rect.width || (window.innerWidth - 32);
-    const height = Math.max(window.innerHeight - 320, 520);
-    const dpr = window.devicePixelRatio || 1;
-
-    canvas.width = width * dpr;
-    canvas.height = height * dpr;
-    canvas.style.width = width + 'px';
-    canvas.style.height = height + 'px';
-
-    const ctx = canvas.getContext('2d');
-    ctx.scale(dpr, dpr);
-
     this.freeform.canvas = canvas;
-    this.freeform.ctx = ctx;
-    this.freeform.dpr = dpr;
-    this.freeform.width = width;
-    this.freeform.height = height;
-
+    this.freeform.ctx = canvas.getContext('2d');
+    this.instalarTeclasLienzo();
     // Dibujar sutil fondo cuadriculado con puntos (Graph paper TDAH)
-    this.drawFreeformGrid(ctx, width, height);
+    this.ajustarTamanoLienzo(this.anchoLienzo(), this.altoMinimoLienzo());
 
     // Restaurar boceto previo guardado
     const saved = localStorage.getItem('nexushivebrain_freeform_saved') || localStorage.getItem('proyectazo_freeform_saved');
     if (saved) {
       const img = new Image();
       img.onload = () => {
-        ctx.drawImage(img, 0, 0, width, height);
+        this.pintarImagenLienzo(img);
         this.saveFreeformStateToHistory();
       };
       img.src = saved;
@@ -241,6 +233,99 @@ defineAppMethods({
     // Inicializar barra flotante integrada tipo Freeform
     this.initDraggableFreeformToolbar();
     this.updateFreeformCompactDisplay();
+  },
+
+  // ---------------- Tamaño y pantalla completa ----------------
+  // El ancho es el del contenedor (o el de la pantalla, en pantalla completa); el alto, el que haga falta
+  // para que el dibujo no se deforme: nunca se estira, se escala igual a lo ancho y a lo alto.
+  anchoLienzo() {
+    const container = document.getElementById('freeform-canvas-container');
+    if (this.freeform.completo) return window.innerWidth;
+    const ancho = container ? container.clientWidth : 0;
+    return ancho || (window.innerWidth - 32);
+  },
+
+  altoMinimoLienzo() {
+    return this.freeform.completo ? window.innerHeight : Math.max(window.innerHeight - 320, 520);
+  },
+
+  ajustarTamanoLienzo(width, height) {
+    const { canvas, ctx } = this.freeform;
+    if (!canvas || !ctx) return;
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    canvas.style.width = width + 'px';
+    canvas.style.height = height + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    Object.assign(this.freeform, { dpr, width, height });
+    this.drawFreeformGrid(ctx, width, height);
+  },
+
+  // Pinta un dibujo (imagen o lienzo) a lo ancho, con sus proporciones; si es más alto, el lienzo crece
+  pintarImagenLienzo(img) {
+    const { ctx } = this.freeform;
+    if (!ctx || !img || !img.width || !img.height) return;
+    const width = this.anchoLienzo();
+    const altoImagen = Math.round(width * img.height / img.width);
+    const height = Math.max(this.altoMinimoLienzo(), altoImagen);
+    if (height !== this.freeform.height || width !== this.freeform.width) this.ajustarTamanoLienzo(width, height);
+    else {
+      ctx.clearRect(0, 0, width, height);
+      this.drawFreeformGrid(ctx, width, height);
+    }
+    ctx.drawImage(img, 0, 0, width, altoImagen);
+  },
+
+  // Pantalla completa como en las notas: más sitio para dibujar. Se sale con «Salir», Esc o Atrás.
+  alternarLienzoCompleto(valor) {
+    const container = document.getElementById('freeform-canvas-container');
+    const completo = typeof valor === 'boolean' ? valor : !this.freeform.completo;
+    if (completo === !!this.freeform.completo) return;
+    if (completo && !container) return;
+    // Copia de lo dibujado para volver a pintarlo con el tamaño nuevo. Si el lienzo se está volviendo
+    // a pintar (Atrás repinta la vista), basta con cambiar el estado: initFreeformCanvas lo usa.
+    const { canvas } = this.freeform;
+    let copia = null;
+    if (canvas && canvas.isConnected && canvas.width && canvas.height) {
+      copia = document.createElement('canvas');
+      copia.width = canvas.width;
+      copia.height = canvas.height;
+      copia.getContext('2d').drawImage(canvas, 0, 0);
+    }
+
+    this.freeform.completo = completo;
+    container?.classList.toggle('lienzo-completo', completo);
+    document.body.classList.toggle('lienzo-completo', completo);
+    document.getElementById('freeform-salir-completo')?.classList.toggle('hidden', !completo);
+    if (completo && history.pushState) {
+      history.pushState({ view: this.currentView, lienzoCompleto: true }, '', location.hash);
+      this._lienzoCompletoEnHistorial = true;
+    } else if (!completo && this._lienzoCompletoEnHistorial) {
+      this._lienzoCompletoEnHistorial = false;
+      this._lienzoIgnorarPop = true;
+      history.back();
+    }
+    if (!copia || !container) return;
+    this.pintarImagenLienzo(copia);
+    container.scrollTop = 0;
+    if (!completo) container.scrollIntoView({ block: 'nearest' });
+  },
+
+  // Esc y el botón Atrás de Android salen de la pantalla completa (una sola vez por sesión)
+  instalarTeclasLienzo() {
+    if (this._lienzoTeclas) return;
+    this._lienzoTeclas = true;
+    document.addEventListener('keydown', ev => {
+      if (ev.key === 'Escape' && this.freeform.completo) this.alternarLienzoCompleto(false);
+    });
+    window.addEventListener('popstate', () => {
+      if (this._lienzoIgnorarPop) { this._lienzoIgnorarPop = false; return; }
+      if (this._lienzoCompletoEnHistorial) {
+        this._lienzoCompletoEnHistorial = false;
+        this.alternarLienzoCompleto(false);
+      }
+    });
   },
 
   drawFreeformGrid(ctx, w, h) {
@@ -502,9 +587,7 @@ defineAppMethods({
 
     const img = new Image();
     img.onload = () => {
-      ctx.clearRect(0, 0, this.freeform.width, this.freeform.height);
-      this.drawFreeformGrid(ctx, this.freeform.width, this.freeform.height);
-      ctx.drawImage(img, 0, 0, this.freeform.width, this.freeform.height);
+      this.pintarImagenLienzo(img);
       this.autoSaveFreeformCanvas();
     };
     img.src = dataUrl;
@@ -588,12 +671,9 @@ defineAppMethods({
   },
 
   restoreCanvasFromDataUrlSinGuardar(dataUrl) {
-    const { ctx, width, height } = this.freeform;
     const img = new Image();
     img.onload = () => {
-      ctx.clearRect(0, 0, width, height);
-      this.drawFreeformGrid(ctx, width, height);
-      ctx.drawImage(img, 0, 0, width, height);
+      this.pintarImagenLienzo(img);
       this.saveFreeformStateToHistory();
     };
     img.src = dataUrl;
@@ -754,7 +834,9 @@ defineAppMethods({
     const note = (this.state.freeformNotes || []).find(n => n.id === id);
     if (note) {
       note.text = text;
-      this.saveState();
+      // Guardar todo el estado en cada tecla hacía ir el teclado con retraso: se agrupan las pulsaciones
+      clearTimeout(this._postitTimer);
+      this._postitTimer = setTimeout(() => { this._postitTimer = null; this.saveState(); }, 400);
       this.publicarLienzo();
     }
   },

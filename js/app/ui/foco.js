@@ -102,9 +102,72 @@ const HBFoco = {
   }
 };
 
+// Borradores: lo que se escribe en un campo con data-borrador="clave" se guarda en este equipo
+// mientras se escribe, para no perderlo si se cierra la app o se sale sin pulsar Guardar/Soltar.
+// Al guardar de verdad, quien guarda llama a HBBorradores.borrar(clave). Caducan a los 14 días.
+// Las claves empiezan por «nexus_»: al cambiar de cuenta se apartan o se borran con el resto (cuentas.js).
+const HBBorradores = {
+  PREFIJO: 'nexus_borrador_',
+  DIAS: 14,
+  _pendientes: new Map(),
+  _timer: null,
+
+  guardar(clave, texto) {
+    if (!clave) return;
+    this._pendientes.set(clave, String(texto == null ? '' : texto));
+    clearTimeout(this._timer);
+    this._timer = setTimeout(() => this.volcar(), 400);
+  },
+
+  // Escribe ya lo pendiente (también al salir de la app)
+  volcar() {
+    clearTimeout(this._timer);
+    this._timer = null;
+    for (const [clave, texto] of this._pendientes) {
+      try {
+        if (texto.trim()) localStorage.setItem(this.PREFIJO + clave, JSON.stringify({ texto, at: Date.now() }));
+        else localStorage.removeItem(this.PREFIJO + clave);
+      } catch (e) {}
+    }
+    this._pendientes.clear();
+  },
+
+  leer(clave) {
+    if (this._pendientes.has(clave)) return this._pendientes.get(clave);
+    let dato = null;
+    try { dato = JSON.parse(localStorage.getItem(this.PREFIJO + clave) || 'null'); } catch (e) { dato = null; }
+    if (!dato || typeof dato.texto !== 'string') return '';
+    if (Date.now() - (Number(dato.at) || 0) > this.DIAS * 86400000) {
+      this.borrar(clave);
+      return '';
+    }
+    return dato.texto;
+  },
+
+  borrar(clave) {
+    this._pendientes.delete(clave);
+    try { localStorage.removeItem(this.PREFIJO + clave); } catch (e) {}
+  },
+
+  // Pone el borrador en el campo si está vacío. Devuelve el texto puesto ('' si nada).
+  restaurar(el) {
+    const clave = el && el.getAttribute && el.getAttribute('data-borrador');
+    if (!clave || el.value) return '';
+    const texto = this.leer(clave);
+    if (texto) el.value = texto;
+    return texto;
+  }
+};
+
 if (typeof window !== 'undefined') {
   window.HBFoco = HBFoco;
+  window.HBBorradores = HBBorradores;
   HBFoco.vigilarTeclado();
+  document.addEventListener('input', ev => {
+    const el = ev.target;
+    const clave = el && el.getAttribute && el.getAttribute('data-borrador');
+    if (clave) HBBorradores.guardar(clave, el.value);
+  });
 }
 
 if (typeof defineAppMethods === 'function') {
@@ -112,6 +175,24 @@ if (typeof defineAppMethods === 'function') {
     // Repintado de fondo (sincronización, temporizadores): no quitar el campo a quien escribe
     renderCuandoNoEscriba() {
       HBFoco.cuandoNoEscriba(() => this.render());
+    },
+
+    // Al salir de la app o pasarla a segundo plano: guardar ya lo que esperaba a que se dejara de escribir
+    guardarLoPendiente() {
+      HBBorradores.volcar();
+      if (this._notasGuardarTimer && typeof this.guardarNotas === 'function') this.guardarNotas();
+      if (this._postitTimer) {
+        clearTimeout(this._postitTimer);
+        this._postitTimer = null;
+        this.saveState();
+      }
+      if (this._idbPendingJson && typeof this.flushIndexedDBWrite === 'function') {
+        try { this.flushIndexedDBWrite(); } catch (e) {}
+      }
     }
   });
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { HBFoco, HBBorradores };
 }

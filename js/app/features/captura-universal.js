@@ -37,7 +37,7 @@ defineAppMethods({
     this.abrirHoja('captura-universal', html`
       <div class="px-5 pt-5">
         <label for="captura-universal-texto" class="font-display font-bold text-lg">🔮 Soltar</label>
-        <textarea id="captura-universal-texto" rows="2" maxlength="2000" autocomplete="off"
+        <textarea id="captura-universal-texto" rows="2" maxlength="2000" autocomplete="off" data-borrador="captura"
           data-on-input="${accion('previsualizarCaptura', '$value')}" data-on-keydown="${accion('teclaCaptura', '$event')}"
           placeholder="${this.placeholderCaptura()}"
           class="mt-2 w-full px-3 py-2.5 rounded-xl theme-card-subtle border theme-border text-sm outline-none focus:border-cyan-500 resize-none"></textarea>
@@ -55,6 +55,10 @@ defineAppMethods({
     if (campo && textoInicial) {
       campo.value = textoInicial;
       this.previsualizarCaptura(textoInicial);
+    } else if (campo && typeof HBBorradores !== 'undefined') {
+      // Lo que se quedó escrito sin guardar la última vez
+      const borrador = HBBorradores.restaurar(campo);
+      if (borrador) this.previsualizarCaptura(borrador);
     }
     setTimeout(() => campo?.focus(), 50);
   },
@@ -215,6 +219,7 @@ defineAppMethods({
     if (!texto) { campo?.focus(); return; }
     if (!this._cu || !this._cu.tarjetas.length) this.previsualizarCaptura(texto);
     const tarjetas = this._cu.tarjetas.filter(t => !this._cu.quitadas.has(t.texto));
+    if (typeof HBBorradores !== 'undefined') HBBorradores.borrar('captura');
     this.cerrarHoja('captura-universal');
     this._cu = null;
     if (!tarjetas.length) return;

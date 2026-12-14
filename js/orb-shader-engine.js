@@ -35,6 +35,7 @@ class PensaderoShaderEngine {
     this.activeCategory = 'humo_general';
     this.carga = 1;          // multiplica la densidad del humo (densidadPorCarga)
     this.lowPower = false;   // ahorro: menos fotogramas y menos resolución
+    this.escribiendo = false; // con un campo enfocado: 30 fotogramas
   }
 
   // Cuantos más pensamientos sin repasar, más denso el humo: de 0.6 (despejado) a 1.25 (15 o más)
@@ -58,6 +59,11 @@ class PensaderoShaderEngine {
 
   setLowPower(on) {
     this.lowPower = !!on;
+  }
+
+  // Mientras se escribe, el orbe va a 30 fotogramas: deja sitio al teclado en móviles modestos
+  setEscribiendo(on) {
+    this.escribiendo = !!on;
   }
 
   init(canvas) {
@@ -356,7 +362,7 @@ class PensaderoShaderEngine {
     }
 
     let lastTime = 0;
-    const intervalo = () => 1000 / (this.lowPower ? 20 : 60); // 16.6ms max (optimizado para pantallas de 144Hz/165Hz como Motorola Edge)
+    const intervalo = () => 1000 / (this.lowPower ? 20 : this.escribiendo ? 30 : 60); // 16.6ms max (optimizado para pantallas de 144Hz/165Hz como Motorola Edge)
     const render = (currentTime) => {
       this.animId = requestAnimationFrame(render);
       if (!currentTime) currentTime = performance.now();
