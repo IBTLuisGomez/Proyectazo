@@ -309,6 +309,25 @@ def _secret_box():
     return from_env()
 
 
+def conectar_smtp(host: str, port, timeout: int = 15):
+    """Conexión SMTP cifrada y con el certificado del servidor comprobado.
+    Puerto 465: TLS directo (SMTP_SSL). Cualquier otro (587): STARTTLS. Sin `context`, smtplib cifra
+    pero NO comprueba el certificado, y un intermediario podría leer la contraseña de aplicación."""
+    contexto = ssl.create_default_context()
+    port = int(port or 587)
+    if port == 465:
+        return smtplib.SMTP_SSL(host, port, timeout=timeout, context=contexto)
+    server = smtplib.SMTP(host, port, timeout=timeout)
+    try:
+        server.ehlo()
+        server.starttls(context=contexto)
+        server.ehlo()
+    except Exception:
+        server.close()
+        raise
+    return server
+
+
 class GoogleMailManager:
     """
     Gestor de integración con Google Mail (Gmail SMTP / Google Workspace)
@@ -398,8 +417,7 @@ class GoogleMailManager:
             msg["Subject"] = asunto
             msg["From"] = f"Hive Brain <{gmail_user}>"
             msg["To"] = destino
-            server = smtplib.SMTP(self.config.get("smtp_server", "smtp.gmail.com"), int(self.config.get("smtp_port", 587)), timeout=15)
-            server.starttls()
+            server = conectar_smtp(self.config.get("smtp_server", "smtp.gmail.com"), self.config.get("smtp_port", 587))
             server.login(gmail_user, pwd)
             server.sendmail(gmail_user, [destino], msg.as_string())
             server.quit()
@@ -444,10 +462,7 @@ class GoogleMailManager:
 
         # Intento 1: Puerto 587 (STARTTLS)
         try:
-            server = smtplib.SMTP(server_host, 587, timeout=8)
-            server.ehlo()
-            server.starttls()
-            server.ehlo()
+            server = conectar_smtp(server_host, 587, timeout=8)
             server.login(gmail_user, pwd)
             connected = True
             self.config["smtp_port"] = 587
@@ -462,9 +477,7 @@ class GoogleMailManager:
         # Intento 2: Puerto 465 (SSL Directo) como alternativa
         if not connected:
             try:
-                context = ssl.create_default_context()
-                server = smtplib.SMTP_SSL(server_host, 465, timeout=8, context=context)
-                server.ehlo()
+                server = conectar_smtp(server_host, 465, timeout=8)
                 server.login(gmail_user, pwd)
                 connected = True
                 self.config["smtp_port"] = 465
@@ -632,10 +645,7 @@ class GoogleMailManager:
             return
 
         try:
-            server = smtplib.SMTP(self.config.get("smtp_server", "smtp.gmail.com"), int(self.config.get("smtp_port", 587)), timeout=15)
-            server.ehlo()
-            server.starttls()
-            server.ehlo()
+            server = conectar_smtp(self.config.get("smtp_server", "smtp.gmail.com"), self.config.get("smtp_port", 587))
             server.login(gmail_user, pwd)
 
             msg = MIMEMultipart("alternative")
