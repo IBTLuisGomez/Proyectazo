@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'" />
+  <title>¿Dónde está tu Nexus?</title>
+  <style>
+    body { margin: 0; padding: 22px 24px; font: 14px/1.45 "Segoe UI", system-ui, sans-serif; background: #0f131d; color: #e2e8f0; }
+    h1 { font-size: 17px; margin: 0 0 6px; }
+    p { margin: 0 0 14px; color: #94a3b8; }
+    label.opcion { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid #334155; border-radius: 12px; margin-bottom: 8px; cursor: pointer; }
+    label.opcion:has(input:checked) { border-color: #22d3ee; background: rgba(34, 211, 238, .06); }
+    label.opcion small { display: block; color: #94a3b8; }
+    input[type=text] { width: 100%; box-sizing: border-box; margin-top: 6px; padding: 8px 10px; border-radius: 10px; border: 1px solid #334155; background: #020617; color: #e2e8f0; font: inherit; }
+    input[type=text]:disabled { opacity: .45; }
+    .aviso { min-height: 18px; font-size: 12px; color: #fbbf24; margin: 4px 0 10px; }
+    .botones { display: flex; justify-content: flex-end; gap: 8px; }
+    button { font: inherit; padding: 8px 16px; border-radius: 10px; border: 1px solid #334155; background: #1e293b; color: #e2e8f0; cursor: pointer; }
+    button.principal { background: #06b6d4; border-color: #06b6d4; color: #020617; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h1>¿Dónde está tu Nexus?</h1>
+  <p>Elige dónde se guardan tus cosas. Puedes cambiarlo cuando quieras desde el icono de la bandeja.</p>
+  <form id="form">
+    <label class="opcion">
+      <input type="radio" name="modo" value="local" id="modo-local" />
+      <span>En este equipo<small>Nexus arranca su propio servidor. Necesita Python 3 instalado.</small></span>
+    </label>
+    <label class="opcion">
+      <input type="radio" name="modo" value="remoto" id="modo-remoto" />
+      <span style="flex:1">En otro sitio (tu servidor en casa o en internet)
+        <input type="text" id="direccion" placeholder="https://nexus.midominio.com o 192.168.1.20:8000" autocomplete="off" spellcheck="false" />
+      </span>
+    </label>
+    <div class="aviso" id="aviso" role="status"></div>
+    <div class="botones">
+      <button type="button" id="cancelar">Cancelar</button>
+      <button type="submit" class="principal">Conectar</button>
+    </div>
+  </form>
+  <script src="servidor.js"></script>
+</body>
+</html>

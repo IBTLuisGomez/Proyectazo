@@ -8,5 +8,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   quickCaptureShortcut: 'Ctrl+Shift+Espacio',
   onQuickCapture: (callback) => {
     ipcRenderer.on('nexus:quick-capture', () => callback());
-  }
+  },
+  // Ajustes → Este dispositivo → «Cambiar servidor»: abre «¿Dónde está tu Nexus?»
+  cambiarServidor: () => ipcRenderer.send('nexus:abrir-servidor')
 });

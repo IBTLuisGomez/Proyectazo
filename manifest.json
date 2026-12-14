@@ -2,6 +2,7 @@
   "name": "Nexus",
   "short_name": "Nexus",
   "description": "Nexus: suelta lo que tienes en la cabeza en un segundo y ve solo la tarea que toca ahora. Pensado para personas con TDAH.",
+  "id": "./",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

@@ -112,6 +112,11 @@ Comprueba que tienes conexión (y que estás en la misma Wi-Fi, si el servidor e
     <string name="servidor_http_aviso">Ojo: con http:// la conexión no va cifrada. Úsalo solo en tu Wi-Fi de casa.</string>
     <string name="servidor_conectar">Conectar</string>
     <string name="servidor_reintentar">Reintentar</string>
+    <string name="servidor_cancelar">Cancelar</string>
+    <string name="servidor_cambiar">Ahora usas %1$s. Escribe otra dirección si quieres pasar a otro servidor (por ejemplo, del de casa al de internet).</string>
+    <string name="servidor_certificado">Tu Nexus en %1$s usa un certificado que este móvil todavía no conoce, así que no me conecto (protege tus datos).
+
+Si es el HTTPS de tu casa, instala una vez su certificado raíz: Ajustes del móvil → Seguridad → Cifrado y credenciales → Instalar certificado. O escribe la dirección pública de tu servidor.</string>
     <string name="servidor_invalido">Esa dirección no parece válida. Prueba algo como 192.168.1.20:8000</string>
 
     <!-- Compartir desde otra app -->
@@ -122,4 +127,5 @@ Comprueba que tienes conexión (y que estás en la misma Wi-Fi, si el servidor e
     <!-- Descargas desde la app -->
     <string name="descarga_hecha">✓ Guardado en Descargas: %1$s</string>
     <string name="descarga_fallo">No se pudo guardar el archivo.</string>
+    <string name="descarga_tipo_no_permitido">Ese tipo de archivo no se guarda desde Nexus.</string>
 </resources>

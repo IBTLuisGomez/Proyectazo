@@ -41,6 +41,7 @@ const ASSETS_TO_CACHE = [
   './js/app/ui/dialogo.js',
   './js/app/ui/modales-ajustes.js',
   './js/app/views/lienzo.js',
+  './assets/vendor/qrcode-generator.js',
   './js/app/features/movil.js',
   './js/app/features/captura.js',
   './js/app/features/captura-universal.js',

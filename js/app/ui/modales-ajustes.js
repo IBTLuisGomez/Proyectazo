@@ -66,6 +66,7 @@ defineAppMethods({
     this.refreshPinSettings();
     this.updateNotificationUI();
     if (typeof this.mostrarEstadoCorreo === 'function') this.mostrarEstadoCorreo();
+    if (typeof this.pintarAjustesDispositivo === 'function') this.pintarAjustesDispositivo();
     this.openModal('modal-settings');
   },
 
