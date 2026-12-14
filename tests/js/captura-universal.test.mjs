@@ -163,3 +163,28 @@ test('mandar un pensamiento a un proyecto sube la tarea al momento y con updated
   assert.equal(proyecto.tasks[0].originThoughtId, 'p1');
   assert.ok(globalThis.__fetches.some(f => f.url === '/api/projects/pr1/tasks' && f.init.method === 'POST'));
 });
+
+test('Soltar: una cita con hora ofrece «A la agenda» y la pasa como evento con su duración', () => {
+  const extras = { capturarGasto: () => false, findProjectMatch: () => null, classifyCapturedThought() {} };
+  const a = Object.assign(app(), extras);
+  a.citaParaAgenda = texto => {
+    const t = U.clasificar(texto, { agenda: true });
+    return t.tipo === 'evento' && t.at > Date.now() ? t : null;
+  };
+  a.quitarAvisos = () => Promise.resolve();
+  a.agendarBloque = () => { throw new Error('una cita no es un bloque'); };
+  const [item] = a.captureThought('reunión con Ana mañana de 16 a 17:30', { source: 'soltar' });
+  const toast = a.toasts.find(t => t.label === '🗓️ A la agenda');
+  assert.ok(toast, 'ofrece pasarla a la Agenda');
+  assert.match(toast.m, /¿Es una cita\?/);
+  toast.fn();
+  assert.equal(a.eventos.length, 1);
+  assert.equal(a.eventos[0].minutos, 90);
+  assert.equal(new Date(a.eventos[0].start).getHours(), 16);
+  assert.ok(!a.state.pensadero.some(p => p.id === item.id), 'sale de Soltar');
+  // Algo con hora que no pinta a cita sigue siendo un aviso, sin pregunta
+  const b = Object.assign(app(), extras);
+  b.citaParaAgenda = a.citaParaAgenda;
+  b.captureThought('comprar pan mañana a las 10', { source: 'soltar' });
+  assert.ok(!b.toasts.some(t => t.label === '🗓️ A la agenda'));
+});

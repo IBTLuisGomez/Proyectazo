@@ -3,7 +3,8 @@
 // Apuntar un gasto en dos toques («café 65», o tocar la categoría y escribir el importe) desde la ficha o
 // desde Soltar. Sin números rojos: solo ver por dónde se va el dinero. En gastos altos, una pregunta suave.
 // Documentos:
-//   «expenses»: { id, amount, note, category, impulse, askImpulse?, fijoId?, cuenta?, createdAt, updatedAt, deleted? }
+//   «expenses»: { id, amount, note, category, impulse, askImpulse?, fijoId?, cuenta?, eventId?, createdAt, updatedAt, deleted? }
+//               eventId: evento de la Agenda al que pertenece («cuánto me costó el viaje»)
 //   «finance»:  { id: 'ajustes', tipo: 'ajustes', moneda, gastoAlto, gastosNexus, tope, presupuestos, cuentas } y pagos fijos
 //               { id, tipo: 'fijo', note, amount, category, dia, cada, inicio, auto, avisoDias, fin, … } (ver crearFijo)
 // askImpulse: la pregunta «¿dopamina rápida o necesidad?» sigue en la fila (una semana como mucho).
@@ -226,6 +227,7 @@ const FinanzasCore = (() => {
     const doc = { id: datos.id || nuevoId(), amount, note, category: cat, impulse: datos.impulse === true, createdAt, updatedAt: ahoraIso };
     const cuenta = idCuenta(datos.cuenta || datos.account);
     if (cuenta) doc.cuenta = cuenta;
+    if (datos.eventId) doc.eventId = String(datos.eventId).slice(0, 80);
     return doc;
   }
 
@@ -262,6 +264,13 @@ const FinanzasCore = (() => {
       sumas[g.cuenta] = (sumas[g.cuenta] || 0) + centavos(importe(g));
     }
     return Object.entries(sumas).map(([cuenta, c]) => ({ cuenta, total: deCentavos(c) })).sort((a, b) => b.total - a.total);
+  }
+
+  // Gastos de un evento de la Agenda: { total, cuantos, gastos }
+  function delEvento(gastos, eventId) {
+    const lista = (gastos || []).filter(g => g && !g.deleted && !esIngreso(g) && eventId && g.eventId === eventId)
+      .sort((a, b) => tiempo(a.createdAt) - tiempo(b.createdAt));
+    return { total: deCentavos(lista.reduce((s, g) => s + centavos(importe(g)), 0)), cuantos: lista.length, gastos: lista };
   }
 
   // La cuenta del último gasto que la tenía (para dejarla elegida al apuntar)
@@ -810,6 +819,23 @@ const FinanzasCore = (() => {
     return out.sort((a, b) => a.cuando - b.cuando);
   }
 
+  // Cobros entre dos fechas (para verlos en la Agenda, solo lectura): [{ fijo, cuando, id, pagado }]
+  function cobrosEntre(docsFinanzas, gastos, desdeMs, hastaMs) {
+    const hechos = new Set((gastos || []).filter(g => g && g.id && !g.deleted).map(g => g.id));
+    const out = [];
+    for (const fijo of fijosVivos(docsFinanzas)) {
+      for (let i = 0; i <= 2; i++) {
+        const mes = inicioMes(desdeMs, i);
+        if (mes > hastaMs) break;
+        const cuando = cobroEn(fijo, mes);
+        if (!cuando || cuando < desdeMs || cuando > hastaMs) continue;
+        const id = idFijo(fijo, mes);
+        out.push({ fijo, cuando, id, pagado: hechos.has(id) });
+      }
+    }
+    return out.sort((a, b) => a.cuando - b.cuando);
+  }
+
   // «Hoy se cobra Netflix ($219) · Mañana toca pagar la renta ($8,000)», o ''
   function fraseCobros(cobros) {
     const partes = (cobros || []).slice(0, 3).map(c => {
@@ -846,7 +872,7 @@ const FinanzasCore = (() => {
     setMoneda, getMoneda, inicioSemana, inicioMes, ajustes, consulta, resumenPeriodo, fraseResumen, PERIODOS, tope, cruceDeTope, crearFijo, fijosVivos, fijosPendientes, proximosFijos, cobroPasadoDelMes,
     CADAS, AVISO_DIAS, PREFIJO_AVISO, mesDeCobro, cobroEn, porPagar, pagoDeFijo, resumenFijos, avisosPagos, describirFijo, claveMes,
     presupuestosDelMes, gastadoEnCategoria, analisis, limpiarPresupuestos,
-    CUENTAS, ICONOS_CUENTA, CUENTA_IDS, idCuenta, sacarCuenta, porCuenta, ultimaCuenta, cobrosCercanos, fraseCobros
+    CUENTAS, ICONOS_CUENTA, CUENTA_IDS, idCuenta, sacarCuenta, porCuenta, ultimaCuenta, cobrosCercanos, fraseCobros, delEvento, cobrosEntre
   };
 })();
 
@@ -973,6 +999,13 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
         </div>
       </form>`;
 
+    // Gasto de un evento de la Agenda: «· 🗓️ Viaje a Puebla»
+    const deEvento = g => {
+      if (!g.eventId || typeof AgendaCore === 'undefined') return '';
+      const e = AgendaCore.porId(this.modDocs('events'), g.eventId);
+      return e ? ` · 🗓️ ${e.title}` : '';
+    };
+
     // La pregunta de impulso caduca: pasada una semana ya no aporta
     const preguntaImpulso = g => g.askImpulse && !g.impulse && ahora - new Date(g.createdAt).getTime() < SIETE_DIAS;
 
@@ -995,7 +1028,7 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
           <span class="text-base pl-1" aria-hidden="true">${FinanzasCore.ICONOS[g.category] || FinanzasCore.ICONOS.otros}</span>
           <button type="button" data-on-click="${accion('editarGasto', g.id)}" class="min-w-0 flex-1 min-h-[44px] text-left px-1" aria-label="Editar ${g.note}" title="Tocar para editar">
             <span class="block text-sm font-semibold truncate">${g.note}</span>
-            <span class="block text-[11px] theme-text-muted">${new Date(g.createdAt).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' })}${g.fijoId ? ' · 🔁 fijo' : ''}${FinanzasCore.CUENTAS[g.cuenta] ? ` · ${FinanzasCore.ICONOS_CUENTA[g.cuenta]} ${FinanzasCore.CUENTAS[g.cuenta]}` : ''}${g.impulse ? ' · ⚡ impulso' : ''}</span>
+            <span class="block text-[11px] theme-text-muted">${new Date(g.createdAt).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' })}${g.fijoId ? ' · 🔁 fijo' : ''}${deEvento(g)}${FinanzasCore.CUENTAS[g.cuenta] ? ` · ${FinanzasCore.ICONOS_CUENTA[g.cuenta]} ${FinanzasCore.CUENTAS[g.cuenta]}` : ''}${g.impulse ? ' · ⚡ impulso' : ''}</span>
           </button>
           <span class="font-mono text-sm shrink-0">${dinero(g.amount)}</span>
           <button type="button" data-on-click="${accion('marcarImpulso', g.id, !g.impulse)}" aria-pressed="${String(!!g.impulse)}" class="${boton} ${g.impulse ? 'bg-amber-500/15 text-amber-300' : 'theme-text-muted'}" title="${g.impulse ? 'Fue necesidad' : 'Fue un impulso'}" aria-label="Marcar como impulso: ${g.note}">⚡</button>

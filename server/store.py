@@ -393,6 +393,11 @@ def clean_gasto(doc):
     # Cuenta simple (con qué se pagó): etiqueta opcional de los gastos, sin saldos
     if doc.get("cuenta") not in GASTO_CUENTAS or doc.get("ingreso"):
         doc.pop("cuenta", None)
+    # Evento de la Agenda al que pertenece el gasto (puente gasto ↔ evento)
+    if isinstance(doc.get("eventId"), str) and doc["eventId"].strip() and not doc.get("ingreso"):
+        doc["eventId"] = doc["eventId"].strip()[:80]
+    else:
+        doc.pop("eventId", None)
     return doc
 
 
