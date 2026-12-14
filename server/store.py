@@ -363,6 +363,7 @@ MODULO_DOCS_MAX = 5000        # documentos por colección y cuenta
 
 GASTO_CATEGORIAS = ("comida", "transporte", "casa", "salud", "ocio", "otros")
 GASTO_MAX = 10_000_000
+GASTO_CUENTAS = ("efectivo", "debito", "credito", "tarjeta", "transferencia")  # FinanzasCore.CUENTAS
 
 
 def clean_gasto(doc):
@@ -389,6 +390,14 @@ def clean_gasto(doc):
         doc.pop("askImpulse", None)
     else:
         doc.pop("ingreso", None)
+    # Cuenta simple (con qué se pagó): etiqueta opcional de los gastos, sin saldos
+    if doc.get("cuenta") not in GASTO_CUENTAS or doc.get("ingreso"):
+        doc.pop("cuenta", None)
+    # Evento de la Agenda al que pertenece el gasto (puente gasto ↔ evento)
+    if isinstance(doc.get("eventId"), str) and doc["eventId"].strip() and not doc.get("ingreso"):
+        doc["eventId"] = doc["eventId"].strip()[:80]
+    else:
+        doc.pop("eventId", None)
     return doc
 
 
@@ -420,6 +429,7 @@ def clean_finanzas(doc):
             "gastosNexus": doc.get("gastosNexus") is True,
             "tope": _importe(doc.get("tope")),
             "presupuestos": _presupuestos(doc.get("presupuestos")),
+            "cuentas": doc.get("cuentas") is True,
             "createdAt": doc.get("createdAt"), "updatedAt": doc["updatedAt"],
         }
     if doc.get("tipo") != "fijo":

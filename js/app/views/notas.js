@@ -1275,7 +1275,8 @@ defineAppMethods({
           <select data-on-change="${accion('setCampoPanelNota', 'dura', '$value')}" class="nota-select min-h-[40px] rounded-xl theme-card border px-2 text-sm">
             ${dura('30', '30 min')}${dura('60', '1 hora')}${dura('120', '2 horas')}${dura('dia', 'Todo el día')}
           </select></label>
-        <div>${principal('crearEventoDesdeNota', 'Apuntar en la Agenda')}</div>`;
+        <div class="flex flex-wrap gap-1">${principal('crearEventoDesdeNota', 'Apuntar en la Agenda')}${item ? secundario('crearBloqueDesdeItem', '⚡ Primer hueco libre') : ''}</div>
+        ${item ? html`<p class="text-[11px] opacity-70">Al marcar la casilla se ve hecha en la Agenda, y al revés.</p>` : ''}`;
     } else if (p.modo === 'nota' && item) {
       detalle = html`<p class="text-xs opacity-80">Se crea aparte con este nombre y la casilla queda enlazada.</p>
         <div class="flex flex-wrap gap-1">${principal('notaApartirDeItem', '☑ Como lista', 'lista')}${secundario('notaApartirDeItem', '📝 Como nota de texto', 'nota')}</div>`;
@@ -1327,6 +1328,30 @@ defineAppMethods({
       this.cerrarNota();
       this.openKanbanProject(proyecto.id);
     }, 'Ver');
+  },
+
+  // Casilla → bloque en el primer hueco libre (con la duración elegida; 30 min si no) y enlazado a la casilla
+  crearBloqueDesdeItem(id) {
+    const nota = this.buscarNota(id);
+    const p = this._notaPanel;
+    if (!nota || !p || !this.moduloActivo('agenda')) return;
+    const { item, titulo } = this.tituloDesdePanel(nota);
+    if (!item) return;
+    const minutos = Number(p.dura) > 0 ? Number(p.dura) : 30;
+    const evento = this.agendarBloque({ title: titulo, minutos, enlace: { tipo: 'nota', id } });
+    if (!evento) return;
+    NotasCore.enlazarItem(nota, item.id, { tipo: 'evento', id: evento.id });
+    this.notaCambiada(nota);
+    this._notaPanel = null;
+    this.refrescarNotas();
+    this.showToast(`🗓️ En la Agenda: ${evento.title} · ${this.textoFechaNota(evento.start)}`, () => {
+      this.modBorrar('events', evento.id);
+      this.programarAvisosAgenda();
+      delete item.ref;
+      item.updatedAt = new Date().toISOString();
+      this.notaCambiada(nota);
+      this.refrescarNotas();
+    }, 'Deshacer');
   },
 
   crearEventoDesdeNota(id) {

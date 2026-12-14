@@ -95,6 +95,12 @@ defineAppMethods({
     this.renderHacerListaEnfoque(container);
   },
 
+  // Filtro rápido de la lista; tocar el activo lo quita
+  setHacerRapido(id) {
+    this.hacerRapido = this.hacerRapido === id ? null : id;
+    this.render();
+  },
+
   setHacerMode(mode) {
     this.hacerMode = mode === 'tablero' ? 'tablero' : 'lista';
     this.render();
@@ -148,6 +154,14 @@ defineAppMethods({
     // Cuenta desde que se marcó hecha (doneAt): editar una tarea vieja ya no la vuelve a contar
     const hechasSemana = tasks.filter(t => t.column === 'victorias' && this.daysSince(t.doneAt || t.updatedAt || t.createdAt) < 7).length;
     const totalFoco = this.tareasEnFoco();
+    // Filtros rápidos (solo aparecen si hay algo que filtrar): lo que vence en 3 días y lo que espera a otros
+    const pronto = ProyectosCore.filtroRapido(tasks, 'pronto');
+    const rapidos = [['pronto', '⏰ Vence pronto', pronto.length], ['esperando', '⏳ Esperando', esperandoTasks.length]].filter(([, , n]) => n > 0);
+    const rapido = rapidos.some(([id]) => id === this.hacerRapido) ? this.hacerRapido : null;
+    const chipsRapidos = rapidos.length ? `
+      <div class="flex gap-2 flex-wrap" role="group" aria-label="Filtros rápidos">
+        ${rapidos.map(([id, texto, n]) => `<button type="button" data-on-click="${accion('setHacerRapido', id)}" aria-pressed="${rapido === id}" class="min-h-[40px] px-3 rounded-full border text-xs font-semibold ${rapido === id ? 'border-cyan-500 bg-cyan-500/10' : 'theme-border theme-card-subtle'}">${texto} (${n})</button>`).join('')}
+      </div>` : '';
 
     // Frase del límite, siempre con el número real (cuenta todos los proyectos)
     let focusBanner;
@@ -219,6 +233,11 @@ defineAppMethods({
             class="w-full min-h-[44px] px-3 rounded-xl theme-card-subtle border theme-border text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500" />
         ` : ''}
 
+        ${chipsRapidos}
+        ${rapido ? `
+        ${seccion(rapido === 'pronto' ? '<span aria-hidden="true">⏰</span> Vence en 3 días o ya venció' : '<span aria-hidden="true">⏳</span> Esperando a otra persona', rapido === 'pronto' ? pronto : esperandoTasks, '')}
+        <button type="button" data-on-click="${accion('setHacerRapido', rapido)}" class="w-full min-h-[44px] rounded-xl border theme-border text-xs">Ver toda la lista</button>
+        ` : `
         ${focusBanner}
         ${avisoPreguntar}
 
@@ -227,6 +246,7 @@ defineAppMethods({
         ${plegable('⏳ Esperando', esperandoTasks, toca.length > 0)}
         ${plegable('📥 Entrada', buzonTasks)}
         ${plegable('❄️ Más tarde', masTardeTasks)}
+        `}
 
         ${hechasSemana ? `<p class="text-center pt-2 text-xs theme-text-muted">🏆 ${hechasSemana} ${hechasSemana === 1 ? 'tarea hecha' : 'tareas hechas'} esta semana</p>` : ''}
       </div>

@@ -6,6 +6,7 @@
 // - «Esperando a…»: a quién y cuándo volver a preguntar.
 // - Orden a mano de «Siguiente» (rank) y enlace de la tarea (solo http/https).
 // - Fecha límite («Terminar antes de») y qué avisos push le tocan a cada tarea.
+// - Segunda tanda: micro-paso → tarea, copiar un proyecto como plantilla y filtros rápidos de la lista.
 
 const ProyectosCore = (() => {
   const REPETICIONES = {
@@ -226,7 +227,91 @@ const ProyectosCore = (() => {
     return { programar, quitar };
   }
 
+  // ---------------- Segunda tanda (Trello «convert to card», plantillas propias, filtros rápidos) ----------------
+  const ORDEN_COLUMNAS = { enfoco: 0, proximo: 1, esperando: 2, buzon: 3, congelador: 4 };
+
+  // Un micro-paso pasa a ser su propia tarea en Siguiente, justo detrás de la tarea de la que sale.
+  // → { tarea, pasos } (pasos: los de la tarea sin ese) o null
+  function pasoATarea(task, stepId, nuevoId, hermanas = [], ahoraMs = Date.now()) {
+    const pasos = Array.isArray(task && task.steps) ? task.steps : [];
+    const paso = pasos.find(s => s && s.id === stepId);
+    const texto = paso ? String(paso.text || '').trim() : '';
+    if (!texto) return null;
+    const ahora = new Date(ahoraMs).toISOString();
+    const siguientes = ordenar((hermanas || []).filter(t => t && t.column === 'proximo' && !t.deleted));
+    const i = siguientes.findIndex(t => t.id === task.id);
+    // Rank entre la tarea de origen (si está en Siguiente) y la que va detrás; si no, al final
+    const rankDe = t => (typeof t.rank === 'number' && Number.isFinite(t.rank) ? t.rank : null);
+    let rank;
+    if (i >= 0) {
+      const a = rankDe(siguientes[i]) ?? (i + 1) * 10;
+      const b = siguientes[i + 1] ? rankDe(siguientes[i + 1]) : null;
+      rank = b !== null && b > a ? (a + b) / 2 : a + 5;
+    } else {
+      const ultimo = siguientes.length ? rankDe(siguientes[siguientes.length - 1]) : null;
+      rank = (ultimo ?? siguientes.length * 10) + 10;
+    }
+    const tarea = { id: nuevoId, title: texto, column: 'proximo', effort: 'S', rank, isBureaucratic: !!task.isBureaucratic, createdAt: ahora, updatedAt: ahora };
+    return { tarea, pasos: pasos.filter(s => s && s.id !== stepId) };
+  }
+
+  // «Usar como plantilla»: proyecto nuevo con lo que quedaba por hacer, todo en Siguiente, en el mismo orden
+  // y con los micro-pasos sin marcar. Sin fechas, sin «Esperando a…», sin lo hecho.
+  // ids: función que da ids nuevos. → proyecto listo para guardar
+  function copiaComoPlantilla(proyecto, ids, ahoraMs = Date.now(), nombre = '') {
+    const ahora = new Date(ahoraMs).toISOString();
+    const vivas = (proyecto.tasks || []).filter(t => t && !t.deleted && t.column !== 'victorias');
+    const columnas = [...new Set(vivas.map(t => t.column))].sort((a, b) => (ORDEN_COLUMNAS[a] ?? 5) - (ORDEN_COLUMNAS[b] ?? 5));
+    const ordenadas = columnas.flatMap(c => {
+      const deColumna = vivas.filter(t => t.column === c);
+      return c === 'proximo' ? ordenar(deColumna) : deColumna;
+    });
+    const tasks = ordenadas.slice(0, 60).map((t, i) => {
+      const copia = { id: ids(), title: t.title, column: 'proximo', effort: t.effort || 'S', rank: (i + 1) * 10, isBureaucratic: !!t.isBureaucratic, createdAt: ahora, updatedAt: ahora };
+      if (t.notes) copia.notes = t.notes;
+      if (t.link) copia.link = t.link;
+      if (REPETICIONES[t.repeat]) copia.repeat = t.repeat;
+      const pasos = (Array.isArray(t.steps) ? t.steps : []).filter(s => s && String(s.text || '').trim());
+      if (pasos.length) copia.steps = pasos.map(s => ({ id: ids(), text: String(s.text).trim(), done: false }));
+      return copia;
+    });
+    return {
+      id: ids(), name: (String(nombre || '').trim() || `${proyecto.name || 'Proyecto'} (copia)`).slice(0, 80),
+      emoji: proyecto.emoji || '⚡', color: proyecto.color, objective: proyecto.objective || '', description: proyecto.description || '',
+      nextAction: tasks[0] ? tasks[0].title : '', nextActionType: 'hacer', status: 'en_ejecucion', energy: proyecto.energy || 'media',
+      keywords: Array.isArray(proyecto.keywords) ? [...proyecto.keywords] : [], ambito: proyecto.ambito, lastActivity: ahora, logs: [], tasks,
+      createdAt: ahora, updatedAt: ahora
+    };
+  }
+
+  // Filtros rápidos de la lista: lo que vence en 3 días (o ya venció) y lo que espera a otra persona
+  function vencePronto(task, ahoraMs = Date.now(), dias = 3) {
+    if (!task || task.deleted || task.column === 'victorias') return false;
+    const limite = diasHastaLimite(task.deadline, ahoraMs);
+    if (limite !== null && limite <= dias) return true;
+    const due = task.dueAt ? new Date(task.dueAt).getTime() : NaN;
+    const fin = new Date(ahoraMs);
+    fin.setHours(23, 59, 59, 999);
+    fin.setDate(fin.getDate() + dias);
+    return Number.isFinite(due) && due <= fin.getTime();
+  }
+
+  function filtroRapido(tareas, filtro, ahoraMs = Date.now()) {
+    const vivas = (tareas || []).filter(t => t && !t.deleted && t.column !== 'victorias');
+    if (filtro === 'pronto') {
+      const clave = t => {
+        const l = limpiarLimite(t.deadline);
+        const d = t.dueAt ? new Date(t.dueAt).getTime() : Infinity;
+        return Math.min(l ? diaLocal(l, 0, 23) : Infinity, Number.isFinite(d) ? d : Infinity);
+      };
+      return vivas.filter(t => vencePronto(t, ahoraMs)).sort((a, b) => clave(a) - clave(b));
+    }
+    if (filtro === 'esperando') return vivas.filter(t => t.column === 'esperando');
+    return vivas;
+  }
+
   return {
+    pasoATarea, copiaComoPlantilla, vencePronto, filtroRapido,
     REPETICIONES, PLANTILLAS, plantilla, siguienteFecha, repetir, enlaceSeguro, dominio, tocaPreguntar, seguimientoEnDias, ordenar, mover,
     limpiarLimite, diasHastaLimite, textoLimite, clavesAviso, avisosTarea, cambiosAvisos
   };

@@ -100,9 +100,9 @@ const BuscarCore = (() => {
     const d = new Date(v || 0);
     return Number.isFinite(d.getTime()) ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : '';
   };
-  const gastos = (docs, moneda = 'MXN') => [['fecha', 'tipo', 'concepto', 'categoria', 'importe', 'moneda'],
+  const gastos = (docs, moneda = 'MXN') => [['fecha', 'tipo', 'concepto', 'categoria', 'importe', 'moneda', 'cuenta'],
     ...(docs || []).filter(d => d && !d.deleted).sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1))
-      .map(d => [diaLocal(d.createdAt), d.ingreso ? 'ingreso' : 'gasto', d.note, d.ingreso ? '' : d.category, Number(d.amount), moneda])];
+      .map(d => [diaLocal(d.createdAt), d.ingreso ? 'ingreso' : 'gasto', d.note, d.ingreso ? '' : d.category, Number(d.amount), moneda, d.ingreso ? '' : (d.cuenta || '')])];
 
   // Fase 60: copia completa en JSON para guardarla aparte (los datos de la app, sin claves)
   const COPIA = ['projects', 'pensadero', 'notas', 'modulos', 'energy', 'settings'];
