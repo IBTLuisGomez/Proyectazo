@@ -48,6 +48,7 @@ defineAppMethods({
     if (this.moduloActivo('habitos')) this.programarAvisosHabitos();
     if (this.moduloActivo('agenda')) this.programarAvisosAgenda();
     if (this.moduloActivo('personas') && this.programarAvisosPersonas) this.programarAvisosPersonas();
+    if (this.moduloActivo('finanzas') && this.programarAvisosFinanzas) this.programarAvisosFinanzas();
     if (typeof this.programarAvisosNotas === 'function') this.programarAvisosNotas(); // js/app/views/notas.js
   },
 
@@ -117,6 +118,10 @@ defineAppMethods({
     if (id === 'personas' && this.programarAvisosPersonas) {
       if (!on) this._avisosPersonas = this._avisosPersonas || 'apagar';
       this.programarAvisosPersonas();
+    }
+    if (id === 'finanzas' && this.programarAvisosFinanzas) {
+      if (!on) this._avisosFinanzas = this._avisosFinanzas || 'apagar';
+      this.programarAvisosFinanzas();
     }
     // Apagar un módulo no borra sus datos: solo deja de verse
     if (!on && this.currentView === modulo.vista) { this.navigate('mas'); return; }
