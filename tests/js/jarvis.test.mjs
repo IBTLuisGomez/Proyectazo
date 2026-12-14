@@ -407,7 +407,7 @@ test('Fases 73-79: renombrar y fechar tareas, victorias, listas, agenda y energ�
   app.state.projects[0].tasks.push({ id: 'v', title: 'Enviar CV', column: 'victorias' });
   assert.match(run(app, 'ver_victorias', {}).content, /1 victoria\. Las últimas:\nEnviar CV \(CytoHelix\)/);
 
-  assert.match(run(app, 'crear_lista', { nombre: 'Viaje' }).content, /Lista creada: Viaje/);
+  assert.match(run(app, 'crear_lista', { nombre: 'Viaje' }).content, /Lista creada en Notas: Viaje/);
   assert.match(run(app, 'crear_lista', { nombre: 'viaje' }).content, /ya existe/);
   run(app, 'anadir_a_lista', { lista: 'Viaje', elementos: ['pasaporte', 'cargador'] });
   assert.match(run(app, 'quitar_de_lista', { lista: 'viaje', elemento: 'carga' }).content, /Quitado de Viaje: cargador/);
@@ -721,4 +721,97 @@ test('sin IA entiende «lista …: a, b y c» y «nota: …»; lo demás va a So
   assert.ok(!app.calls.some(c => c[0] === 'captureThought'));
   app.runJarvisLocal('Apunta: llamar a mamá');
   assert.equal(app.calls.at(-1)[0], 'captureThought');
+});
+
+// ---------------- Nexus actúa en Finanzas, Hábitos y Notas (también sin IA) ----------------
+function appLocal(encendidos = ['finanzas', 'habitos']) {
+  const app = appConModulos(encendidos);
+  const vistos = [];
+  Object.assign(app, {
+    vistos, saveState() {}, showToast() {}, render() {}, jarvisProyecto: () => null,
+    renderJarvisLog: x => vistos.push(String(x)),
+    borrarGasto: id => { app.docs.expenses = app.docs.expenses.filter(g => g.id !== id); }
+  });
+  return app;
+}
+
+test('sin IA: «apunta gasto 30» y «cobré 500» van a Finanzas, con Deshacer y «Abrir Finanzas»', () => {
+  const app = appLocal();
+  app.runJarvisLocal('apunta gasto 30');
+  assert.equal(app.docs.expenses.length, 1);
+  assert.equal(app.docs.expenses[0].amount, 30);
+  assert.match(app.vistos.at(-1), /Gasto apuntado en Finanzas/);
+  assert.match(app.vistos.at(-1), /Abrir Finanzas/);
+  assert.match(app.vistos.at(-1), /Deshacer/);
+  app.deshacerJarvis();
+  assert.equal(app.docs.expenses.length, 0);
+  app.runJarvisLocal('apunta un gasto de 45 en gasolina ayer');
+  assert.equal(app.docs.expenses.at(-1).note, 'gasolina');
+  app.runJarvisLocal('anota 120 de luz');
+  assert.equal(app.docs.expenses.at(-1).amount, 120);
+  app.runJarvisLocal('cobré 500 de sueldo');
+  assert.equal(app.docs.expenses.at(-1).ingreso, true);
+  assert.ok(!app.calls.some(c => c[0] === 'captureThought'));
+});
+
+test('sin IA: «¿cuánto gasté esta semana?» responde con los datos de Finanzas', () => {
+  const app = appLocal();
+  app.runJarvisLocal('¿cuánto gasté esta semana?');
+  assert.match(app.vistos.at(-1), /No hay gastos apuntados esta semana/);
+  app.docs.expenses.push({ ...FinanzasCore.crear({ amount: 30, note: 'café' }), createdAt: new Date(Date.now() - 1000).toISOString() });
+  app.docs.expenses.push({ ...FinanzasCore.crear({ amount: 70, note: 'uber' }), createdAt: new Date(Date.now() - 1000).toISOString() });
+  app.runJarvisLocal('¿cuánto gasté esta semana?');
+  assert.match(app.vistos.at(-1), /Esta semana llevas \$100 \(2 gastos\)/);
+  app.runJarvisLocal('cuánto llevo gastado en uber este mes');
+  assert.match(app.vistos.at(-1), /\$70 en uber \(1 gasto\)/);
+  assert.equal(app.docs.expenses.length, 2);
+});
+
+test('FinanzasCore.consulta entiende periodos, filtros, ingresos y saldo', () => {
+  assert.deepEqual(FinanzasCore.consulta('¿Cuánto me gasté en comida la semana pasada?'), { periodo: 'semana_pasada', filtro: 'comida', ingresos: false, saldo: false });
+  assert.equal(FinanzasCore.consulta('cuánto gasté ayer').periodo, 'ayer');
+  assert.equal(FinanzasCore.consulta('cuanto llevo gastado').periodo, 'mes');
+  assert.equal(FinanzasCore.consulta('cuánto cobré este mes').ingresos, true);
+  assert.equal(FinanzasCore.consulta('saldo del mes').saldo, true);
+  assert.equal(FinanzasCore.consulta('gasté 30 en café'), null);
+  assert.equal(FinanzasCore.consulta('apunta gasto 30'), null);
+  const ahora = new Date(2026, 11, 13, 12).getTime(); // domingo
+  const g = (amount, note, dia, extra = {}) => ({ id: note, amount, note, createdAt: new Date(2026, 11, dia, 10).toISOString(), ...extra });
+  const gastos = [g(10, 'café', 13), g(20, 'super', 12), g(40, 'cine', 5), g(500, 'sueldo', 1, { ingreso: true })];
+  assert.equal(FinanzasCore.resumenPeriodo(gastos, ahora, { periodo: 'hoy' }).total, 10);
+  assert.equal(FinanzasCore.resumenPeriodo(gastos, ahora, { periodo: 'ayer' }).total, 20);
+  assert.equal(FinanzasCore.resumenPeriodo(gastos, ahora, { periodo: 'semana' }).total, 30);
+  assert.equal(FinanzasCore.resumenPeriodo(gastos, ahora, { periodo: 'semana_pasada' }).total, 40);
+  const mes = FinanzasCore.resumenPeriodo(gastos, ahora, { periodo: 'mes' });
+  assert.deepEqual([mes.total, mes.ingresos, mes.saldo], [70, 500, 430]);
+});
+
+test('sin IA: «hice ejercicio» marca el hábito; lo que no es un hábito sigue a Soltar', () => {
+  const app = appLocal();
+  app.docs.habits.push(HabitosCore.crear({ name: 'Ejercicio 20 min' }));
+  app.runJarvisLocal('hice ejercicio');
+  const h = app.docs.habits[0];
+  assert.equal(HabitosCore.hecho(h, HabitosCore.claveDia(Date.now())), true);
+  assert.match(app.vistos.at(-1), /Hecho hoy: Ejercicio 20 min/);
+  assert.match(app.vistos.at(-1), /Abrir Hábitos/);
+  app.deshacerJarvis();
+  assert.equal(HabitosCore.hecho(app.docs.habits[0], HabitosCore.claveDia(Date.now())), false);
+  app.runJarvisLocal('marca la tarea informe como hecha');
+  assert.equal(app.calls.at(-1)[0], 'captureThought');
+});
+
+test('sin IA: «haz una lista de viaje» crea la lista en Notas con «Ver en Notas»', () => {
+  const app = appLocal([]);
+  app.runJarvisLocal('haz una lista de viaje');
+  assert.equal(app.state.notas[0].kind, 'lista');
+  assert.equal(app.state.notas[0].title, 'Viaje');
+  assert.match(app.vistos.at(-1), /Ver en Notas/);
+});
+
+test('cuanto_gaste responde por periodo y respeta el permiso', () => {
+  const app = appConModulos(['finanzas']);
+  app.docs.expenses.push({ ...FinanzasCore.crear({ amount: 25, note: 'café' }), createdAt: new Date(Date.now() - 1000).toISOString() });
+  assert.match(run(app, 'cuanto_gaste', { periodo: 'semana', que: null, tipo: 'gastos' }).content, /\$25/);
+  app.permisoGastos = false;
+  assert.equal(run(app, 'cuanto_gaste', { periodo: 'semana', que: null, tipo: 'gastos' }).is_error, true);
 });
