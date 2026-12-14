@@ -793,7 +793,11 @@ class Store:
         return self.db.one(f"SELECT owner_id, doc FROM {table} WHERE id = ?", (item_id,))
 
     def list_pensadero(self, owner, category=None):
-        docs = [loads(r["doc"]) for r in self.db.query("SELECT doc FROM pensadero WHERE owner_id = ?", (owner,))]
+        # Un pensamiento con marca de borrado no se entrega aunque siga en la tabla (llegó un alta
+        # retrasada después del borrado): si no, cada dispositivo lo volvía a pintar.
+        docs = [loads(r["doc"]) for r in self.db.query(
+            "SELECT doc FROM pensadero p WHERE owner_id = ? AND NOT EXISTS (SELECT 1 FROM tombstones t "
+            "WHERE t.owner_id = p.owner_id AND t.kind = 'pensadero' AND t.id = p.id)", (owner,))]
         if category:
             docs = [d for d in docs if d.get("category") == category]
         epoch = parse_dt("1970-01-01T00:00:00Z")
@@ -826,9 +830,20 @@ class Store:
         for key in ("amount", "contactName"):
             if not _blank(payload.get(key)):
                 doc[key] = str(payload[key])
+        # Lo que el resto de dispositivos necesita ver: la hora del aviso, «Luego» congelado y el origen
+        due = parse_dt(payload.get("dueAt")) if isinstance(payload.get("dueAt"), str) else None
+        if due:
+            doc["dueAt"] = iso(due)
+        if isinstance(payload.get("hibernatedUntil"), (int, float)) and not isinstance(payload.get("hibernatedUntil"), bool):
+            doc["hibernatedUntil"] = payload["hibernatedUntil"]
+        for key in ("source", "cognitiveWeight", "module"):
+            if isinstance(payload.get(key), str) and 0 < len(payload[key]) <= 40:
+                doc[key] = payload[key]
         if payload.get("drawingData"):  # boceto del Lienzo, ya validado como data:image en _pensadero_limpio
             doc["drawingData"] = payload["drawingData"]
             doc["isPinned"] = True
+        if self._is_tombstoned(owner, "pensadero", doc["id"]):
+            return doc  # el alta llegó después de su borrado (red lenta): no se resucita
         self.db.execute("INSERT INTO pensadero(id, owner_id, doc) VALUES (?, ?, ?)", (doc["id"], owner, dumps(doc)))
         return doc
 
