@@ -1085,6 +1085,53 @@ def test_finanzas_ajustes_fijos_e_ingresos_se_validan(api):
     assert "ingreso" not in g["g1"]
 
 
+def test_finanzas_suscripciones_y_presupuestos_se_validan(api):
+    api.login()
+    T = "2026-01-01T12:00:00.000Z"
+    finance = [
+        {"id": "ajustes", "presupuestos": {"comida": "3000", "ocio": -5, "raro": 9}, "updatedAt": T},
+        {"id": "s1", "tipo": "fijo", "note": "Seguro", "amount": 6000, "dia": 10, "cada": 12, "inicio": "2026-03",
+         "auto": False, "avisoDias": 7, "fin": "2027-01-15", "desde": "2026-12-13", "updatedAt": T},
+        {"id": "s2", "tipo": "fijo", "note": "Gym", "amount": 300, "dia": 1, "cada": 5, "inicio": "2026-13",
+         "auto": "no", "avisoDias": 2, "fin": "mañana", "updatedAt": T},
+        {"id": "s3", "tipo": "fijo", "note": "Viejo", "amount": 99, "dia": 3, "updatedAt": T},
+    ]
+    data = api.call("POST", "/api/sync", {"modulos": {"finance": finance}})[1]["modulos"]
+    d = {x["id"]: x for x in data["finance"]}
+    assert d["ajustes"]["presupuestos"] == {"comida": 3000}
+    s1 = d["s1"]
+    assert (s1["cada"], s1["inicio"], s1["auto"], s1["avisoDias"], s1["fin"], s1["desde"]) == (12, "2026-03", False, 7, "2027-01-15", "2026-12-13")
+    s2 = d["s2"]
+    assert (s2["cada"], s2["auto"], "inicio" in s2, "avisoDias" in s2, "fin" in s2) == (1, True, False, False, False)
+    assert (d["s3"]["cada"], d["s3"]["auto"]) == (1, True), "los fijos de antes siguen siendo mensuales y automáticos"
+
+
+def test_avisos_de_pagos_no_salen_si_ya_se_pago_o_se_quito(api):
+    api.login()
+    T = "2026-01-01T12:00:00.000Z"
+    url = "/api/push/reminders/replace"
+    at = int(time.time() * 1000) - 1000
+    aviso = lambda tid: {"taskId": tid, "title": "Mañana toca pagar Luz", "body": "$450", "sendAt": at}  # noqa: E731
+    enviados = []
+    api.ctx.push.send_to_user = lambda uid, title, body, url=None, tag=None: enviados.append((title, url))
+    luz = {"id": "luz", "tipo": "fijo", "note": "Luz", "amount": 450, "dia": 10, "auto": False, "avisoDias": 1, "updatedAt": T}
+    api.call("POST", "/api/sync", {"modulos": {"finance": [luz]}})
+    assert api.call("POST", url, {"prefix": "pago:", "reminders": [aviso("pago:luz:2026-12")]})[0] == 200
+    api.ctx.push.dispatch_due()
+    assert enviados == [("⏰ Mañana toca pagar Luz", "./index.html#mod-finanzas")]
+    # Pagado desde otro dispositivo: no se avisa
+    api.call("POST", "/api/sync", {"modulos": {"expenses": [{"id": "f-luz-2027-01", "amount": 450, "note": "Luz", "updatedAt": T}]}})
+    api.call("POST", url, {"prefix": "pago:", "reminders": [aviso("pago:luz:2027-01")]})
+    api.ctx.push.dispatch_due()
+    assert len(enviados) == 1
+    # Quitado: tampoco
+    api.call("POST", "/api/sync", {"modulos": {"finance": [{"id": "luz", "deleted": True, "updatedAt": "2026-02-01T12:00:00.000Z"}]}})
+    api.call("POST", url, {"prefix": "pago:", "reminders": [aviso("pago:luz:fin")]})
+    api.ctx.push.dispatch_due()
+    assert len(enviados) == 1
+    assert api.call("POST", url, {"prefix": "pago:", "reminders": [aviso("habito:x:1")]})[0] == 400
+
+
 def test_notas_tope_cuenta_solo_vivos_papelera_y_vacios(api):
     from datetime import timedelta
     from server.db import iso, now

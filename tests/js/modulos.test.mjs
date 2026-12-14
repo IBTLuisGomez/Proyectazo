@@ -598,7 +598,7 @@ test('finanzas: tope del mes opcional y umbral según la moneda', () => {
   assert.equal(FinanzasCore.esAlto(25000), true);
   FinanzasCore.setMoneda('MXN');
   assert.equal(FinanzasCore.umbralPorDefecto('EUR'), 30);
-  assert.deepEqual(FinanzasCore.ajustes([], { moneda: 'EUR', gastoAlto: 40, gastosNexus: true }), { moneda: 'EUR', gastoAlto: 40, gastosNexus: true, tope: null, sincronizado: false }, 'lee los ajustes viejos del dispositivo');
+  assert.deepEqual(FinanzasCore.ajustes([], { moneda: 'EUR', gastoAlto: 40, gastosNexus: true }), { moneda: 'EUR', gastoAlto: 40, gastosNexus: true, tope: null, presupuestos: {}, sincronizado: false }, 'lee los ajustes viejos del dispositivo');
   assert.equal(FinanzasCore.ajustes([{ id: 'ajustes', moneda: 'USD', tope: 900 }], { moneda: 'EUR', gastosNexus: true }).gastosNexus, false, 'el documento sincronizado gana');
 });
 
@@ -643,7 +643,8 @@ test('finanzas en la app: categoría en un toque, ingreso, tope y gastos fijos',
   assert.match(app.toasts.at(-1).m, /tope no vale/);
   assert.equal(app.finanzasAjustes().tope, 100, 'un tope no válido no borra el anterior');
 
-  Object.assign(els, { 'fijo-nota': new El('Netflix'), 'fijo-importe': new El('219'), 'fijo-dia': new El('1') });
+  const primeroDelMes = FinanzasCore.claveDia(new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime());
+  Object.assign(els, { 'fijo-nota': new El('Netflix'), 'fijo-importe': new El('219'), 'fijo-fecha': new El(primeroDelMes) });
   app.crearGastoFijo({ preventDefault() {} });
   assert.equal(app.modVivos('finance').filter(d => d.tipo === 'fijo').length, 1);
   assert.equal(app.toasts.at(-1).label, 'Apuntar el de este mes');
@@ -652,7 +653,8 @@ test('finanzas en la app: categoría en un toque, ingreso, tope y gastos fijos',
   app.renderViewFinanzas(panel);
   assert.match(panel.innerHTML, /Saldo/);
   assert.match(panel.innerHTML, /Quedan|por encima del tope/);
-  assert.match(panel.innerHTML, /🔁 Gastos fijos \(1\)/);
+  assert.match(panel.innerHTML, /🔁 Pagos fijos y suscripciones \(1\)/);
+  assert.match(panel.innerHTML, /\$219 al mes/);
   assert.match(panel.innerHTML, /peso mexicano/);
   assert.ok(!/rose-|red-/.test(panel.innerHTML.replace(/hover:text-rose-400/g, '')), 'sin números rojos');
   comprobarAcciones(app, panel.innerHTML);
@@ -665,4 +667,113 @@ test('finanzas en la app: categoría en un toque, ingreso, tope y gastos fijos',
   assert.equal(app.modVivos('finance').filter(d => d.tipo === 'fijo').length, 0);
   app.toasts.at(-1).cb();
   assert.equal(app.modVivos('finance').filter(d => d.tipo === 'fijo').length, 1, 'quitar un fijo se deshace');
+});
+
+test('finanzas: suscripciones cada N meses, con fin, «lo pago yo» y avisos push', () => {
+  const creado = new Date(AHORA - 60 * DIA).toISOString(); // 28 de septiembre
+  // Seguro anual que se paga a mano, cobro en marzo, avisa una semana antes; prueba de Spotify que termina
+  const seguro = FinanzasCore.crearFijo({ note: 'Seguro coche', amount: '6.000', fecha: '2026-12-10', cada: '12', auto: false, avisoDias: '7' }, creado);
+  assert.deepEqual([seguro.dia, seguro.cada, seguro.inicio, seguro.auto, seguro.avisoDias], [10, 12, '2026-12', false, 7]);
+  const spotify = FinanzasCore.crearFijo({ note: 'Spotify', amount: 129, fecha: '2026-11-30', avisoDias: '1', fin: '2027-01-15' }, creado);
+  assert.equal(spotify.avisoDias, 1);
+  assert.equal(FinanzasCore.crearFijo({ note: 'x', amount: 5, fecha: '2026-11-30', avisoDias: '' }).avisoDias, undefined, 'sin aviso');
+  assert.equal(FinanzasCore.mesDeCobro(seguro, new Date(2027, 11, 1).getTime()), true);
+  assert.equal(FinanzasCore.mesDeCobro(seguro, new Date(2027, 5, 1).getTime()), false);
+  // «Lo pago yo» no se apunta solo
+  assert.deepEqual(FinanzasCore.fijosPendientes([seguro], [], new Date(2026, 11, 11).getTime()), []);
+  // Por pagar: 7 días antes ya aparece; vencido sigue ahí hasta «Ya lo pagué»
+  assert.deepEqual(FinanzasCore.porPagar([seguro], [], AHORA).map(p => p.id), []);
+  const dia5 = new Date(2026, 11, 5, 12).getTime();
+  const pendiente = FinanzasCore.porPagar([seguro], [], dia5);
+  assert.deepEqual(pendiente.map(p => [p.id, p.vencido]), [[`f-${seguro.id}-2026-12`, false]]);
+  const pago = FinanzasCore.pagoDeFijo(seguro, pendiente[0].id, new Date(2026, 11, 12, 12).getTime());
+  assert.deepEqual([pago.amount, pago.fijoId, new Date(pago.createdAt).getDate()], [6000, seguro.id, 12]);
+  assert.deepEqual(FinanzasCore.porPagar([seguro], [pago], new Date(2026, 11, 12).getTime()), [], 'pagado: desaparece');
+  assert.equal(FinanzasCore.porPagar([seguro], [{ ...pago, deleted: true }], new Date(2026, 11, 12).getTime()).length, 1, 'si quitas el pago, vuelve');
+  // Fin: después de la fecha no se apunta ni se cobra
+  const enero31 = new Date(2027, 0, 31, 12).getTime();
+  assert.deepEqual(FinanzasCore.fijosPendientes([spotify], [], enero31).map(g => g.id.slice(-7)), ['2026-12'], 'diciembre sí; enero no: ya terminó');
+  assert.deepEqual(FinanzasCore.fijosPendientes([spotify], [], new Date(2026, 11, 31).getTime()).map(g => g.id.slice(-7)), ['2026-11', '2026-12']);
+  const prox = FinanzasCore.proximosFijos([spotify, seguro], enero31);
+  assert.deepEqual(prox.map(p => [p.fijo.note, p.terminado]), [['Seguro coche', false], ['Spotify', true]]);
+  // Avisos: 9:00 del día de aviso; el de fin, antes de terminar; nada pasado ni a más de 30 días
+  const avisos = FinanzasCore.avisosPagos([spotify, seguro], [], AHORA);
+  assert.deepEqual(avisos.map(a => a.taskId), [`pago:${spotify.id}:2026-11`, `pago:${seguro.id}:2026-12`]);
+  assert.match(avisos[0].title, /^Mañana se cobra Spotify/);
+  assert.match(avisos[1].title, /^En 7 días toca pagar Seguro coche/);
+  assert.equal(new Date(avisos[1].sendAt).getHours(), 9);
+  const avisosEnero = FinanzasCore.avisosPagos([spotify], [], new Date(2027, 0, 2).getTime());
+  assert.deepEqual(avisosEnero.map(a => a.taskId), [`pago:${spotify.id}:fin`]);
+  assert.match(avisosEnero[0].title, /Spotify termina el/);
+  assert.deepEqual(FinanzasCore.avisosPagos([seguro], [pago], dia5), [], 'ya pagado: sin aviso');
+  // Lo que suman al mes y al año (el anual cuenta 1/12)
+  assert.deepEqual(FinanzasCore.resumenFijos([spotify, seguro], AHORA), { cuantos: 2, mensual: 629, anual: 7548 });
+  assert.match(FinanzasCore.describirFijo(seguro), /^Cada año, día 10 · lo pago yo · 🔔 7 días antes$/);
+  // Al editar el día, lo anterior a «desde» no se apunta de golpe
+  const movido = FinanzasCore.crearFijo({ ...spotify, fecha: '2026-12-02', desde: '2026-12-13' }, creado);
+  assert.deepEqual(FinanzasCore.fijosPendientes([movido], [], new Date(2026, 11, 13, 12).getTime()).map(g => g.id.slice(-7)), []);
+});
+
+test('finanzas: presupuestos por categoría y análisis de 6 meses', () => {
+  assert.deepEqual(FinanzasCore.limpiarPresupuestos({ comida: '3000', ocio: -1, raro: 5, casa: 0 }), { comida: 3000 });
+  const g = (amount, note, mesesAtras = 0, extra = {}) => ({ ...FinanzasCore.crear({ amount, note, ...extra }), createdAt: new Date(2026, 10 - mesesAtras, 3, 12).toISOString() });
+  const gastos = [g(2700, 'super'), g(100, 'cine'), g(500, 'super', 1), g(10000, 'sueldo', 1, { ingreso: true }), g(800, 'uber', 2)];
+  const t = FinanzasCore.totales(gastos, AHORA);
+  const filas = FinanzasCore.presupuestosDelMes(t.porCategoria, { comida: 3000, salud: 500 });
+  assert.deepEqual(filas.map(f => [f.categoria, f.total, f.presupuesto && f.presupuesto.queda]), [['comida', 2700, 300], ['ocio', 100, null], ['salud', 0, 500]]);
+  assert.equal(filas[0].presupuesto.pct, 90);
+  assert.equal(FinanzasCore.gastadoEnCategoria(gastos, AHORA, 'comida'), 2700);
+  const a = FinanzasCore.analisis(gastos, AHORA, 6);
+  assert.equal(a.filas.length, 3, 'sin los meses vacíos del principio');
+  assert.deepEqual(FinanzasCore.analisis([], AHORA).filas, []);
+  assert.deepEqual(a.filas.slice(-3).map(f => [f.gastos, f.ingresos, f.saldo, f.actual]), [[800, 0, -800, false], [500, 10000, 9500, false], [2800, 0, -2800, true]]);
+  assert.deepEqual([a.mesesCerrados, a.mediaGastos, a.mediaIngresos, a.maximo], [2, 650, 5000, 10000]);
+});
+
+test('finanzas en la app: lo pago yo, ya lo pagué, editar y presupuesto', () => {
+  const app = fakeApp(['finanzas']);
+  app.currentView = 'mod-finanzas';
+  const hoy = FinanzasCore.claveDia(Date.now());
+  Object.assign(els, { 'fijo-nota': new El('Luz'), 'fijo-importe': new El('1.200'), 'fijo-fecha': new El(hoy), 'fijo-cada': new El('2'), 'fijo-auto': new El('no'), 'fijo-aviso': new El('3'), 'fijo-fin': new El('') });
+  app.crearGastoFijo({ preventDefault() {} });
+  const luz = app.modVivos('finance').find(d => d.tipo === 'fijo');
+  assert.deepEqual([luz.amount, luz.cada, luz.auto, luz.avisoDias, luz.inicio], [1200, 2, false, 3, hoy.slice(0, 7)]);
+  assert.match(app.toasts.at(-1).m, /Por pagar/);
+  assert.equal(app.modVivos('expenses').length, 0, 'no se apunta solo');
+  const panel = new El();
+  app.renderViewFinanzas(panel);
+  assert.match(panel.innerHTML, /💳 Por pagar/);
+  assert.match(panel.innerHTML, /Ya lo pagué/);
+  comprobarAcciones(app, panel.innerHTML);
+  const [p] = FinanzasCore.porPagar(app.modDocs('finance'), app.modDocs('expenses'), Date.now());
+  app.pagarFijo(luz.id, p.id);
+  assert.deepEqual(app.modVivos('expenses').map(g => [g.id, g.amount]), [[p.id, 1200]]);
+  app.renderViewFinanzas(panel);
+  assert.doesNotMatch(panel.innerHTML, /💳 Por pagar/);
+  app.toasts.at(-1).cb();
+  assert.equal(app.modVivos('expenses').length, 0, '«Ya lo pagué» se deshace');
+
+  // Editar: mismo id, se queda la fecha de creación
+  app.editarGastoFijo(luz.id);
+  app.renderViewFinanzas(panel);
+  assert.match(panel.innerHTML, /Editando Luz/);
+  els['fijo-importe'] = new El('1300');
+  app.crearGastoFijo({ preventDefault() {} });
+  const editado = app.modVivos('finance').find(d => d.tipo === 'fijo');
+  assert.deepEqual([editado.id, editado.amount, editado.createdAt, app._fijoEditando], [luz.id, 1300, luz.createdAt, null]);
+
+  // Presupuesto de una categoría: aviso suave al 80 %
+  app.setPresupuestoFinanzas('comida', '100');
+  assert.deepEqual(app.finanzasAjustes().presupuestos, { comida: 100 });
+  app.setAjusteFinanzas('moneda', 'EUR');
+  assert.deepEqual(app.finanzasAjustes().presupuestos, { comida: 100 }, 'cambiar otro ajuste no borra presupuestos');
+  app.apuntarGasto({ amount: 85, note: 'super' });
+  assert.match(app.toasts.at(-1).m, /80 % del presupuesto de Comida/);
+  app.renderViewFinanzas(panel);
+  assert.match(panel.innerHTML, /de 100/);
+  assert.match(panel.innerHTML, /Ingresos y gastos \(6 meses\)/);
+  assert.ok(!/rose-|red-/.test(panel.innerHTML.replace(/hover:text-rose-400/g, '')), 'sin números rojos');
+  app.setPresupuestoFinanzas('comida', '');
+  assert.deepEqual(app.finanzasAjustes().presupuestos, {});
+  app.setAjusteFinanzas('moneda', 'MXN');
 });
