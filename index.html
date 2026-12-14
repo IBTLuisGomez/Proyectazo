@@ -1371,16 +1371,13 @@
           <p class="theme-text-muted mb-2.5">Elige el que te canse menos la vista.</p>
           <div class="grid grid-cols-3 gap-2">
             <button data-on-click='["setTheme", "theme-light"]' class="p-2 rounded-xl border text-center font-semibold text-xs flex flex-col items-center gap-1 bg-white text-slate-800 border-slate-300 hover:border-cyan-500 shadow-sm transition">
-              <span class="text-base">☀️</span> <span>Versión Clara</span>
-              <span class="text-[9px] font-mono text-cyan-600 font-bold">Stitch</span>
+              <span class="text-base">☀️</span> <span>Claro</span>
             </button>
             <button data-on-click='["setTheme", "theme-dark-soft"]' class="p-2 rounded-xl border text-center font-semibold text-xs flex flex-col items-center gap-1 bg-[#1c1f2a] text-[#dfe2f1] border-cyan-500/50 shadow-sm transition">
-              <span class="text-base">🌙</span> <span>Versión Media</span>
-              <span class="text-[9px] font-mono text-cyan-400 font-bold">Cyber-Slate</span>
+              <span class="text-base">🌙</span> <span>Oscuro suave</span>
             </button>
             <button data-on-click='["setTheme", "theme-dark-deep"]' class="p-2 rounded-xl border text-center font-semibold text-xs flex flex-col items-center gap-1 bg-[#0a0e18] text-slate-400 border-slate-800 hover:border-slate-600 shadow-sm transition">
-              <span class="text-base">🌌</span> <span>Noche Profunda</span>
-              <span class="text-[9px] font-mono text-slate-500 font-bold">Void</span>
+              <span class="text-base">🌌</span> <span>Oscuro</span>
             </button>
           </div>
         </div>
@@ -1452,18 +1449,13 @@
         </div>
 
         <!-- Opciones avanzadas: plegadas para no saturar -->
-        <details id="settings-advanced" class="group rounded-2xl border theme-border">
-          <summary class="cursor-pointer select-none list-none p-3.5 font-bold flex items-center justify-between">
-            <span>Mi cuenta, seguridad, sincronización y copias</span>
+        <!-- MI CUENTA Y SEGURIDAD (js/app/features/cuentas.js): fuera de «Avanzado», plegada para no saturar -->
+        <details id="settings-security-section" class="group rounded-2xl border theme-border">
+          <summary class="cursor-pointer select-none list-none p-3.5 font-bold flex items-center justify-between gap-2">
+            <span>🛡️ Mi cuenta: contraseña, correo y sesiones</span>
             <span class="theme-text-muted transition-transform group-open:rotate-180" aria-hidden="true">▾</span>
           </summary>
-          <div class="space-y-4 px-2 pb-2">
-          <!-- MI CUENTA Y SEGURIDAD (js/app/features/cuentas.js): igual en móvil y escritorio -->
-          <div class="p-3.5 rounded-2xl theme-card-subtle border theme-border space-y-3" id="settings-security-section">
-            <div class="flex items-center gap-1.5">
-              <span class="text-base">🛡️</span>
-              <h4 class="font-bold">Mi cuenta y seguridad</h4>
-            </div>
+          <div class="space-y-3 px-3.5 pb-3.5">
 
             <!-- 1. Usuario y contraseña -->
             <form class="space-y-2" data-on-submit='["saveLoginCredentialsFromSettings", "$event"]' novalidate>
@@ -1519,13 +1511,14 @@
             <button type="button" data-on-click='["logout"]' class="w-full min-h-[44px] rounded-xl border theme-border font-semibold transition text-sm flex items-center justify-center gap-1.5">
               <span>🚪</span> <span>Cerrar sesión en este equipo</span>
             </button>
-
-            <!-- Zona peligrosa: al final y separada -->
-            <div class="pt-3 border-t border-rose-500/20 space-y-2">
-              <button type="button" data-on-click='["borrarMiCuenta"]' class="w-full min-h-[44px] rounded-xl text-rose-300 text-sm font-semibold hover:bg-rose-500/10">🗑️ Borrar mi cuenta y mis datos</button>
-              <p class="text-[11px] theme-text-muted text-center"><a href="privacidad.html" target="_blank" rel="noopener" class="underline">Aviso de privacidad</a> · <a href="terminos.html" target="_blank" rel="noopener" class="underline">Términos de uso</a></p>
-            </div>
           </div>
+        </details>
+        <details id="settings-advanced" class="group rounded-2xl border theme-border">
+          <summary class="cursor-pointer select-none list-none p-3.5 font-bold flex items-center justify-between">
+            <span>Avanzado: sincronizar, copias e instalar</span>
+            <span class="theme-text-muted transition-transform group-open:rotate-180" aria-hidden="true">▾</span>
+          </summary>
+          <div class="space-y-4 px-2 pb-2">
 
           <!-- Sincronización entre dispositivos -->
           <div class="p-3.5 rounded-2xl theme-card-subtle border theme-border space-y-2">
@@ -1633,7 +1626,9 @@
             <button type="button" data-on-click='["clearAllUserData"]' class="w-full min-h-[44px] text-rose-400 hover:text-rose-300 font-semibold text-sm rounded-xl hover:bg-rose-500/10 transition">
               🗑️ Vaciar mis datos y empezar de cero
             </button>
-            <p class="text-[11px] theme-text-muted text-center">Borra proyectos, pensamientos y listas pero conserva tu cuenta. Para borrar también la cuenta, usa «Borrar mi cuenta» arriba.</p>
+            <p class="text-[11px] theme-text-muted text-center">Borra proyectos, pensamientos y listas pero conserva tu cuenta. Para borrar también la cuenta, usa «Borrar mi cuenta» aquí debajo.</p>
+              <button type="button" data-on-click='["borrarMiCuenta"]' class="w-full min-h-[44px] rounded-xl text-rose-300 text-sm font-semibold hover:bg-rose-500/10">🗑️ Borrar mi cuenta y mis datos</button>
+              <p class="text-[11px] theme-text-muted text-center"><a href="privacidad.html" target="_blank" rel="noopener" class="underline">Aviso de privacidad</a> · <a href="terminos.html" target="_blank" rel="noopener" class="underline">Términos de uso</a></p>
           </div>
           </div>
         </details>

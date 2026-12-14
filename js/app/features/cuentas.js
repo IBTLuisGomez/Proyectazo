@@ -7,11 +7,12 @@
 // (`cuenta:<usuario>`) y vuelve cuando esa cuenta entra de nuevo; nunca se mezcla ni se sube a la cuenta nueva.
 
 const CUENTA_LOCAL = {
-  DUENO_KEY: 'nexus_datos_de',
+  DUENO_KEY: 'nexus_datos_de', // «#<id de la cuenta>» (antes, el usuario en minúsculas)
+  DUENO_NOMBRE: 'nexus_datos_de_nombre',
   APARTADO: 'cuenta:',
   // Del dispositivo, no de la persona: se quedan al cambiar de cuenta
   DEL_EQUIPO: new Set(['nexus_device_id', 'nexus_theme', 'nexus_lectura', 'nexus_fab_pos', 'nexus_intro_seen_v1', 'nexus_tour_done_v1',
-    'nexus_session_token', 'nexus_session_expires', 'nexus_session_user', 'nexus_datos_de']),
+    'nexus_session_token', 'nexus_session_expires', 'nexus_session_user', 'nexus_datos_de', 'nexus_datos_de_nombre']),
   esDeLaCuenta(clave) {
     return /^(nexus|nexushivebrain|proyectazo)/.test(clave) && !this.DEL_EQUIPO.has(clave);
   },
@@ -52,7 +53,7 @@ defineAppMethods({
     localStorage.setItem('nexus_session_user', session.username);
     localStorage.setItem('nexus_intro_seen_v1', 'true');
     this._sessionExpiredShown = false;
-    if (!(await this.prepararDatosParaCuenta(session.username))) {
+    if (!(await this.prepararDatosParaCuenta(session.username, session.userId))) {
       this.clearLocalSession();
       localStorage.removeItem('nexus_session_user');
       this.setLoginError('No se entró: este equipo conserva los datos de la otra cuenta.');
@@ -84,16 +85,36 @@ defineAppMethods({
       || Object.values(st.modulos || {}).some(hay);
   },
 
+  // Los datos del equipo se atan al id de la cuenta: cambiar el nombre de usuario no los aparta, y «Luis» y «luis»
+  // (cuentas distintas en bases antiguas) no se mezclan. Sin id (servidor antiguo), el nombre en minúsculas.
+  claveCuentaLocal(usuario, id) {
+    return id ? `#${id}` : String(usuario || '').trim().toLowerCase();
+  },
+
+  // ¿El dueño guardado es esta cuenta? Acepta la marca antigua por nombre y la pasa a id
+  esDuenoLocal(dueno, usuario, id) {
+    if (!dueno) return false;
+    if (dueno === this.claveCuentaLocal(usuario, id)) return true;
+    return !dueno.startsWith('#') && dueno === String(usuario || '').trim().toLowerCase();
+  },
+
+  marcarDuenoLocal(usuario, id) {
+    localStorage.setItem(CUENTA_LOCAL.DUENO_KEY, this.claveCuentaLocal(usuario, id));
+    localStorage.setItem(CUENTA_LOCAL.DUENO_NOMBRE, String(usuario || ''));
+  },
+
   // Antes de entrar con `usuario`: aparta lo de otra cuenta y recupera lo de esta si lo había
-  async prepararDatosParaCuenta(usuario) {
-    const nuevo = String(usuario || '').trim().toLowerCase();
+  async prepararDatosParaCuenta(usuario, id) {
+    const nuevo = this.claveCuentaLocal(usuario, id);
     const dueno = this.duenoDatosLocales();
-    if (dueno && dueno !== nuevo) {
+    const mismaCuenta = this.esDuenoLocal(dueno, usuario, id);
+    if (dueno && !mismaCuenta) {
+      const nombreDueno = localStorage.getItem(CUENTA_LOCAL.DUENO_NOMBRE) || (dueno.startsWith('#') ? 'otra cuenta' : dueno);
       if (this.tieneDatosLocales() || Object.keys(localStorage).some(k => CUENTA_LOCAL.esDeLaCuenta(k) && k !== this.STORAGE_KEY)) {
         const apartado = await this.apartarDatosLocales(dueno);
         if (!apartado) {
           const seguir = await this.confirmar({
-            titulo: `Este equipo tiene datos de «${dueno}»`,
+            titulo: `Este equipo tiene datos de «${nombreDueno}»`,
             mensaje: 'Este navegador no deja guardarlos aparte. Si sigues, se quitan de este equipo para no mezclarlos con tu cuenta. Lo que ya se sincronizó sigue en la cuenta de esa persona; lo que no, y su Baúl, se pierden.',
             aceptar: 'Quitarlos y entrar', cancelar: 'No entrar', peligro: true
           });
@@ -103,8 +124,11 @@ defineAppMethods({
       await this.borrarDatosDeEsteEquipo();
     }
     // Equipo vacío (otra cuenta apartada o borrada antes): vuelve lo que esta cuenta dejó aquí
-    if (dueno !== nuevo && !this.tieneDatosLocales()) await this.recuperarDatosApartados(nuevo);
-    localStorage.setItem(CUENTA_LOCAL.DUENO_KEY, nuevo);
+    if (!mismaCuenta && !this.tieneDatosLocales()) {
+      // Lo apartado con la marca antigua (nombre) también vuelve
+      if (!(await this.recuperarDatosApartados(nuevo)) && id) await this.recuperarDatosApartados(String(usuario || '').trim().toLowerCase());
+    }
+    this.marcarDuenoLocal(usuario, id);
     return true;
   },
 
@@ -156,6 +180,7 @@ defineAppMethods({
     this.saveState();
     await this.flushIndexedDBWrite();
     localStorage.removeItem(CUENTA_LOCAL.DUENO_KEY);
+    localStorage.removeItem(CUENTA_LOCAL.DUENO_NOMBRE);
   },
 
   // Los avisos con la app cerrada de esta cuenta dejan de llegar a este equipo
@@ -178,11 +203,23 @@ defineAppMethods({
       aceptar: 'Cerrar sesión', otra: 'Cerrar y borrar de este equipo', otraPeligro: true, cancelar: 'Cancelar'
     });
     if (!eleccion) return;
-    const borrar = eleccion === 'otra';
+    let borrar = eleccion === 'otra';
     const usuario = this.duenoDatosLocales();
     if (localStorage.getItem('nexus_session_token')) {
       // Antes de soltar la sesión: subir lo pendiente y dejar de recibir sus avisos aquí
+      this._syncPausaHasta = 0;
       if (this.backendAvailable) { try { await Promise.race([this.syncWithBackend(false), new Promise(r => setTimeout(r, 4000))]); } catch (e) {} }
+      const pendientes = borrar && typeof this.cambiosSinSubir === 'function' ? this.cambiosSinSubir() : 0;
+      if (pendientes > 0) {
+        // Borrar ahora perdería lo que no llegó al servidor: se dice y se ofrece no borrar
+        const decision = await this.elegir({
+          titulo: pendientes === 1 ? 'Hay 1 cambio sin subir' : `Hay ${pendientes} cambios sin subir`,
+          mensaje: 'No llegaron a tu cuenta (sin conexión o la red va lenta). Si borras los datos de este equipo, se pierden.',
+          aceptar: 'Cerrar sin borrar', otra: 'Borrar igualmente', otraPeligro: true, cancelar: 'No cerrar sesión'
+        });
+        if (!decision) return;
+        borrar = decision === 'otra';
+      }
       await this.quitarAvisosDeEsteEquipo();
       try { await this._authFetch('/auth/logout', {}); } catch (e) {}
     }
@@ -209,6 +246,9 @@ defineAppMethods({
       if (!r.ok || !r.datos) return;
       if (r.datos.expiresAt) localStorage.setItem('nexus_session_expires', String(r.datos.expiresAt));
       this._rolCuenta = r.datos.role || 'user';
+      // Equipos con la marca antigua (nombre en minúsculas): pasan a la del id de la cuenta
+      const dueno = this.duenoDatosLocales();
+      if (r.datos.id && dueno && !dueno.startsWith('#') && this.esDuenoLocal(dueno, r.datos.username, r.datos.id)) this.marcarDuenoLocal(r.datos.username, r.datos.id);
       document.documentElement.dataset.rol = this._rolCuenta;
       // El Gmail de los avisos es la cuenta del servidor: solo la configura el dueño
       document.getElementById('settings-gmail-card')?.classList.toggle('hidden', this._rolCuenta !== 'owner');
@@ -252,7 +292,7 @@ defineAppMethods({
     localStorage.setItem('nexus_session_token', r.datos.token);
     localStorage.setItem('nexus_session_expires', String(r.datos.expiresAt));
     localStorage.setItem('nexus_session_user', r.datos.username);
-    localStorage.setItem(CUENTA_LOCAL.DUENO_KEY, String(r.datos.username).toLowerCase());
+    this.marcarDuenoLocal(r.datos.username, r.datos.userId);
     if (this.state.settings) this.state.settings.userName = r.datos.username;
     this.saveState();
     this.applyUserSession();
@@ -345,11 +385,11 @@ defineAppMethods({
       caja.innerHTML = '';
       return;
     }
-    caja.innerHTML = html`<p class="flex items-center justify-between gap-2 text-[11px] text-amber-300">
+    caja.innerHTML = html`<p class="flex flex-wrap items-center justify-between gap-2 text-sm text-amber-300">
       <span>Correo sin confirmar</span>
       <span class="flex gap-1">
-        <button type="button" data-on-click="${accion('reenviarVerificacionCorreo')}" class="min-h-[32px] px-2 rounded-lg hover:bg-amber-500/10 font-semibold">Reenviar</button>
-        <button type="button" data-on-click="${accion('pedirCodigoVerificacion')}" class="min-h-[32px] px-2 rounded-lg hover:bg-amber-500/10">Tengo el código</button>
+        <button type="button" data-on-click="${accion('reenviarVerificacionCorreo')}" class="min-h-[44px] px-3 rounded-xl hover:bg-amber-500/10 font-semibold">Reenviar</button>
+        <button type="button" data-on-click="${accion('pedirCodigoVerificacion')}" class="min-h-[44px] px-3 rounded-xl hover:bg-amber-500/10">Tengo el código</button>
       </span>
     </p>`;
   },
@@ -456,7 +496,7 @@ defineAppMethods({
     if (!this.esDuenoServidor()) return '';
     return String(html`<button type="button" data-on-click="${accion('abrirServidor')}" class="w-full min-h-[48px] p-4 rounded-3xl theme-card border theme-border text-left">
       <span class="block text-sm font-semibold">🖥️ Servidor: cuentas e invitaciones</span>
-      <span class="block text-[11px] theme-text-muted mt-1">Solo lo ves tú, como dueño. Nunca muestra el contenido de otras cuentas.</span>
+      <span class="block text-xs theme-text-muted mt-1">Solo lo ves tú, como dueño. No muestra el contenido de otras cuentas.</span>
     </button>`);
   },
 
@@ -502,10 +542,21 @@ defineAppMethods({
       <div class="px-5 pb-5 flex justify-end"><button type="button" data-on-click="${accion('cerrarHoja', 'servidor')}" class="min-h-[44px] px-5 text-sm">Cerrar</button></div>`, 'Servidor');
   },
 
+  // Los códigos se muestran una sola vez: se copian solos para no tener que seleccionarlos
+  async copiarCodigo(codigo) {
+    try {
+      await navigator.clipboard.writeText(codigo);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  },
+
   async servidorInvitar() {
     const r = await this._authFetch('/admin/invitaciones', {});
     if (!r.ok) return this.avisar((r.datos && r.datos.error) || 'No se pudo crear la invitación.');
-    await this.pedirTexto({ titulo: 'Invitación creada', mensaje: `Pásale este código a la persona. Sirve una vez y caduca el ${new Date(r.datos.expiresAt).toLocaleDateString()}. No se vuelve a mostrar.`, valor: r.datos.code, aceptar: 'Listo' });
+    const copiado = await this.copiarCodigo(r.datos.code);
+    await this.pedirTexto({ titulo: 'Invitación creada', mensaje: `Pásale este código a la persona. Sirve una vez y caduca el ${new Date(r.datos.expiresAt).toLocaleDateString()}. No se vuelve a mostrar.${copiado ? ' Ya está copiado.' : ''}`, valor: r.datos.code, aceptar: 'Listo' });
     this.abrirServidor();
   },
 
@@ -516,10 +567,11 @@ defineAppMethods({
   },
 
   async servidorCodigoClave(id, usuario) {
-    if (!(await this.confirmar({ titulo: `¿Código para «${usuario}»?`, mensaje: 'Sirve para que elija una contraseña nueva desde «¿Olvidaste la contraseña?» → «Tengo un código». Sus sesiones se cerrarán al usarlo.', aceptar: 'Crear código' }))) return;
+    if (!(await this.confirmar({ titulo: `¿Código para «${usuario}»?`, mensaje: 'Sirve para que elija una contraseña nueva desde «¿Olvidaste la contraseña?» → «Tengo un código». Sus sesiones se cerrarán al usarlo.\nCon este código se podría entrar en su cuenta, así que le llega un aviso por correo y al móvil. Su Baúl sigue cifrado con su frase.', aceptar: 'Crear código' }))) return;
     const r = await this._authFetch(`/admin/cuentas/${encodeURIComponent(id)}/restablecer`, {});
     if (!r.ok) return this.avisar((r.datos && r.datos.error) || 'No se pudo crear el código.');
-    await this.pedirTexto({ titulo: `Código para ${r.datos.username}`, mensaje: `Dáselo en persona o por un canal de confianza. Sirve una vez durante ${r.datos.hours} h.`, valor: r.datos.code, aceptar: 'Listo' });
+    const copiado = await this.copiarCodigo(r.datos.code);
+    await this.pedirTexto({ titulo: `Código para ${r.datos.username}`, mensaje: `Dáselo en persona o por un canal de confianza. Sirve una vez durante ${r.datos.hours} h.${copiado ? ' Ya está copiado.' : ''}`, valor: r.datos.code, aceptar: 'Listo' });
   },
 
   async servidorDesactivar(id, usuario, desactivar) {

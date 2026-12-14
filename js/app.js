@@ -640,19 +640,59 @@ class NexusHiveBrainApp {
     this.openModal('modal-desktop-download');
   }
 
+  // Vacía la cuenta en el servidor y en todos los equipos: los demás lo ven en su próxima sincronización
+  // (wipedAt) y se vacían en vez de volver a subir lo de antes.
   async clearAllUserData() {
-    if (await this.confirmar({ titulo: '¿Borrar todos tus datos?', mensaje: 'Se borran proyectos, pensamientos y listas en este equipo y en el servidor. No se puede deshacer.', aceptar: 'Borrar todo', peligro: true })) {
-      this.state = this.getSeedData();
+    if (!(await this.confirmar({ titulo: '¿Borrar todos tus datos?', mensaje: 'Se borran proyectos, pensamientos, listas y módulos en tu cuenta y en todos tus equipos. Tu cuenta sigue. No se puede deshacer.', aceptar: 'Borrar todo', peligro: true }))) return;
+    if (!this.backendAvailable) await this.checkBackendConnection();
+    if (!this.backendAvailable) return this.avisar('Hace falta conexión con el servidor para vaciar tus datos. No se borró nada.');
+    let respuesta = null;
+    try {
+      const r = await fetch(`${this.API_BASE}/sync`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Confirm-Wipe': 'BORRAR-TODO' },
+        body: JSON.stringify({ wipe: true })
+      });
+      if (r.ok) respuesta = await r.json();
+    } catch (e) {}
+    if (!respuesta) return this.avisar('El servidor no confirmó el borrado. No se borró nada; prueba de nuevo.');
+    this.vaciarEsteEquipo(respuesta.wipedAt);
+    window.location.reload();
+  }
+
+  // Deja este equipo como recién estrenado, conservando los ajustes del dispositivo
+  vaciarEsteEquipo(wipedAt) {
+    const settings = this.state.settings;
+    this.state = this.getSeedData();
+    if (settings) this.state.settings = settings;
+    this.state.wipeSeen = wipedAt || null;
+    this.state.lastSyncAt = Date.now();
+    this.state.lastFullSyncAt = Date.now();
+    this.saveState();
+  }
+
+  // ¿Se vaciaron los datos desde otro equipo? Entonces este también se vacía (lo de antes no se vuelve a subir)
+  aplicarVaciadoRemoto(wipedAt) {
+    if (!wipedAt || wipedAt === this.state.wipeSeen) return false;
+    const sincronizadoAntes = this.state.lastSyncAt && this.state.lastSyncAt < this.isoTime(wipedAt);
+    if (!sincronizadoAntes) { // equipo nuevo para la cuenta: nada que vaciar
+      this.state.wipeSeen = wipedAt;
       this.saveState();
-      if (this.backendAvailable) {
-        fetch(`${this.API_BASE}/sync`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-Confirm-Wipe': 'BORRAR-TODO' },
-          body: JSON.stringify({ wipe: true, projects: [], inbox: [], pensadero: [] })
-        }).catch(() => {});
-      }
-      window.location.reload();
+      return false;
     }
+    this.vaciarEsteEquipo(wipedAt);
+    this.render();
+    this.avisar('Vaciaste tus datos desde otro equipo. Este también quedó vacío.');
+    return true;
+  }
+
+  // Cambios de este equipo que aún no llegaron al servidor
+  cambiosSinSubir() {
+    const since = this.state.lastSyncAt || 0;
+    const n = l => this.changedSince(l, since).length;
+    const modulos = this.cambiosDeModulos ? Object.values(this.cambiosDeModulos(since) || {}).reduce((t, l) => t + (Array.isArray(l) ? l.length : 0), 0) : 0;
+    return n(this.state.projects) + n(this.state.pensadero) + n(this.state.inbox) + n(this.state.notas) + modulos
+      + (this.state.pendingDeletes || []).length;
   }
 
   // Estado listo para exportar: lo del Baúl va solo cifrado
@@ -1499,6 +1539,12 @@ class NexusHiveBrainApp {
       });
       if (res.status === 401) {
         session = null;
+      } else if (res.status === 403 || res.status === 429) {
+        // Cuenta en pausa o demasiados intentos: el servidor explica qué pasa
+        let datos = null;
+        try { datos = await res.json(); } catch (err) {}
+        this.setLoginError((datos && datos.error) || 'No se pudo entrar. Prueba en un minuto.');
+        return;
       } else if (!res.ok) {
         throw new Error(`HTTP ${res.status}`);
       } else {
@@ -2221,6 +2267,11 @@ class NexusHiveBrainApp {
 
   async syncWithBackend(showNotification = true) {
     if (this._syncing) return;
+    // Mientras se puede deshacer una importación, nada sube al servidor (el Deshacer sería solo de este equipo)
+    if (this._syncPausaHasta && Date.now() < this._syncPausaHasta) {
+      setTimeout(() => { if (!this._syncing) this.syncWithBackend(false); }, this._syncPausaHasta - Date.now() + 500);
+      return;
+    }
     this._syncing = true;
     if (!this.backendAvailable) {
       await this.checkBackendConnection();
@@ -2240,6 +2291,7 @@ class NexusHiveBrainApp {
       let remoteEmpty = false;
       if (pull.ok) {
         const remote = await pull.json();
+        this.aplicarVaciadoRemoto(remote.wipedAt);
         remoteEmpty = !(remote.projects || []).length && !(remote.pensadero || []).length;
         this.mergeRemoteIntoLocal(remote);
         if (this.baulAbierto()) await this.abrirBaulEnMemoria();
@@ -2251,6 +2303,7 @@ class NexusHiveBrainApp {
       const since = full ? 0 : (this.state.lastSyncAt || 0);
       const payload = {
         deviceId: this.deviceId || localStorage.getItem('nexus_device_id'),
+        wipeSeen: this.state.wipeSeen || null,
         deviceLabel: document.documentElement.dataset.form || 'unknown',
         projects: this.changedSince(this.state.projects, since),
         inbox: this.changedSince(this.state.inbox, since),
@@ -2265,6 +2318,7 @@ class NexusHiveBrainApp {
       });
       if (!res.ok) throw new Error('sync ' + res.status);
       const data = await res.json();
+      if (this.aplicarVaciadoRemoto(data.wipedAt)) return; // lo enviado era de antes del vaciado
       this.mergeRemoteIntoLocal(data);
       if (this.baulAbierto()) await this.abrirBaulEnMemoria();
       this.state.lastSyncAt = syncStart;
