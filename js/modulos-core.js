@@ -8,8 +8,9 @@
 //     id: 'habitos', nombre: 'Hábitos', icono: '🌱', descripcion: '…', activoPorDefecto: false,
 //     coleccion: 'habits',                       // dónde guarda sus documentos (state.modulos.habits)
 //     render: 'renderViewHabitos',               // método de la app que pinta la ficha de Repasar
-//     candidatosAhora: (docs, ahoraMs) => [{ texto, accion: ['metodo', ...args], boton }],
-//     resumen: (docs, ahoraMs) => 'línea para el resumen de la mañana, o vacío'
+//     candidatosAhora: (docs, ahoraMs, estado) => [{ texto, accion: ['metodo', ...args], boton }],
+//     resumen: (docs, ahoraMs, estado) => 'línea para el resumen de la mañana, o vacío'
+//   (estado: todas las colecciones, por si el módulo necesita otra; p. ej. Finanzas lee «finance»)
 //   });
 const ModulosCore = (() => {
   // Colecciones que se sincronizan con el servidor (la misma lista está en server/store.py)
@@ -121,7 +122,7 @@ const ModulosCore = (() => {
     for (const m of activos(settings)) {
       if (!m.candidatosAhora) continue;
       try {
-        for (const c of m.candidatosAhora(vivos(estado && estado[m.coleccion]), ahoraMs) || []) {
+        for (const c of m.candidatosAhora(vivos(estado && estado[m.coleccion]), ahoraMs, estado || {}) || []) {
           if (c && c.texto) out.push({ ...c, modulo: m.id, icono: m.icono });
         }
       } catch (e) { /* un módulo roto no rompe «Ahora» */ }
@@ -134,7 +135,7 @@ const ModulosCore = (() => {
     for (const m of activos(settings)) {
       if (!m.resumen) continue;
       try {
-        const linea = m.resumen(vivos(estado && estado[m.coleccion]), ahoraMs);
+        const linea = m.resumen(vivos(estado && estado[m.coleccion]), ahoraMs, estado || {});
         if (linea) out.push(`${m.icono} ${linea}`);
       } catch (e) { /* igual */ }
     }

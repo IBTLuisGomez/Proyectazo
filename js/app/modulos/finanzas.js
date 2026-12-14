@@ -3,8 +3,8 @@
 // Apuntar un gasto en dos toques («café 65», o tocar la categoría y escribir el importe) desde la ficha o
 // desde Soltar. Sin números rojos: solo ver por dónde se va el dinero. En gastos altos, una pregunta suave.
 // Documentos:
-//   «expenses»: { id, amount, note, category, impulse, askImpulse?, fijoId?, createdAt, updatedAt, deleted? }
-//   «finance»:  { id: 'ajustes', tipo: 'ajustes', moneda, gastoAlto, gastosNexus, tope, presupuestos } y pagos fijos
+//   «expenses»: { id, amount, note, category, impulse, askImpulse?, fijoId?, cuenta?, createdAt, updatedAt, deleted? }
+//   «finance»:  { id: 'ajustes', tipo: 'ajustes', moneda, gastoAlto, gastosNexus, tope, presupuestos, cuentas } y pagos fijos
 //               { id, tipo: 'fijo', note, amount, category, dia, cada, inicio, auto, avisoDias, fin, … } (ver crearFijo)
 // askImpulse: la pregunta «¿dopamina rápida o necesidad?» sigue en la fila (una semana como mucho).
 const FinanzasCore = (() => {
@@ -31,6 +31,12 @@ const FinanzasCore = (() => {
   // «ayer café 65», «gasté 200 ayer en super», «hoy uber 80»: la palabra suelta, en cualquier sitio
   const DIAS_ATRAS = { hoy: 0, ayer: 1, antier: 2, anteayer: 2 };
   const DIA = /(?:^|\s)(hoy|ayer|antier|anteayer)(?=\s|$)/i;
+  // Cuentas simples: con qué se pagó, como etiqueta opcional (sin saldos ni transferencias).
+  // «café 65 con tarjeta», «gasté 200 en efectivo», «pagué 420 de gas con débito»
+  const CUENTAS = { efectivo: 'Efectivo', debito: 'Débito', credito: 'Crédito', tarjeta: 'Tarjeta', transferencia: 'Transferencia' };
+  const ICONOS_CUENTA = { efectivo: '💵', debito: '💳', credito: '💳', tarjeta: '💳', transferencia: '🏦' };
+  const CUENTA_IDS = Object.keys(CUENTAS);
+  const CUENTA = /(?:^|\s)(?:con|en|por)\s+(?:la\s+|el\s+)?(d[eé]bito|cr[eé]dito|tarjeta(?:\s+de\s+(?:d[eé]bito|cr[eé]dito))?|efectivo|transferencia)(?=[\s.,;]|$)/i;
 
   // Umbral de la pregunta de impulso mientras la persona no lo cambie: depende de la moneda
   const UMBRALES = { MXN: 500, USD: 30, EUR: 30, COP: 100000, ARS: 30000, CLP: 25000, PEN: 100 };
@@ -141,7 +147,21 @@ const FinanzasCore = (() => {
     return hit ? hit[0] : 'otros';
   }
 
-  // Texto libre → { amount, note, diasAtras?, ingreso? } o null si no parece un gasto ni un ingreso.
+  // «débito», «Tarjeta de crédito», «crédito» → id de cuenta, o null
+  function idCuenta(valor) {
+    const t = String(valor || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^tarjeta\s+de\s+/, '').trim();
+    return CUENTA_IDS.includes(t) ? t : null;
+  }
+
+  // Quita «con débito» / «en efectivo» del texto: { cuenta, resto }
+  function sacarCuenta(texto) {
+    const t = String(texto || '');
+    const m = CUENTA.exec(t);
+    if (!m) return { cuenta: null, resto: t };
+    return { cuenta: idCuenta(m[1]), resto: (t.slice(0, m.index) + ' ' + t.slice(m.index + m[0].length)).replace(/\s+/g, ' ').trim() };
+  }
+
+  // Texto libre → { amount, note, diasAtras?, ingreso?, cuenta? } o null si no parece un gasto ni un ingreso.
   // estricto: solo la forma con verbo («gasté…», «cobré…»); es lo que se usa al capturar en Soltar por voz.
   function interpretar(texto, { estricto = false } = {}) {
     let t = String(texto || '').trim().replace(/\s+/g, ' ');
@@ -152,7 +172,14 @@ const FinanzasCore = (() => {
       diasAtras = DIAS_ATRAS[dia[1].toLowerCase()];
       t = (t.slice(0, dia.index) + ' ' + t.slice(dia.index + dia[0].length)).replace(/\s+/g, ' ').trim();
     }
-    const con = datos => (datos && diasAtras ? { ...datos, diasAtras } : datos);
+    const pago = sacarCuenta(t);
+    t = pago.resto;
+    const con = datos => {
+      if (!datos) return datos;
+      const out = diasAtras ? { ...datos, diasAtras } : { ...datos };
+      if (pago.cuenta && !out.ingreso) out.cuenta = pago.cuenta;
+      return out;
+    };
     let m = INGRESO.exec(t);
     if (m && (!estricto || INGRESO_CON_VERBO.test(t))) {
       const amount = numero(m[1]);
@@ -196,7 +223,10 @@ const FinanzasCore = (() => {
     else if (datos.diasAtras > 0) createdAt = new Date(tiempo(ahoraIso) - Math.min(31, datos.diasAtras) * 864e5).toISOString();
     if (ingreso) return { id: datos.id || nuevoId(), amount, note, category: 'otros', ingreso: true, impulse: false, createdAt, updatedAt: ahoraIso };
     const cat = CATEGORIA_IDS.includes(datos.category) ? datos.category : (note === 'Gasto' ? 'otros' : categoria(note));
-    return { id: datos.id || nuevoId(), amount, note, category: cat, impulse: datos.impulse === true, createdAt, updatedAt: ahoraIso };
+    const doc = { id: datos.id || nuevoId(), amount, note, category: cat, impulse: datos.impulse === true, createdAt, updatedAt: ahoraIso };
+    const cuenta = idCuenta(datos.cuenta || datos.account);
+    if (cuenta) doc.cuenta = cuenta;
+    return doc;
   }
 
   // Cambios desde el editor de la ficha. Devuelve el documento nuevo o null si el importe no vale.
@@ -215,7 +245,32 @@ const FinanzasCore = (() => {
       // Un gasto no puede ser del futuro: no sumaría en «Este mes» y confundiría
       if (Number.isFinite(d.getTime())) createdAt = new Date(Math.min(d.getTime(), ahoraMs)).toISOString();
     }
-    return { ...gasto, amount, note, category, createdAt };
+    const out = { ...gasto, amount, note, category, createdAt };
+    // cuenta: '' la quita; undefined la deja como estaba
+    if (cambios.cuenta !== undefined && !gasto.ingreso) {
+      const cuenta = idCuenta(cambios.cuenta);
+      if (cuenta) out.cuenta = cuenta; else delete out.cuenta;
+    }
+    return out;
+  }
+
+  // Lo gastado en el mes por cuenta, solo si algún gasto la tiene: [{ cuenta, total }] de mayor a menor
+  function porCuenta(gastos) {
+    const sumas = {};
+    for (const g of gastos || []) {
+      if (!g || g.deleted || esIngreso(g) || !CUENTA_IDS.includes(g.cuenta)) continue;
+      sumas[g.cuenta] = (sumas[g.cuenta] || 0) + centavos(importe(g));
+    }
+    return Object.entries(sumas).map(([cuenta, c]) => ({ cuenta, total: deCentavos(c) })).sort((a, b) => b.total - a.total);
+  }
+
+  // La cuenta del último gasto que la tenía (para dejarla elegida al apuntar)
+  function ultimaCuenta(gastos) {
+    let mejor = null;
+    for (const g of gastos || []) {
+      if (g && !g.deleted && CUENTA_IDS.includes(g.cuenta) && (!mejor || tiempo(g.createdAt) > tiempo(mejor.createdAt))) mejor = g;
+    }
+    return mejor ? mejor.cuenta : null;
   }
 
   // «AAAA-MM-DD» en hora local (para el campo de fecha)
@@ -457,6 +512,7 @@ const FinanzasCore = (() => {
       gastosNexus: base.gastosNexus === true,
       tope: doc ? positivo(doc.tope) : null,
       presupuestos: doc ? limpiarPresupuestos(doc.presupuestos) : {},
+      cuentas: doc ? doc.cuentas === true : false,
       sincronizado: !!doc
     };
   }
@@ -726,6 +782,45 @@ const FinanzasCore = (() => {
     return out.sort((a, b) => a.sendAt - b.sendAt);
   }
 
+  // Cobros de hoy y mañana para el resumen de la mañana y «Ahora» («Mañana se cobra Netflix ($219)»).
+  // También los de «lo pago yo» que ya vencieron sin marcar. [{ fijo, cuando, id, dias, manual, vencido }]
+  function cobrosCercanos(docsFinanzas, gastos, ahoraMs) {
+    const pagados = new Set((gastos || []).filter(g => g && g.id && !g.deleted).map(g => g.id));
+    const hoy0 = new Date(ahoraMs).setHours(0, 0, 0, 0);
+    const dias = ms => Math.round((new Date(ms).setHours(0, 0, 0, 0) - hoy0) / 864e5);
+    const out = [];
+    for (const fijo of fijosVivos(docsFinanzas)) {
+      const manual = fijo.auto === false;
+      const desde = desdeMs(fijo, ahoraMs);
+      for (const desplazamiento of [-1, 0, 1]) {
+        const mes = inicioMes(ahoraMs, desplazamiento);
+        const cuando = cobroEn(fijo, mes);
+        const id = idFijo(fijo, mes);
+        if (!cuando || cuando < desde) continue;
+        const d = dias(cuando);
+        const vencido = manual && d < 0 && !pagados.has(id);
+        if (!vencido && (d < 0 || d > 1)) continue;
+        if (manual && pagados.has(id)) continue;
+        // Un pago se nombra una vez: el cobro más reciente (hoy antes que el del mes pasado sin marcar)
+        const previo = out.findIndex(c => c.fijo.id === fijo.id);
+        if (previo >= 0) out.splice(previo, 1);
+        out.push({ fijo, cuando, id, dias: d, manual, vencido });
+      }
+    }
+    return out.sort((a, b) => a.cuando - b.cuando);
+  }
+
+  // «Hoy se cobra Netflix ($219) · Mañana toca pagar la renta ($8,000)», o ''
+  function fraseCobros(cobros) {
+    const partes = (cobros || []).slice(0, 3).map(c => {
+      const cuando = c.vencido ? 'Sigue sin marcar' : c.dias === 0 ? 'Hoy' : 'Mañana';
+      const verbo = c.vencido ? '' : c.manual ? ' toca pagar' : ' se cobra';
+      return `${cuando}${verbo} ${c.fijo.note} (${dinero(c.fijo.amount)})`;
+    });
+    const resto = (cobros || []).length - partes.length;
+    return partes.length ? partes.join(' · ') + (resto > 0 ? ` y ${resto} más` : '') : '';
+  }
+
   // Texto corto de un fijo: «Cada mes, día 5 · se cobra solo · 🔔 1 día antes · hasta 3 mar 2027»
   function describirFijo(fijo) {
     const cada = cadaDe(fijo);
@@ -750,7 +845,8 @@ const FinanzasCore = (() => {
     categoria, crear, editar, esIngreso, claveDia, esAlto, umbralPorDefecto, totales, delMes, comparacion, mayores, recientes, dinero, importe,
     setMoneda, getMoneda, inicioSemana, inicioMes, ajustes, consulta, resumenPeriodo, fraseResumen, PERIODOS, tope, cruceDeTope, crearFijo, fijosVivos, fijosPendientes, proximosFijos, cobroPasadoDelMes,
     CADAS, AVISO_DIAS, PREFIJO_AVISO, mesDeCobro, cobroEn, porPagar, pagoDeFijo, resumenFijos, avisosPagos, describirFijo, claveMes,
-    presupuestosDelMes, gastadoEnCategoria, analisis, limpiarPresupuestos
+    presupuestosDelMes, gastadoEnCategoria, analisis, limpiarPresupuestos,
+    CUENTAS, ICONOS_CUENTA, CUENTA_IDS, idCuenta, sacarCuenta, porCuenta, ultimaCuenta, cobrosCercanos, fraseCobros
   };
 })();
 
@@ -758,9 +854,21 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = FinanzasCore;
 }
 
+// Cobros de hoy y mañana con la moneda de la persona (el resumen puede pintarse antes que la ficha)
+function cobrosDeEstado(gastos, ahoraMs, estado) {
+  const finance = ModulosCore.vivos(estado && estado.finance);
+  FinanzasCore.setMoneda(FinanzasCore.ajustes(finance).moneda);
+  return FinanzasCore.cobrosCercanos(finance, gastos, ahoraMs);
+}
+
 if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function') ModulosCore.registrar({
   id: 'finanzas', nombre: 'Finanzas rápidas', icono: '💸', coleccion: 'expenses', render: 'renderViewFinanzas',
-  descripcion: 'Apunta un gasto en dos toques («café 65») y mira por dónde se va el dinero.'
+  descripcion: 'Apunta un gasto en dos toques («café 65») y mira por dónde se va el dinero.',
+  // «Mañana se cobra Netflix ($219)»: en el resumen de la mañana y, si toca pagarlo a mano hoy, en «Ahora»
+  resumen: (gastos, ahoraMs, estado) => FinanzasCore.fraseCobros(cobrosDeEstado(gastos, ahoraMs, estado)),
+  candidatosAhora: (gastos, ahoraMs, estado) => cobrosDeEstado(gastos, ahoraMs, estado)
+    .filter(c => c.manual && c.dias <= 0).slice(0, 1)
+    .map(c => ({ texto: `${c.vencido ? 'Sigue sin marcar' : 'Hoy toca pagar'} ${c.fijo.note} (${FinanzasCore.dinero(c.fijo.amount)})`, accion: ['pagarFijo', c.fijo.id, c.id], boton: 'Ya lo pagué' }))
 });
 
 // En los tests (sin app) no se define nada
@@ -852,6 +960,11 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
           <select id="gasto-ed-cat" aria-label="Categoría" class="flex-1 min-w-[8rem] min-h-[44px] px-2 rounded-xl bg-transparent border theme-border text-sm">
             ${FinanzasCore.CATEGORIA_IDS.map(c => html`<option value="${c}" ${c === (g.category || 'otros') ? raw('selected') : ''}>${FinanzasCore.ICONOS[c]} ${FinanzasCore.NOMBRES[c]}</option>`)}
           </select>`}
+          ${!g.ingreso && (ajustes.cuentas || g.cuenta) ? html`
+          <select id="gasto-ed-cuenta" aria-label="Con qué pagaste" class="flex-1 min-w-[8rem] min-h-[44px] px-2 rounded-xl bg-transparent border theme-border text-sm">
+            <option value="">Sin cuenta</option>
+            ${FinanzasCore.CUENTA_IDS.map(c => html`<option value="${c}" ${c === g.cuenta ? raw('selected') : ''}>${FinanzasCore.ICONOS_CUENTA[c]} ${FinanzasCore.CUENTAS[c]}</option>`)}
+          </select>` : ''}
           <input id="gasto-ed-dia" type="date" value="${FinanzasCore.claveDia(g.createdAt)}" max="${FinanzasCore.claveDia(ahora)}" aria-label="Día del gasto" class="min-h-[44px] px-2 rounded-xl bg-transparent border theme-border text-sm" />
         </div>
         <div class="flex gap-2 justify-end">
@@ -882,7 +995,7 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
           <span class="text-base pl-1" aria-hidden="true">${FinanzasCore.ICONOS[g.category] || FinanzasCore.ICONOS.otros}</span>
           <button type="button" data-on-click="${accion('editarGasto', g.id)}" class="min-w-0 flex-1 min-h-[44px] text-left px-1" aria-label="Editar ${g.note}" title="Tocar para editar">
             <span class="block text-sm font-semibold truncate">${g.note}</span>
-            <span class="block text-[11px] theme-text-muted">${new Date(g.createdAt).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' })}${g.fijoId ? ' · 🔁 fijo' : ''}${g.impulse ? ' · ⚡ impulso' : ''}</span>
+            <span class="block text-[11px] theme-text-muted">${new Date(g.createdAt).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' })}${g.fijoId ? ' · 🔁 fijo' : ''}${FinanzasCore.CUENTAS[g.cuenta] ? ` · ${FinanzasCore.ICONOS_CUENTA[g.cuenta]} ${FinanzasCore.CUENTAS[g.cuenta]}` : ''}${g.impulse ? ' · ⚡ impulso' : ''}</span>
           </button>
           <span class="font-mono text-sm shrink-0">${dinero(g.amount)}</span>
           <button type="button" data-on-click="${accion('marcarImpulso', g.id, !g.impulse)}" aria-pressed="${String(!!g.impulse)}" class="${boton} ${g.impulse ? 'bg-amber-500/15 text-amber-300' : 'theme-text-muted'}" title="${g.impulse ? 'Fue necesidad' : 'Fue un impulso'}" aria-label="Marcar como impulso: ${g.note}">⚡</button>
@@ -933,6 +1046,16 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
             <span class="block text-[10px] mt-0.5 truncate">${c === 'ingreso' ? 'Ingreso' : c === 'transporte' ? 'Transp.' : FinanzasCore.NOMBRES[c]}</span>
           </button>`)}
       </div>`;
+
+    // Cuentas simples: solo si la persona las encendió en Ajustes. Queda elegida la última usada.
+    const cuentaElegida = ajustes.cuentas ? this.cuentaElegidaFinanzas() : null;
+    const chipsCuentas = ajustes.cuentas && catElegida !== 'ingreso' ? html`
+      <div class="flex gap-1 flex-wrap items-center" role="group" aria-label="Con qué pagas">
+        <span class="text-[11px] theme-text-muted pr-1">Pago con</span>
+        ${['efectivo', 'debito', 'credito', 'transferencia'].map(c => html`
+          <button type="button" data-on-click="${accion('elegirCuentaGasto', c)}" aria-pressed="${String(cuentaElegida === c)}" class="min-h-[44px] px-2.5 rounded-xl border text-xs ${cuentaElegida === c ? 'border-emerald-500 bg-emerald-500/10' : 'theme-border'}">${FinanzasCore.ICONOS_CUENTA[c]} ${FinanzasCore.CUENTAS[c]}</button>`)}
+      </div>` : '';
+    const cuentasMes = FinanzasCore.porCuenta(mes.gastos);
 
     // Pagos fijos y suscripciones: qué hay, cuánto suman y cuándo toca cada uno
     const fe = fijoEditando ? fijoEditando.fijo : null;
@@ -1033,6 +1156,7 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
             <button type="submit" class="min-h-[44px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold">Apuntar</button>
           </form>
           ${chips}
+          ${chipsCuentas}
         </div>
         ${bloquePorPagar}
         <div class="grid grid-cols-2 gap-2.5">
@@ -1054,6 +1178,7 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
           ${mes.ingresos ? html`<p class="text-xs text-center theme-text-muted">💰 Ingresos ${dinero(mes.ingresos)} · Gastos ${dinero(mes.total)} · <span class="font-semibold">Saldo ${conSigno(mes.saldo)}</span></p>` : ''}
           ${desplazamiento < -1 ? html`<button type="button" data-on-click="${accion('volverMesActualFinanzas')}" class="w-full min-h-[44px] rounded-xl border theme-border text-xs">Volver a este mes</button>` : ''}
           ${barras(filasCategorias)}
+          ${cuentasMes.length ? html`<p class="text-xs text-center theme-text-muted" aria-label="Gasto del mes por cuenta">${cuentasMes.map(c => `${FinanzasCore.ICONOS_CUENTA[c.cuenta]} ${FinanzasCore.CUENTAS[c.cuenta]} ${dinero(c.total)}`).join(' · ')}</p>` : ''}
           ${filtro ? html`<button type="button" data-on-click="${accion('filtrarCategoriaGastos', filtro)}" class="min-h-[44px] px-3 rounded-xl border theme-border text-xs">${FinanzasCore.ICONOS[filtro]} Solo ${FinanzasCore.NOMBRES[filtro]} · ver todas ✕</button>` : ''}
           ${listaMes.length ? html`<div class="space-y-1.5">${listaMes.map(fila)}</div>`
             : html`<p class="p-4 rounded-2xl theme-card-subtle border theme-border text-sm theme-text-muted">Nada apuntado en ${mes.nombre}${filtro ? ` en ${FinanzasCore.NOMBRES[filtro]}` : ''}.</p>`}`
@@ -1081,6 +1206,10 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
                     <input type="text" inputmode="decimal" value="${ajustes.presupuestos[c] ? String(ajustes.presupuestos[c]) : ''}" placeholder="—" data-on-change="${accion('setPresupuestoFinanzas', c, '$value')}" aria-label="Presupuesto del mes para ${FinanzasCore.NOMBRES[c]}" class="w-24 min-h-[44px] px-2 rounded-xl bg-transparent border theme-border font-mono" /></label>`)}
               </div>
             </div>
+            <label class="flex items-start justify-between gap-3">
+              <span>Apuntar con qué pago<span class="block text-[11px] theme-text-muted">Opcional. Una fila «efectivo · débito · crédito · transferencia» bajo el campo, con la última elegida. Solo como etiqueta: sin saldos. Escribir «con débito» funciona siempre.</span></span>
+              <input type="checkbox" ${ajustes.cuentas ? raw('checked') : ''} data-on-change="${accion('setAjusteFinanzas', 'cuentas', '$checked')}" aria-label="Apuntar con qué pago" class="w-5 h-5 mt-1 shrink-0 accent-emerald-500" />
+            </label>
             <label class="flex items-center justify-between gap-3">
               <span>Preguntar «¿impulso o necesidad?» desde</span>
               <input type="number" min="1" step="1" inputmode="numeric" value="${String(ajustes.gastoAlto || FinanzasCore.umbralPorDefecto(ajustes.moneda))}" data-on-change="${accion('setAjusteFinanzas', 'gastoAlto', '$value')}" aria-label="Importe a partir del cual preguntar" class="w-28 min-h-[44px] px-2 rounded-xl bg-transparent border theme-border font-mono" />
@@ -1095,10 +1224,30 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
       </div>`;
   },
 
+  // El documento de ajustes con todo lo actual (para cambiar una sola clave sin perder las demás)
+  docAjustesFinanzas(actual = this.finanzasAjustes()) {
+    return { id: FinanzasCore.AJUSTES_ID, tipo: 'ajustes', moneda: actual.moneda, gastoAlto: actual.gastoAlto, gastosNexus: actual.gastosNexus, tope: actual.tope, presupuestos: actual.presupuestos, cuentas: actual.cuentas === true };
+  },
+
+  // Cuenta elegida para el próximo gasto: la que tocó la persona o, si no, la del último gasto con cuenta
+  cuentaElegidaFinanzas() {
+    if (this._finCuenta === '') return null;
+    return FinanzasCore.CUENTA_IDS.includes(this._finCuenta) ? this._finCuenta : FinanzasCore.ultimaCuenta(this.modVivos('expenses'));
+  },
+
+  elegirCuentaGasto(cuenta) {
+    const campo = /** @type {HTMLInputElement|null} */ (document.getElementById('gasto-texto'));
+    const escrito = campo ? campo.value : '';
+    this._finCuenta = this.cuentaElegidaFinanzas() === cuenta ? '' : cuenta;
+    this.render();
+    const nuevo = /** @type {HTMLInputElement|null} */ (document.getElementById('gasto-texto'));
+    if (nuevo) { nuevo.value = escrito; nuevo.focus(); }
+  },
+
   // Guarda los ajustes como documento sincronizado (colección «finance»)
   setAjusteFinanzas(clave, valor) {
     const actual = this.finanzasAjustes();
-    const doc = { id: FinanzasCore.AJUSTES_ID, tipo: 'ajustes', moneda: actual.moneda, gastoAlto: actual.gastoAlto, gastosNexus: actual.gastosNexus, tope: actual.tope, presupuestos: actual.presupuestos };
+    const doc = this.docAjustesFinanzas(actual);
     if (clave === 'moneda') doc.moneda = FinanzasCore.setMoneda(valor);
     else if (clave === 'gastoAlto') {
       const n = Math.round(Number(valor));
@@ -1107,6 +1256,7 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
       doc.tope = String(valor || '').trim() ? FinanzasCore.soloImporte(valor) : null;
       if (String(valor || '').trim() && !doc.tope) { this.showToast('Ese tope no vale. Escribe solo el número, p. ej. 8000.'); this.render(); return; }
     } else if (clave === 'gastosNexus') doc.gastosNexus = valor === true;
+    else if (clave === 'cuentas') doc.cuentas = valor === true;
     else return;
     this.modGuardar('finance', doc);
     this.render();
@@ -1124,7 +1274,7 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
       if (!n) { this.showToast('Ese presupuesto no vale. Escribe solo el número, p. ej. 3000.'); this.render(); return; }
       presupuestos[categoria] = n;
     }
-    this.modGuardar('finance', { id: FinanzasCore.AJUSTES_ID, tipo: 'ajustes', moneda: actual.moneda, gastoAlto: actual.gastoAlto, gastosNexus: actual.gastosNexus, tope: actual.tope, presupuestos });
+    this.modGuardar('finance', { ...this.docAjustesFinanzas(actual), presupuestos });
     this.render();
   },
 
@@ -1213,6 +1363,11 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
       this.showToast(cat || this._finCat === 'ingreso' ? 'No veo el importe. Escribe solo el número, p. ej. 65 o 45+20.' : 'No veo el importe. Prueba «café 65» o «gasté 200 en super».');
       return;
     }
+    // Con «Apuntar con qué pago» encendido, la cuenta elegida (si el texto no dice otra)
+    if (!datos.ingreso && !datos.cuenta && this.finanzasAjustes().cuentas) {
+      const cuenta = this.cuentaElegidaFinanzas();
+      if (cuenta) datos = { ...datos, cuenta };
+    }
     this._finMes = 0;
     this._finCat = null;
     this.apuntarGasto(datos);
@@ -1260,7 +1415,7 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
     if (!gasto) { this.cancelarEdicionGasto(); return; }
     const valor = campo => /** @type {HTMLInputElement|null} */ (document.getElementById(campo))?.value;
     // El importe admite miles con punto o coma y la calculadora («1.200», «45+20»)
-    const editado = FinanzasCore.editar(gasto, { note: valor('gasto-ed-nota'), amount: String(valor('gasto-ed-importe') ?? ''), category: valor('gasto-ed-cat'), dia: valor('gasto-ed-dia') });
+    const editado = FinanzasCore.editar(gasto, { note: valor('gasto-ed-nota'), amount: String(valor('gasto-ed-importe') ?? ''), category: valor('gasto-ed-cat'), dia: valor('gasto-ed-dia'), cuenta: valor('gasto-ed-cuenta') });
     if (!editado) {
       this.showToast('Ese importe no vale. Escribe solo el número, p. ej. 65 o 1,200.50.');
       return;

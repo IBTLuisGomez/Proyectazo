@@ -111,7 +111,8 @@ test('Ctrl+K guarda un gasto y un aviso, y Deshacer quita los dos', () => {
   a.previsualizarCaptura(els['captura-universal-texto'].value);
   a.guardarCapturaUniversal();
   assert.equal(a.gastos.length, 1);
-  assert.equal(a.gastos[0].note, 'gas (débito)');
+  assert.equal(a.gastos[0].note, 'gas');
+  assert.equal(a.gastos[0].cuenta, 'debito');
   assert.equal(a.state.pensadero.length, 1);
   assert.equal(a.state.pensadero[0].content, 'Comprar filtros');
   assert.ok(a.state.pensadero[0].dueAt);
