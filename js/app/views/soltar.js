@@ -526,7 +526,10 @@ defineAppMethods({
           body: JSON.stringify({
           id: newItem.id, content: cleanText, category: cat,
           amount: newItem.amount != null ? String(newItem.amount) : null,
-          contactName: newItem.contactName
+          contactName: newItem.contactName,
+          // Sin esto, los demás dispositivos no veían el ⏰ ni lo congelado en «Luego»
+          dueAt: newItem.dueAt, hibernatedUntil: newItem.hibernatedUntil, source: newItem.source,
+          cognitiveWeight: newItem.cognitiveWeight, module: newItem.module
         })
         }).then(async r => {
           if (r.ok) {

@@ -293,6 +293,116 @@ const FinanzasCore = (() => {
 
   const esIngreso = g => !!g && g.ingreso === true;
 
+  // ---- Preguntas sobre el dinero («¿cuánto gasté esta semana?»), para Nexus sin IA o sin permiso ----
+  // Se calculan en el dispositivo: los importes no salen de él.
+  const PERIODOS = {
+    hoy: 'hoy', ayer: 'ayer', semana: 'esta semana', semana_pasada: 'la semana pasada', mes: 'este mes', mes_pasado: 'el mes pasado'
+  };
+  const PERIODO_TEXTO = [
+    [/\b(?:la\s+)?semana\s+pasada\b/i, 'semana_pasada'],
+    [/\b(?:el\s+)?mes\s+pasado\b/i, 'mes_pasado'],
+    [/\b(?:est[ae]|la|en\s+la|en\s+esta|en\s+lo\s+que\s+va\s+de(?:\s+la)?)\s*semana\b|\bsemanal(?:es)?\b/i, 'semana'],
+    [/\b(?:este|el|en\s+el|en\s+este|en\s+lo\s+que\s+va\s+del?)\s*mes\b|\bmensual(?:es)?\b/i, 'mes'],
+    [/\b(?:antier|anteayer)\b/i, null],
+    [/\bayer\b/i, 'ayer'],
+    [/\bhoy\b/i, 'hoy']
+  ];
+  // «cuánto gasté…», «cuánto llevo gastado», «cuánto me gasté en comida», «cuánto cobré este mes»,
+  // «mis gastos de la semana», «gastos de hoy», «total del mes»
+  const FIN = '(?![a-záéíóúüñ])';
+  const PREGUNTA_GASTO = new RegExp(`\\bcu[aá]nto${FIN}[^?]*?\\b(?:gast[a-záéíóúüñ]*|pagu[eé]|he\\s+pagado|compr[eé]|sal(?:i[oó]|ido))${FIN}|^(?:dime\\s+|ver\\s+|mu[eé]strame\\s+|y\\s+)?(?:mis\\s+|los\\s+)?gastos\\s+(?:de|del|esta|este|en)${FIN}|^(?:dime\\s+(?:el\\s+)?)?total\\s+(?:de\\s+gastos|gastado)${FIN}`, 'i');
+  const PREGUNTA_INGRESO = new RegExp(`\\bcu[aá]nto${FIN}[^?]*?\\b(?:cobr[eé]|he\\s+cobrado|ingres[a-záéíóúüñ]*|gan[eé]|he\\s+ganado|me\\s+pagaron|entr[oó])${FIN}|^(?:mis\\s+|los\\s+)?ingresos\\s+(?:de|del|esta|este)${FIN}`, 'i');
+  const PREGUNTA_SALDO = /\b(?:saldo|balance|cu[aá]nto\s+me\s+queda)\b/i;
+
+  // Texto → { periodo, filtro, ingresos, saldo } o null si no es una pregunta de dinero
+  function consulta(texto) {
+    const t = String(texto || '').trim().replace(/[¿?¡!.]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!t || t.length > 140) return null;
+    const ingresos = PREGUNTA_INGRESO.test(t);
+    const saldo = !ingresos && PREGUNTA_SALDO.test(t) && /\b(?:mes|saldo|balance|queda)\b/i.test(t);
+    if (!ingresos && !saldo && !PREGUNTA_GASTO.test(t)) return null;
+    let periodo = null;
+    let resto = t;
+    for (const [re, id] of PERIODO_TEXTO) {
+      const m = re.exec(resto);
+      if (!m) continue;
+      if (id === null) return null; // «antier» no tiene periodo propio: mejor que lo responda la ficha
+      periodo = id;
+      resto = (resto.slice(0, m.index) + ' ' + resto.slice(m.index + m[0].length)).replace(/\s+/g, ' ').trim();
+      break;
+    }
+    // «en comida», «de transporte», «en café»: la categoría o lo que diga la nota
+    const f = /\b(?:en|de|por)\s+(?!(?:lo|la|el|los|las|mi|mis|gastos?|dinero)\b)([a-záéíóúüñ][a-záéíóúüñ ]{1,30}?)\s*$/i.exec(resto);
+    const filtro = f && !ingresos && !saldo ? f[1].trim().toLowerCase() : null;
+    return { periodo: periodo || 'mes', filtro, ingresos, saldo };
+  }
+
+  // [desde, hasta) del periodo en hora local
+  function rangoPeriodo(periodo, ahoraMs) {
+    const dia = new Date(ahoraMs);
+    dia.setHours(0, 0, 0, 0);
+    const hoy = dia.getTime();
+    const ayer = new Date(dia.getFullYear(), dia.getMonth(), dia.getDate() - 1).getTime();
+    const semana = inicioSemana(ahoraMs);
+    switch (periodo) {
+      case 'hoy': return [hoy, Infinity];
+      case 'ayer': return [ayer, hoy];
+      case 'semana_pasada': return [inicioSemana(semana - 1), semana];
+      case 'mes_pasado': return [inicioMes(ahoraMs, -1), inicioMes(ahoraMs)];
+      case 'semana': return [semana, Infinity];
+      default: return [inicioMes(ahoraMs), Infinity];
+    }
+  }
+
+  // Lo que coincide con el filtro: el nombre de una categoría («comida»), una palabra que la delata («café»)
+  // o un trozo de la nota («netflix»)
+  function coincide(g, filtro) {
+    if (!filtro) return true;
+    const porNombre = CATEGORIA_IDS.find(id => id === filtro || NOMBRES[id].toLowerCase() === filtro);
+    if (porNombre) return (g.category || 'otros') === porNombre;
+    const cat = categoria(filtro);
+    if (cat !== 'otros' && (g.category || 'otros') === cat) return true;
+    return String(g.note || '').toLowerCase().includes(filtro);
+  }
+
+  // Respuesta a consulta(): { total, n, ingresos, saldo, etiqueta, mayores: [{ note, amount }] }
+  function resumenPeriodo(gastos, ahoraMs, pregunta = {}) {
+    const periodo = PERIODOS[pregunta.periodo] ? pregunta.periodo : 'mes';
+    const [desde, hasta] = rangoPeriodo(periodo, ahoraMs);
+    let total = 0;
+    let entradas = 0;
+    let n = 0;
+    const lista = [];
+    for (const g of gastos || []) {
+      const amount = centavos(importe(g));
+      if (!g || g.deleted || !amount) continue;
+      const at = tiempo(g.createdAt);
+      if (at < desde || at >= hasta || at > ahoraMs) continue;
+      if (esIngreso(g)) { entradas += amount; continue; }
+      if (!coincide(g, pregunta.filtro)) continue;
+      total += amount;
+      n++;
+      lista.push(g);
+    }
+    const mayores = lista.sort((a, b) => importe(b) - importe(a)).slice(0, 3).map(g => ({ note: g.note, amount: importe(g) }));
+    return {
+      periodo, etiqueta: PERIODOS[periodo], total: deCentavos(total), n, ingresos: deCentavos(entradas),
+      saldo: deCentavos(entradas - total), mayores
+    };
+  }
+
+  // Frase para la persona (sin juicios, sin rojo)
+  function fraseResumen(r, pregunta = {}) {
+    if (pregunta.ingresos) return r.ingresos ? `Ingresos de ${r.etiqueta}: ${dinero(r.ingresos)}.` : `No hay ingresos apuntados ${r.etiqueta}.`;
+    if (pregunta.saldo) return `${r.etiqueta.charAt(0).toUpperCase() + r.etiqueta.slice(1)}: entraron ${dinero(r.ingresos)} y salieron ${dinero(r.total)}. Saldo: ${r.saldo < 0 ? '-' : ''}${dinero(Math.abs(r.saldo))}.`;
+    const que = pregunta.filtro ? ` en ${pregunta.filtro}` : '';
+    const cuando = r.etiqueta;
+    if (!r.n) return `No hay gastos${que} apuntados ${cuando}.`;
+    const mayores = r.n > 1 ? ` Los más altos: ${r.mayores.map(m => `${m.note} ${dinero(m.amount)}`).join(', ')}.` : '';
+    return `${cuando.charAt(0).toUpperCase() + cuando.slice(1)} llevas ${dinero(r.total)}${que} (${r.n} ${r.n === 1 ? 'gasto' : 'gastos'}).${mayores}`;
+  }
+
+
   // Un mes completo (0 = el actual, -1 = el anterior…): sus gastos de más nuevo a más viejo, total y categorías.
   // movimientos: gastos e ingresos juntos (para la lista); ingresos y saldo aparte.
   function delMes(gastos, ahoraMs, desplazamiento = 0) {
@@ -638,7 +748,7 @@ const FinanzasCore = (() => {
   return {
     UMBRAL_ALTO, UMBRALES, ICONOS, NOMBRES, CATEGORIA_IDS, MONEDAS, NOMBRES_MONEDA, AJUSTES_ID, interpretar, soloImporte, leerNumero, calcular,
     categoria, crear, editar, esIngreso, claveDia, esAlto, umbralPorDefecto, totales, delMes, comparacion, mayores, recientes, dinero, importe,
-    setMoneda, getMoneda, inicioSemana, inicioMes, ajustes, tope, cruceDeTope, crearFijo, fijosVivos, fijosPendientes, proximosFijos, cobroPasadoDelMes,
+    setMoneda, getMoneda, inicioSemana, inicioMes, ajustes, consulta, resumenPeriodo, fraseResumen, PERIODOS, tope, cruceDeTope, crearFijo, fijosVivos, fijosPendientes, proximosFijos, cobroPasadoDelMes,
     CADAS, AVISO_DIAS, PREFIJO_AVISO, mesDeCobro, cobroEn, porPagar, pagoDeFijo, resumenFijos, avisosPagos, describirFijo, claveMes,
     presupuestosDelMes, gastadoEnCategoria, analisis, limpiarPresupuestos
   };
