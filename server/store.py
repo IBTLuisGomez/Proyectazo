@@ -38,7 +38,7 @@ TASK_TEXT_MAX = {"title": 500, "notes": 20_000, "codeSnippet": 50_000, "originTh
                  "link": 2000, "waitingFor": 120}
 STEPS_MAX, STEP_TEXT_MAX = 12, 140
 # Campos de la tarea que se pueden vaciar: un null del cliente los quita (antes se ignoraba y volvía el valor viejo)
-TASK_CLEARABLE = ("notes", "dueAt", "codeSnippet", "link", "waitingFor", "followUpAt", "repeat", "doneAt")
+TASK_CLEARABLE = ("notes", "dueAt", "deadline", "codeSnippet", "link", "waitingFor", "followUpAt", "repeat", "doneAt")
 TASK_REPEATS = {"diaria", "semanal", "mensual"}
 _LINK_RE = re.compile(r"^https?://[^\s<>\"']+$", re.IGNORECASE)
 

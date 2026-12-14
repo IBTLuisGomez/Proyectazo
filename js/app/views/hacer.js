@@ -239,6 +239,11 @@ defineAppMethods({
     const finHoy = typeof this.endOfToday === 'function' ? this.endOfToday() : new Date().setHours(23, 59, 59, 999);
     const chips = [];
     if (t.dueAt) chips.push(`<span class="text-[11px] px-1.5 rounded-full ${this.isDueTodayOrBefore(t.dueAt) ? 'bg-amber-500/15 text-amber-300' : 'theme-card-subtle theme-text-muted'}">📅 ${esc(this.formatDue(t.dueAt))}</span>`);
+    const limite = t.column !== 'victorias' ? ProyectosCore.textoLimite(t.deadline) : null;
+    if (limite) {
+      const color = limite.nivel === 'pasada' ? 'bg-rose-500/15 text-rose-300' : limite.nivel === 'normal' ? 'theme-card-subtle theme-text-muted' : 'bg-amber-500/15 text-amber-300';
+      chips.push(`<span class="text-[11px] px-1.5 rounded-full ${color}" title="Fecha límite">⏳ ${esc(limite.texto)}</span>`);
+    }
     if (t.repeat && ProyectosCore.REPETICIONES[t.repeat]) chips.push(`<span class="text-[11px] px-1.5 rounded-full theme-card-subtle theme-text-muted" title="Al terminarla se prepara la siguiente">🔁 ${esc(ProyectosCore.REPETICIONES[t.repeat])}</span>`);
     if (t.column === 'esperando' && (t.waitingFor || t.followUpAt)) {
       const toca = ProyectosCore.tocaPreguntar(t, finHoy);
@@ -468,16 +473,15 @@ defineAppMethods({
     const quien = String(document.getElementById('esperando-quien')?.value || '').trim().slice(0, 120);
     this.cerrarHoja('hoja-esperando');
     if (!t) return;
+    const antes = { ...t };
     t.waitingFor = quien || null;
     t.followUpAt = ProyectosCore.seguimientoEnDias(dias);
     if (t.column !== 'esperando') t.column = 'esperando';
     t.updatedAt = new Date().toISOString();
     this.saveState();
     this.enviarTarea(t, { column: 'esperando', waitingFor: t.waitingFor, followUpAt: t.followUpAt });
-    // El aviso push del día de seguimiento reutiliza el de las fechas (js/app/features/correo-push.js)
-    if (t.followUpAt && this.backendAvailable && typeof this.scheduleBackgroundPush === 'function') {
-      this.scheduleBackgroundPush(t.id, `Preguntar${quien ? ' a ' + quien : ''}: ${t.title}`, t.followUpAt).catch(() => {});
-    }
+    // El aviso del día de seguimiento va con los demás avisos de la tarea (js/app/features/correo-push.js)
+    if (typeof this.sincronizarAvisosTarea === 'function') this.sincronizarAvisosTarea(antes, t);
     this.render();
     if (t.followUpAt) this.showToast(`🔔 Te lo recuerdo ${this.formatDue(t.followUpAt)}`);
   },

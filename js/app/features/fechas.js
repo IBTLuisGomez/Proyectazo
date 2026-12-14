@@ -49,9 +49,18 @@ defineAppMethods({
     for (const p of (this.state.projects || [])) {
       if (p.inBaul) continue;
       for (const t of (p.tasks || [])) {
-        if (!t.dueAt || t.column === 'victorias') continue;
-        const at = new Date(t.dueAt).getTime();
-        if (at <= limit) items.push({ kind: 'task', id: t.id, projectId: p.id, title: t.title, at, where: `${p.emoji || '🎯'} ${p.name}` });
+        if (t.column === 'victorias') continue;
+        const at = t.dueAt ? new Date(t.dueAt).getTime() : NaN;
+        if (at <= limit) {
+          items.push({ kind: 'task', id: t.id, projectId: p.id, title: t.title, at, where: `${p.emoji || '🎯'} ${p.name}` });
+          continue;
+        }
+        // Fecha límite hoy o ya pasada: también sale, aunque «Para cuándo» sea otro día o no tenga
+        const dias = ProyectosCore.diasHastaLimite(t.deadline);
+        if (dias !== null && dias <= 0) {
+          const [y, m, d] = ProyectosCore.limpiarLimite(t.deadline).split('-').map(Number);
+          items.push({ kind: 'task', id: t.id, projectId: p.id, title: t.title, at: new Date(y, m - 1, d, 23, 59).getTime(), limite: ProyectosCore.textoLimite(t.deadline).texto, where: `${p.emoji || '🎯'} ${p.name}` });
+        }
       }
     }
     for (const n of (this.state.pensadero || [])) {
@@ -70,11 +79,11 @@ defineAppMethods({
       <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl theme-card-subtle border theme-border">
         <div class="min-w-0">
           <p class="font-semibold text-sm truncate">${this.escapeHtml(it.title)}</p>
-          <p class="text-xs theme-text-muted">${this.escapeHtml(it.where)} · ${this.formatDue(new Date(it.at).toISOString())}</p>
+          <p class="text-xs theme-text-muted">${this.escapeHtml(it.where)} · ${it.limite ? `⏳ ${this.escapeHtml(it.limite)}` : this.formatDue(new Date(it.at).toISOString())}</p>
         </div>
         <div class="flex gap-1.5 shrink-0">
           <button type="button" data-on-click="${accion('completeDueItem', it.kind, it.id, it.projectId || '')}" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">✓ Hecho</button>
-          <button type="button" data-on-click="${accion('snoozeDueItem', it.kind, it.id, it.projectId || '')}" class="px-2.5 py-1.5 rounded-lg theme-card border theme-border text-xs font-semibold" title="Moverlo a mañana a las 9:00" aria-label="Moverlo a mañana a las 9:00">Mañana</button>
+          ${it.limite ? '' : `<button type="button" data-on-click="${accion('snoozeDueItem', it.kind, it.id, it.projectId || '')}" class="px-2.5 py-1.5 rounded-lg theme-card border theme-border text-xs font-semibold" title="Moverlo a mañana a las 9:00" aria-label="Moverlo a mañana a las 9:00">Mañana</button>`}
         </div>
       </div>`;
     const today = items.filter(i => i.at >= startToday.getTime());
@@ -119,6 +128,7 @@ defineAppMethods({
   snoozeDueItem(kind, id, projectId) {
     const target = this.findDueTarget(kind, id, projectId);
     if (!target) return;
+    const antes = { ...target, title: target.title || target.content };
     const d = new Date();
     d.setDate(d.getDate() + 1);
     d.setHours(9, 0, 0, 0);
@@ -130,7 +140,7 @@ defineAppMethods({
     }
     this.saveState();
     this.render();
-    if (this.backendAvailable) this.scheduleBackgroundPush(id, target.title || target.content, target.dueAt).catch(() => {});
+    this.sincronizarAvisosTarea(antes, { ...target, title: target.title || target.content });
     this.showToast('🌅 Para mañana a las 9:00.');
   }
 });

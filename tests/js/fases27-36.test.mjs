@@ -16,7 +16,7 @@ const AHORA = new Date(2026, 10, 27, 12, 0, 0).getTime();
 const T = n => `2026-01-01T${10 + n}:00:00.000Z`;
 
 let els = {};
-const document = { getElementById: id => els[id] || null, querySelectorAll: () => [] };
+const document = { getElementById: id => els[id] || null, querySelectorAll: sel => (String(sel).includes('habito-hora') ? els.__horas || [] : []) };
 const methods = {};
 const llamadas = [];
 const fetchFalso = async (url, o) => { llamadas.push([url, JSON.parse(o.body)]); return { ok: true }; };
@@ -34,6 +34,7 @@ function app(extra = {}) {
   }, extra);
 }
 const valor = (id, value, checked = false) => { els[id] = { value, checked, focus() {} }; };
+const horas = (...lista) => { els.__horas = lista.map(value => ({ value })); };
 
 test('editar un hábito conserva lo marcado y la fecha de creación', () => {
   const h = HabitosCore.marcar(HabitosCore.crear({ name: 'Agua', days: [1] }, T(0)), '2026-11-26', true, new Date(AHORA).toISOString());
@@ -47,13 +48,14 @@ test('editar un hábito conserva lo marcado y la fecha de creación', () => {
 
 test('formulario: editar guarda sobre el mismo documento y la medicación exige hora', () => {
   const a = app();
-  valor('habito-nombre', 'Pastilla'); valor('habito-emoji', '💊'); valor('habito-hora', ''); valor('habito-med', '', true);
+  valor('habito-nombre', 'Pastilla'); valor('habito-emoji', '💊'); horas(''); valor('habito-med', '', true);
   a.crearHabito();
   assert.equal(a.modVivos('habits').length, 0);
   assert.match(a.toasts.at(-1).m, /hora/);
-  valor('habito-hora', '09:00');
+  horas('09:00');
   a.crearHabito();
   const [h] = a.modVivos('habits');
+  assert.equal(h.discreet, true, 'la medicación es discreta por defecto aunque no exista la casilla');
   a.editarHabito(h.id);
   const panel = { innerHTML: '' };
   a.renderViewHabitos(panel);
