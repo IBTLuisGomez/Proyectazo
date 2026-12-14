@@ -50,4 +50,16 @@ Si deseas compilar un instalador ejecutable (`.exe` para Windows):
 - Cerrar la ventana **no cierra Nexus**: queda en la bandeja del sistema (junto al reloj) para que el atajo `Ctrl+Shift+Espacio` siga funcionando. Para salir del todo: clic derecho en el icono → **Salir**.
 - En el mismo menú, **Abrir al iniciar sesión** arranca Nexus con Windows (o macOS) directamente en la bandeja.
 - Los enlaces externos se abren en tu navegador, nunca dentro de la ventana de Nexus.
+## Dónde está tu servidor
+
+La primera vez, Nexus pregunta **«¿Dónde está tu Nexus?»** (se puede cambiar después: icono de la bandeja → **Cambiar servidor…**):
+
+- **En este equipo**: la app arranca `python -m server` solo para este PC (`NEXUS_HOST=127.0.0.1`, puerto 8081) y sirve la web en `http://127.0.0.1:47321`, reenviando `/api` y `/nexus` al servidor como hace nginx. Mismo origen: sin problemas de CORS, con CSP y con service worker. La primera vez, Nexus enseña el usuario inicial y su contraseña temporal en una ventana (antes se perdía en la consola).
+- **En otro sitio**: la ventana abre directamente tu servidor de casa o de internet (`https://…` recomendado).
+
+Si Python no está o le faltan paquetes, Nexus avisa y sigue funcionando con lo guardado en el equipo.
+Antes la web se abría desde `file://`, que el servidor rechazaba por CORS (`Origin: null`). Lo guardado entonces en la ventana se copia una vez al origen nuevo (sin la sesión).
+
+> `iniciar_escritorio.bat` sigue abriendo `file://`, así que no puede iniciar sesión en el servidor local. Para uso diario, usa la app Electron o la PWA instalada desde tu servidor.
+
 - El instalador (`npm run dist`) incluye la web y el servidor en `resources/nexus`. El servidor necesita **Python** instalado con `server/requirements.txt`; sus datos se guardan en la carpeta de usuario de la app (en Windows, `%APPDATA%\FocusFlow OS` si ya existía, o `%APPDATA%\Nexus`).

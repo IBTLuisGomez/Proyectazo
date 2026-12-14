@@ -24,7 +24,36 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-class NexusNativeBridge(private val context: Context) {
+/**
+ * Puente web → nativo (window.NexusNative).
+ * [permitido]: true solo si la página principal es la del servidor configurado. El WebView expone el puente a
+ * cualquier página que cargue; si alguna vez fuera otra (o un JS inyectado en una Wi-Fi sin HTTPS), lo que toca
+ * datos o archivos no hace nada.
+ * [alCambiarServidor]: abre «¿Dónde está tu Nexus?» desde Ajustes de la web.
+ */
+class NexusNativeBridge(
+    private val context: Context,
+    private val permitido: () -> Boolean = { true },
+    private val alCambiarServidor: () -> Unit = {}
+) {
+
+    companion object {
+        // Lo que exporta la web (Agenda, búsqueda, lienzo, copias). Nada ejecutable (.apk, .bat…)
+        val EXTENSIONES_DESCARGA = setOf("ics", "md", "txt", "json", "csv", "png", "jpg", "jpeg", "webp", "pdf", "zip", "svg")
+
+        /** Extensión permitida para un archivo descargado, o null. */
+        fun extensionPermitida(nombre: String, mime: String): String? {
+            val ext = nombre.substringAfterLast('.', "").lowercase(Locale.ROOT)
+            if (ext.isNotEmpty() && nombre.contains('.')) return ext.takeIf { it in EXTENSIONES_DESCARGA }
+            val porMime = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
+                ?: when (mime) {
+                    "text/markdown" -> "md"
+                    "text/calendar" -> "ics"
+                    else -> null
+                }
+            return porMime?.lowercase(Locale.ROOT)?.takeIf { it in EXTENSIONES_DESCARGA }
+        }
+    }
 
     // Los métodos @JavascriptInterface corren en un hilo del WebView: los avisos van al hilo principal
     private val main = Handler(Looper.getMainLooper())
@@ -64,6 +93,7 @@ class NexusNativeBridge(private val context: Context) {
      */
     @JavascriptInterface
     fun saveDownload(name: String, mime: String, base64: String) {
+        if (!permitido()) return
         if (base64.isBlank()) {
             avisar(context.getString(R.string.descarga_fallo))
             return
@@ -71,7 +101,10 @@ class NexusNativeBridge(private val context: Context) {
         try {
             val bytes = Base64.decode(base64, Base64.DEFAULT)
             val tipo = mime.substringBefore(';').trim().ifBlank { "application/octet-stream" }
-            val nombre = nombreSeguro(name, tipo)
+            val nombre = nombreSeguro(name, tipo) ?: run {
+                avisar(context.getString(R.string.descarga_tipo_no_permitido))
+                return
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val valores = ContentValues().apply {
                     put(MediaStore.MediaColumns.DISPLAY_NAME, nombre)
@@ -94,15 +127,14 @@ class NexusNativeBridge(private val context: Context) {
         }
     }
 
-    private fun nombreSeguro(name: String, mime: String): String {
+    /** Nombre limpio con una extensión permitida; null si el tipo no se puede guardar. */
+    private fun nombreSeguro(name: String, mime: String): String? {
         val limpio = name.filter { it.isLetterOrDigit() || it in "-_. " }.trim().trimStart('.').take(80)
-        if (limpio.isNotEmpty()) return limpio
-        val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
-            ?: when (mime) {
-                "text/markdown" -> "md"
-                "text/calendar" -> "ics"
-                else -> "bin"
-            }
+        val ext = extensionPermitida(limpio, mime) ?: extensionPermitida("", mime) ?: return null
+        if (limpio.isNotEmpty()) {
+            val base = if (limpio.contains('.')) limpio.substringBeforeLast('.') else limpio
+            if (base.isNotBlank()) return "$base.$ext"
+        }
         val fecha = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
         return "nexus-$fecha.$ext"
     }
@@ -110,11 +142,18 @@ class NexusNativeBridge(private val context: Context) {
     @JavascriptInterface
     fun isNativeApp(): Boolean = true
 
+    /** Ajustes → Este dispositivo → «Cambiar servidor». */
+    @JavascriptInterface
+    fun cambiarServidor() {
+        if (permitido()) alCambiarServidor()
+    }
+
     // ---------------- Listas de pendientes: enlace con los widgets (js/app/views/notas.js) ----------------
 
     /** La app web entrega sus listas cada vez que cambian; los widgets se repintan con ellas. */
     @JavascriptInterface
     fun publishNotas(json: String) {
+        if (!permitido()) return
         NotasStore.setNotas(context, json)
         NotasWidgets.refreshAll(context)
     }
@@ -122,12 +161,14 @@ class NexusNativeBridge(private val context: Context) {
     /** Lo que propone la pantalla Ahora (JSON), para el widget «Ahora». */
     @JavascriptInterface
     fun publishAhora(json: String) {
+        if (!permitido()) return
         com.nexus.orb.notas.AhoraWidget.guardar(context, json)
     }
 
     /** Módulo Hábitos para su widget: {"activo": bool, "habits": [documentos]}. */
     @JavascriptInterface
     fun publishHabitos(json: String) {
+        if (!permitido()) return
         com.nexus.orb.notas.ModulosStore.publicarHabitos(context, json)
         com.nexus.orb.notas.ModulosWidgets.refrescarHabitos(context)
     }
@@ -135,6 +176,7 @@ class NexusNativeBridge(private val context: Context) {
     /** Módulo Agenda para el widget «Lo próximo»: {"activo": bool, "events": [próximos eventos]}. */
     @JavascriptInterface
     fun publishAgenda(json: String) {
+        if (!permitido()) return
         com.nexus.orb.notas.ModulosStore.publicarAgenda(context, json)
         com.nexus.orb.notas.ModulosWidgets.refrescarAgenda(context)
     }
@@ -142,6 +184,7 @@ class NexusNativeBridge(private val context: Context) {
     /** Dirección de la API y sesión, para que el widget pueda sincronizar con la app cerrada. Vacío = sin sesión. */
     @JavascriptInterface
     fun setSession(apiBase: String, token: String) {
+        if (!permitido()) return
         val changed = NotasStore.token(context) != token.trim() || NotasStore.apiBase(context) != apiBase.trim().trimEnd('/')
         NotasStore.setSession(context, apiBase, token)
         if (changed && token.isNotBlank()) NotasSync.enqueue(context)
@@ -149,11 +192,12 @@ class NexusNativeBridge(private val context: Context) {
 
     /** Lo marcado o añadido en el widget que aún no llegó al servidor (JSON). */
     @JavascriptInterface
-    fun getWidgetOps(): String = NotasStore.opsJson(context)
+    fun getWidgetOps(): String = if (permitido()) NotasStore.opsJson(context) else "[]"
 
     /** La app web confirma qué operaciones ya aplicó (lista JSON de opId). */
     @JavascriptInterface
     fun ackWidgetOps(opIdsJson: String) {
+        if (!permitido()) return
         val ids = try {
             JSONArray(opIdsJson).let { array -> (0 until array.length()).map { array.optString(it) } }
         } catch (e: Exception) {
