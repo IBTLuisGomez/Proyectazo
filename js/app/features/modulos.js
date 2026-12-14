@@ -49,6 +49,7 @@ defineAppMethods({
     if (this.moduloActivo('agenda')) this.programarAvisosAgenda();
     if (this.moduloActivo('personas') && this.programarAvisosPersonas) this.programarAvisosPersonas();
     if (this.moduloActivo('finanzas') && this.programarAvisosFinanzas) this.programarAvisosFinanzas();
+    if (typeof this.programarAvisosNotas === 'function') this.programarAvisosNotas(); // js/app/views/notas.js
   },
 
   // ---------------- Widgets de Android «Hábitos de hoy» y «Lo próximo» (en el navegador no hace nada) ----------------

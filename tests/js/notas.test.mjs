@@ -246,6 +246,114 @@ test('duplicar: copia título, color y pendientes con ids nuevos, sin fijar', ()
   assert.ok(copia.items.every(i => !['a', 'b'].includes(i.id)));
 });
 
+test('orden a mano: colocarEntre y moverNota cambian la posición sin renumerar y viajan con la nota', () => {
+  const a = lista({ id: 'a1', createdAt: T3 });
+  const b = lista({ id: 'b1', createdAt: T2 });
+  const c = lista({ id: 'c1', createdAt: T1 });
+  assert.deepEqual(NotasCore.ordenar([c, a, b]).map(n => n.id), ['a1', 'b1', 'c1'], 'sin orden: la más nueva arriba');
+  assert.equal(NotasCore.moverNota(NotasCore.ordenar([a, b, c]), 'c1', 'a1', false, T3), true);
+  assert.deepEqual(NotasCore.ordenar([a, b, c]).map(n => n.id), ['c1', 'a1', 'b1']);
+  assert.equal(c.metaAt, T3);
+  NotasCore.moverNota(NotasCore.ordenar([a, b, c]), 'c1', 'a1', true, T3);
+  assert.deepEqual(NotasCore.ordenar([a, b, c]).map(n => n.id), ['a1', 'c1', 'b1']);
+  assert.equal(NotasCore.moverNotaUnPuesto(NotasCore.ordenar([a, b, c]), 'c1', 1, T3), true);
+  assert.deepEqual(NotasCore.ordenar([a, b, c]).map(n => n.id), ['a1', 'b1', 'c1']);
+  // Una fijada no se mezcla con las otras
+  a.pinned = true;
+  assert.equal(NotasCore.moverNotaUnPuesto(NotasCore.ordenar([a, b, c]), 'b1', -1, T3), false);
+  // Una nota nueva sale arriba de todo
+  const nueva = lista({ id: 'n2', createdAt: new Date().toISOString() });
+  assert.equal(NotasCore.ordenar([b, c, nueva])[0].id, 'n2');
+});
+
+test('mezclar: orden y aviso los decide la versión más nueva; la app antigua sin esos campos no los borra', () => {
+  const web = lista({ orden: -5, avisoAt: T3, metaAt: T2, updatedAt: T2 });
+  const antigua = lista({ title: 'Súper', metaAt: T3, updatedAt: T3 });
+  const m = NotasCore.mezclar(web, antigua);
+  assert.equal(m.title, 'Súper');
+  assert.equal(m.orden, -5);
+  assert.equal(m.avisoAt, T3);
+  const quitar = lista({ avisoAt: null, metaAt: T3, updatedAt: T3 });
+  assert.equal(NotasCore.mezclar(web, quitar).avisoAt, null);
+});
+
+test('notas mixtas: casilla enlazada con lo que se creó, nota aparte, mover y copiar a otra lista', () => {
+  const n = lista({ text: 'Para el sábado' });
+  assert.equal(NotasCore.enlazarItem(n, 'a', { tipo: 'tarea', id: 't1', proyecto: 'p1' }, T2), true);
+  assert.deepEqual(n.items[0].ref, { tipo: 'tarea', id: 't1', proyecto: 'p1' });
+  assert.equal(NotasCore.enlazarItem(n, 'a', { tipo: 'otro', id: 'x' }), false);
+  const aparte = NotasCore.notaDesdeItem(n.items[1], 'lista', T2);
+  assert.equal(aparte.title, 'Leche');
+  assert.equal(aparte.kind, 'lista');
+  // Mover: aparece en la otra con id nuevo y se quita aquí (sin texto); copiar la deja en las dos
+  const otra = lista({ id: 'n2', items: [] });
+  const movido = NotasCore.moverItemANota(n, otra, 'b', {}, T3);
+  assert.equal(movido.text, 'Leche');
+  assert.notEqual(movido.id, 'b');
+  assert.equal(n.items[1].deleted, true);
+  assert.equal(n.items[1].text, '');
+  assert.equal(otra.metaAt, T3);
+  NotasCore.moverItemANota(n, otra, 'a', { copiar: true }, T3);
+  assert.deepEqual(NotasCore.itemsVivos(otra).map(i => i.text), ['Leche', 'Pan']);
+  assert.equal(NotasCore.itemsVivos(n).length, 1);
+  assert.equal(NotasCore.moverItemANota(n, n, 'a'), null, 'a la misma lista no');
+  // El texto para copiar lleva título, texto y casillas
+  assert.equal(NotasCore.comoTexto(n), 'Compras\n\nPara el sábado\n\n☐ Pan');
+});
+
+test('avisos de notas: solo los próximos 30 días, ni archivadas, ni papelera, ni Baúl', () => {
+  const ahora = Date.parse('2026-12-13T10:00:00Z');
+  const en = h => new Date(ahora + h * 3600e3).toISOString();
+  const notas = [
+    lista({ id: 'ok', avisoAt: en(2) }),
+    lista({ id: 'pasado', avisoAt: en(-1) }),
+    lista({ id: 'lejos', avisoAt: en(24 * 40) }),
+    lista({ id: 'arch', avisoAt: en(3), archived: true }),
+    lista({ id: 'papelera', avisoAt: en(3), trashedAt: en(-1) }),
+    lista({ id: 'baul', avisoAt: en(3), inBaul: true })
+  ];
+  const avisos = NotasCore.avisos(notas, ahora);
+  assert.deepEqual(avisos.map(a => a.taskId), [`nota:ok:${ahora + 2 * 3600e3}`]);
+  assert.equal(avisos[0].title, '📝 Compras');
+  assert.match(avisos[0].body, /2 pendientes/);
+});
+
+test('blocs: limpiar el nombre, lista de blocs, filtrar, mover y la copia se queda en su bloc', () => {
+  assert.equal(NotasCore.limpiarBloc('  Viaje   a Lisboa '), 'Viaje a Lisboa');
+  assert.equal(NotasCore.limpiarBloc(7), '');
+  const a = lista({ id: 'a1', bloc: 'Viaje' });
+  const b = lista({ id: 'b1', bloc: 'Curso' });
+  const c = lista({ id: 'c1' });
+  const d = lista({ id: 'd1', bloc: 'Secreto', inBaul: true });
+  assert.deepEqual(NotasCore.blocs([a, b, c, d]), ['Curso', 'Viaje'], 'los del Baúl no salen');
+  assert.deepEqual(NotasCore.visibles([a, b, c], { bloc: 'Viaje' }).map(n => n.id), ['a1']);
+  assert.equal(NotasCore.visibles([a, b, c]).length, 3, '«Todas» las enseña todas');
+  assert.equal(NotasCore.ponerBloc(c, 'Viaje', T3), true);
+  assert.equal(c.metaAt, T3);
+  assert.equal(NotasCore.ponerBloc(c, ' viaje '.trim().replace('v', 'V'), T3), false, 'el mismo bloc no cambia nada');
+  assert.equal(NotasCore.duplicar(a).bloc, 'Viaje');
+  NotasCore.ponerBloc(a, '', T3);
+  assert.equal(a.bloc, null);
+  // La app antigua sin el campo no lo borra al mezclar
+  assert.equal(NotasCore.mezclar(lista({ bloc: 'Curso' }), lista({ title: 'X', metaAt: T3, updatedAt: T3 })).bloc, 'Curso');
+});
+
+test('dividir: corta en el cursor, la nueva va justo detrás con su título y lo mismo que la original', () => {
+  const n = lista({ kind: 'nota', items: [], title: 'Apuntes', text: 'Tema 1\nIntro.\n\n# Tema 2\nMás cosas.', color: 'menta', labels: ['curso'], bloc: 'Curso' });
+  const pos = n.text.indexOf('# Tema 2');
+  const nueva = NotasCore.dividir(n, pos, T3);
+  assert.equal(n.text, 'Tema 1\nIntro.');
+  assert.equal(nueva.title, 'Tema 2');
+  assert.equal(nueva.text, 'Más cosas.');
+  assert.equal(nueva.color, 'menta');
+  assert.deepEqual(nueva.labels, ['curso']);
+  assert.equal(nueva.bloc, 'Curso');
+  assert.deepEqual(NotasCore.ordenar([nueva, lista({ id: 'z', createdAt: T2 }), n]).map(x => x.id), ['z', 'n1', nueva.id]);
+  assert.equal(NotasCore.dividir(n, 0), null, 'al principio no corta');
+  assert.equal(NotasCore.dividir(n, n.text.length), null, 'al final no corta');
+  assert.equal(NotasCore.MAX_TEXTO, 100000);
+});
+
 test('color libre: «#rrggbb» vale además de los colores con nombre', () => {
   assert.ok(NotasCore.colorValido('#a1b2c3'));
   assert.ok(NotasCore.colorValido('menta'));

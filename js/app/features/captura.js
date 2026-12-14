@@ -115,9 +115,10 @@ defineAppMethods({
    * Pone updatedAt y lastActivity para que el sync incremental la mande, y la sube al momento.
    * Ronda 2: las rutas de las tarjetas solo la guardaban en local y tardaba hasta 24 h en subir.
    * @param {object} project
-   * @param {{ title: string, column?: string, effort?: string, dueAt?: number|string|null, origen?: object|null, alFinal?: boolean }} datos
+   * `enlace`: de dónde salió ({ tipo: 'nota', id }), para volver a ella desde la tarea.
+   * @param {{ title: string, column?: string, effort?: string, dueAt?: number|string|null, origen?: object|null, alFinal?: boolean, enlace?: {tipo: string, id: string}|null }} datos
    */
-  mandarATarea(project, { title, column = 'buzon', effort = 'S', dueAt = null, origen = null, alFinal = false }) {
+  mandarATarea(project, { title, column = 'buzon', effort = 'S', dueAt = null, origen = null, alFinal = false, enlace = null }) {
     if (!project.tasks) project.tasks = [];
     const ahora = new Date().toISOString();
     const due = dueAt ? new Date(dueAt) : null;
@@ -130,6 +131,7 @@ defineAppMethods({
       task.originThoughtId = origen.id;
       task.originThoughtContent = origen.content;
     }
+    if (enlace && enlace.tipo && enlace.id) task.enlace = { tipo: String(enlace.tipo).slice(0, 20), id: String(enlace.id).slice(0, 80) };
     if (alFinal) project.tasks.push(task); else project.tasks.unshift(task);
     project.lastActivity = ahora;
     project.updatedAt = ahora;
