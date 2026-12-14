@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
   <meta name="theme-color" content="#1e293b" id="theme-color-meta" />
   <script src="js/arranque.js"></script>
-  <meta name="description" content="Hive Brain — Ecosistema Cognitivo TDAH: Sistema de gestión multiproyecto diseñado para TDAH con orbe 3D, Ruido Marrón y Modo Zen." />
+  <meta name="description" content="Nexus: suelta lo que tienes en la cabeza en un segundo y ve solo la tarea que toca ahora. Pensado para personas con TDAH." />
   <title>Nexus</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" href="assets/logo_icon_sin_bk.png" />
@@ -578,8 +578,8 @@
           <img src="assets/logo_dark.png" alt="Nexus N" class="w-full h-full object-cover app-logo-dynamic">
         </div>
         <div>
-          <span class="font-display font-extrabold text-sm tracking-wider text-white block leading-tight">Hive Brain</span>
-          <span class="text-[9px] font-mono text-cyan-400">Cognitive OS • Intro</span>
+          <span class="font-display font-extrabold text-sm tracking-wider text-white block leading-tight">Nexus</span>
+          <span class="text-[9px] font-mono text-cyan-400">Bienvenida</span>
         </div>
       </div>
       <button data-on-click='["dismissSplash"]' class="px-3 py-1.5 rounded-full bg-slate-900/90 border border-slate-700/80 text-xs font-mono font-semibold text-slate-300 hover:text-white backdrop-blur flex items-center gap-1 active:scale-95 transition shadow">
@@ -612,13 +612,12 @@
       
       <!-- Logo App Dinámico -->
       <div class="relative mx-auto w-20 h-20 rounded-2xl overflow-hidden border border-cyan-500/40 bg-slate-950 shadow-xl shadow-cyan-500/25 flex items-center justify-center">
-        <img src="assets/logo_dark.png" alt="Hive Brain" class="w-full h-full object-cover app-logo-dynamic">
+        <img src="assets/logo_dark.png" alt="Nexus" class="w-full h-full object-cover app-logo-dynamic">
       </div>
 
       <div>
-        <h2 class="text-xl font-display font-extrabold text-white tracking-wide">Hive Brain</h2>
-        <p class="text-xs text-cyan-400 font-mono mt-0.5">Nexus Cognitive OS • Acceso Seguro</p>
-        <p class="text-[11px] text-slate-400 mt-2">Introduce tus credenciales para acceder al sistema y tus proyectos.</p>
+        <h2 class="text-xl font-display font-extrabold text-white tracking-wide">Nexus</h2>
+        <p class="text-[11px] text-slate-400 mt-2">Entra con tu usuario para ver tus cosas.</p>
       </div>
 
       <form data-on-submit='["handleLoginSubmit", "$event"]' class="space-y-4 text-left" autocomplete="on">
@@ -898,7 +897,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-1.5 sm:gap-2">
-            <span class="font-display font-extrabold text-base sm:text-xl tracking-tight text-white whitespace-nowrap truncate">Hive Brain</span>
+            <span class="font-display font-extrabold text-base sm:text-xl tracking-tight text-white whitespace-nowrap truncate">Nexus</span>
             <span id="sync-status-pill" role="status" aria-live="polite" class="text-[9px] font-mono font-bold px-1.5 sm:px-2 py-0.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 flex items-center gap-1 shrink-0" title="Estado de sincronización">
               <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
               <span id="sync-status-text" class="hidden sm:inline">Listo</span>
@@ -1596,25 +1595,19 @@
             </div>
           </div>
 
-          <!-- Versión de Escritorio Descargable -->
-          <div class="p-3.5 rounded-2xl theme-card-subtle border theme-border space-y-2.5">
-            <div class="flex items-center justify-between">
-              <div class="flex items-center gap-1.5">
-                <span class="text-base">💻</span>
-                <h4 class="font-bold">Instalar en el ordenador</h4>
+          <!-- Este dispositivo: instalar (navegador) o servidor al que se conecta (app Android y de escritorio). js/app/features/movil.js -->
+          <div class="p-3.5 rounded-2xl theme-card-subtle border theme-border space-y-2" id="settings-dispositivo">
+            <h4 class="font-bold">📱 Este dispositivo</h4>
+            <div class="pwa-install-only space-y-2">
+              <p class="theme-text-muted">Instala Nexus como app: su propia ventana o icono, sin barra del navegador.</p>
+              <div class="flex gap-2">
+                <button type="button" data-on-click='["installPWA"]' class="flex-1 min-h-[44px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold transition">Instalar Nexus</button>
+                <button type="button" data-on-click='["openMobileAppModal"]' class="min-h-[44px] px-3 rounded-xl theme-card border theme-border font-semibold">En otro dispositivo</button>
               </div>
-              <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">Windows / Desktop</span>
             </div>
-            <p class="theme-text-muted">
-              Ejecuta Hive Brain como app independiente sin barra de navegador, con ventana propia, atajos y arranque rápido.
-            </p>
-            <div class="flex items-center gap-2 pt-1">
-              <button data-on-click='["triggerDesktopInstall"]' class="flex-1 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-semibold transition flex items-center justify-center gap-1.5 shadow-md shadow-indigo-600/30">
-                <span>⬇️</span> <span>Instalar en Escritorio</span>
-              </button>
-              <button data-on-click='["openModal", "modal-desktop-download"]' class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold transition text-xs">
-                ℹ️ Opciones
-              </button>
+            <div id="settings-servidor" class="hidden space-y-2">
+              <p class="theme-text-muted">Conectado a <span id="settings-servidor-actual" class="font-mono break-all"></span></p>
+              <button type="button" data-on-click='["cambiarServidorDispositivo"]' class="w-full min-h-[44px] rounded-xl theme-card border theme-border font-semibold">🔌 Cambiar servidor</button>
             </div>
           </div>
 
@@ -1674,79 +1667,37 @@
     </div>
   </div>
 
-  <!-- MODAL: DESCARGA E INSTALACIÓN EN ESCRITORIO -->
+  <!-- MODAL: NEXUS EN EL ORDENADOR (js/app.js triggerDesktopInstall) -->
   <div id="modal-desktop-download" class="hidden nexus-modal-wrapper">
     <div class="nexus-modal-container max-w-lg theme-card border border-cyan-500/40 shadow-2xl fade-enter text-left">
       <div class="nexus-modal-header bg-slate-950/60 flex items-center justify-between">
         <div class="flex items-center gap-2">
           <span class="text-xl">💻</span>
-          <div>
-            <h3 class="font-bold text-sm text-white">Nexus Cognitive OS — Descarga e Instalación</h3>
-            <p class="text-[10px] font-mono text-cyan-400">Acceso Directo Windows, App Nativa PWA y Móvil</p>
-          </div>
+          <h3 class="font-bold text-sm">Nexus en el ordenador</h3>
         </div>
-        <button data-on-click='["closeModal", "modal-desktop-download"]' class="theme-text-muted hover:text-white text-base">✕</button>
+        <button data-on-click='["closeModal", "modal-desktop-download"]' class="min-w-[44px] min-h-[44px] theme-text-muted hover:text-white text-base" aria-label="Cerrar">✕</button>
       </div>
 
-      <div class="nexus-modal-scroll-body space-y-4 text-xs">
-        <!-- Opción 1: Descarga directa de Acceso Directo Windows (.url) -->
-        <div class="p-3.5 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 space-y-2">
-          <div class="flex items-center justify-between">
-            <span class="font-bold text-cyan-300 text-sm flex items-center gap-1.5">
-              <span>⚡</span> Método 1: Descargar Acceso Directo Windows (.url)
-            </span>
-            <span class="text-[9px] font-mono px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-bold">1-Clic Inmediato</span>
-          </div>
-          <p class="text-slate-300 text-xs leading-relaxed">
-            Descarga un acceso directo ligero para tu escritorio. Al hacer doble clic, abre Nexus en su propia ventana dedicada.
-          </p>
-          <button data-on-click='["downloadDesktopShortcut"]' class="w-full py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs shadow-md transition flex items-center justify-center gap-2 active:scale-95">
-            <span>📥</span> <span>Descargar Acceso Directo (Nexus.url)</span>
-          </button>
-        </div>
-
-        <!-- Opción 2: Instalación PWA Directa en Navegador -->
+      <div class="nexus-modal-scroll-body space-y-3 text-xs">
         <div class="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 space-y-2">
-          <div class="flex items-center justify-between">
-            <span class="font-bold text-emerald-300 text-sm flex items-center gap-1.5">
-              <span>🚀</span> Método 2: Instalar App Nativa en Navegador (PWA)
-            </span>
-            <span class="text-[9px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold">Sin descarga</span>
-          </div>
-          <p class="text-slate-300 text-xs leading-relaxed">
-            Se ancla a la barra de tareas de Windows, Dock de Mac o escritorio mediante Chrome/Edge sin marcos de navegador.
-          </p>
-          <button data-on-click='["installPWA"]' class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-bold text-xs shadow-md transition flex items-center justify-center gap-2 active:scale-95">
-            <span>⚡</span> <span>Instalar App en el Navegador</span>
-          </button>
+          <h4 class="font-bold text-sm">Instalar desde el navegador <span class="font-normal theme-text-muted">(recomendado)</span></h4>
+          <p class="theme-text-muted leading-relaxed">En Chrome o Edge, pulsa el icono <strong>⊕ Instalar</strong> de la barra de direcciones. Nexus abre en su propia ventana, con avisos y sin pestañas.</p>
+          <button data-on-click='["installPWA"]' class="w-full min-h-[44px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition">Instalar Nexus</button>
         </div>
 
-        <!-- Opción 3: Lanzador Local Windows .bat -->
-        <div class="p-3.5 rounded-2xl theme-card-subtle border theme-border space-y-2">
-          <div class="flex items-center justify-between">
-            <span class="font-bold text-sm text-white flex items-center gap-1.5">
-              <span>⚙️</span> Método 3: Lanzador Local Windows (.bat)
-            </span>
-            <span class="text-[9px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">Offline / Dev</span>
-          </div>
-          <p class="text-slate-400 text-xs leading-relaxed">
-            Script ejecutable para Windows que inicia Nexus en modo ventana aislada:
-          </p>
-          <button data-on-click='["downloadWindowsBat"]' class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs border border-slate-700 transition flex items-center justify-center gap-2 active:scale-95">
-            <span>📥</span> <span>Descargar iniciar_nexus.bat</span>
-          </button>
+        <div class="p-3.5 rounded-2xl theme-card-subtle border theme-border space-y-1.5">
+          <h4 class="font-bold text-sm">App de escritorio</h4>
+          <p class="theme-text-muted leading-relaxed">Añade el atajo <kbd class="px-1 rounded bg-slate-800 font-mono">Ctrl+Shift+Espacio</kbd> para apuntar algo desde cualquier programa, y se queda junto al reloj. Pide el instalador a quien instaló tu Nexus.</p>
         </div>
 
-        <!-- Opción 4: Celular o Tablet -->
-        <div class="p-3.5 rounded-2xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-between gap-3">
-          <div>
-            <span class="font-bold text-xs text-purple-300 block">📱 ¿Estás en Celular o Tablet?</span>
-            <span class="text-[11px] text-slate-400">Instálalo en Android o iPhone con soporte de gestos táctiles.</span>
+        <details class="rounded-2xl border theme-border">
+          <summary class="cursor-pointer select-none p-3 font-semibold">Otras formas</summary>
+          <div class="px-3 pb-3 space-y-2">
+            <p class="theme-text-muted">Un acceso directo que abre Nexus en el navegador (Windows):</p>
+            <button data-on-click='["downloadDesktopShortcut"]' class="w-full min-h-[40px] rounded-xl theme-card-subtle border theme-border font-semibold">📥 Descargar acceso directo (Nexus.url)</button>
+            <button data-on-click='["downloadWindowsBat"]' class="w-full min-h-[40px] rounded-xl theme-card-subtle border theme-border font-semibold">⚙️ Descargar lanzador en ventana propia (.bat)</button>
           </div>
-          <button data-on-click='[["closeModal", "modal-desktop-download"], ["openModal", "modal-mobile-app"]]' class="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-semibold text-xs transition shrink-0">
-            Ver Opciones Móvil →
-          </button>
-        </div>
+        </details>
       </div>
 
       <div class="nexus-modal-footer bg-slate-950/40 flex justify-end">
@@ -1757,117 +1708,58 @@
     </div>
   </div>
 
-  <!-- 6. MODAL: APP MÓVIL, TABLET & WHATSAPP SHARE (100% RESPONSIVO) -->
+  <!-- MODAL: INSTALAR NEXUS Y ABRIRLO EN OTRO DISPOSITIVO (js/app/features/movil.js) -->
   <div id="modal-mobile-app" class="hidden nexus-modal-wrapper">
-    <div class="nexus-modal-container theme-card border theme-border shadow-2xl fade-enter">
-      <div class="nexus-modal-header bg-slate-950/40">
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl overflow-hidden border border-emerald-500/40 bg-slate-950 flex items-center justify-center shrink-0 shadow-lg shadow-emerald-500/20">
-            <img src="assets/logo_dark.png" alt="Nexus N" class="w-full h-full object-cover app-logo-dynamic">
-          </div>
-          <div>
-            <h3 class="text-sm sm:text-base font-display font-extrabold text-white">Instalar Hive Brain en tu Dispositivo</h3>
-            <p class="text-[11px] sm:text-xs theme-text-muted">App nativa instalable para Android, iPhone, iPad y PC</p>
-          </div>
+    <div class="nexus-modal-container max-w-lg theme-card border border-emerald-500/40 shadow-2xl fade-enter text-left">
+      <div class="nexus-modal-header bg-slate-950/60 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="text-xl">📲</span>
+          <h3 class="font-bold text-sm">Instalar Nexus</h3>
         </div>
-        <button data-on-click='["closeModal", "modal-mobile-app"]' class="w-8 h-8 rounded-full theme-card-subtle theme-text-muted hover:text-white flex items-center justify-center text-sm shrink-0">✕</button>
+        <button data-on-click='["closeModal", "modal-mobile-app"]' class="min-w-[44px] min-h-[44px] theme-text-muted hover:text-white text-base" aria-label="Cerrar">✕</button>
       </div>
 
-      <div class="nexus-modal-scroll-body space-y-4 text-xs">
-        <!-- 1. Botón de Instalación Directa / Instala Aquí -->
-        <div class="pwa-install-only p-4 rounded-2xl bg-gradient-to-r from-emerald-500/20 via-teal-500/15 to-cyan-500/20 border-2 border-emerald-500/50 shadow-xl flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div class="text-center sm:text-left">
-            <div class="flex items-center justify-center sm:justify-start gap-2">
-              <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
-              <span class="font-extrabold text-sm text-emerald-300">📲 Instala Aquí en 1 Clic</span>
-            </div>
-            <span class="text-[11px] theme-text-muted block mt-0.5">Se agrega como aplicación real a tu pantalla de inicio, sin barra de navegador y con icono de Nexus.</span>
+      <div class="nexus-modal-scroll-body space-y-3 text-xs">
+        <!-- 1. En este dispositivo -->
+        <div class="pwa-install-only p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h4 class="font-bold text-sm">En este dispositivo</h4>
+            <p class="theme-text-muted mt-0.5">Se añade a tu pantalla de inicio, con su icono y sin barra del navegador.</p>
           </div>
-          <button data-on-click='["installPWA"]' id="pwa-direct-install-btn" class="w-full sm:w-auto px-5 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs uppercase tracking-wider shrink-0 shadow-xl shadow-emerald-500/30 active:scale-95 transition flex items-center justify-center gap-2">
-            <span>⚡</span> <span id="pwa-btn-label">Instalar Aquí</span>
+          <button data-on-click='["installPWA"]' id="pwa-direct-install-btn" class="min-h-[44px] px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm shrink-0 transition">
+            <span id="pwa-btn-label">Instalar aquí</span>
           </button>
         </div>
 
-        <!-- 1.1 App Nativa Android en Kotlin -->
-        <div class="p-3.5 rounded-2xl bg-slate-900/90 border border-cyan-500/30 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div class="space-y-0.5 text-center sm:text-left">
-            <div class="flex items-center justify-center sm:justify-start gap-1.5">
-              <span class="text-xs font-mono font-bold text-cyan-300">🤖 App Android Nativa (Kotlin + Gradle)</span>
-              <span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">Java 17</span>
-            </div>
-            <p class="text-[11px] theme-text-muted">Proyecto Android Studio completo en carpeta <code class="text-cyan-400 font-mono">/android/</code> con Splash nativo en video y puente háptico.</p>
-          </div>
-          <span class="px-3 py-1.5 rounded-xl bg-cyan-500/20 text-cyan-300 font-mono font-bold text-[11px] shrink-0 border border-cyan-500/40">
-            android/
-          </span>
+        <!-- 2. App Android (el APK que sirve nginx en /descargas/) -->
+        <div id="mobile-app-apk" class="hidden p-3.5 rounded-2xl theme-card-subtle border theme-border space-y-1.5">
+          <h4 class="font-bold text-sm">App para Android</h4>
+          <p class="theme-text-muted">Añade los widgets (Soltar, Lista, Ahora…) y «Compartir → Soltar en Nexus». Abre este enlace en el móvil y toca el archivo <code>.apk</code>:</p>
+          <a id="mobile-app-apk-link" href="descargas/" target="_blank" rel="noopener" class="block font-mono text-cyan-400 underline break-all"></a>
         </div>
 
-        <!-- 2. Escaneo QR para Celulares y Tablets -->
-        <div class="p-4 rounded-2xl theme-card-subtle border theme-border flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
-          <div id="mobile-app-qr" class="shrink-0">
-            <!-- QR generado dinámicamente -->
-          </div>
-          <div class="space-y-1.5 flex-1">
-            <span class="font-bold text-xs block">📷 Escanear con Celular o Tablet</span>
-            <p class="text-[11px] theme-text-muted">
-              Apunta la cámara de tu smartphone o iPad a este código QR para abrir la app sin necesidad de teclear la dirección.
-            </p>
-            <div class="flex items-center gap-2 pt-1">
-              <input type="text" id="mobile-app-url" readonly class="flex-1 px-2.5 py-1 rounded-lg theme-card border theme-border text-[11px] font-mono truncate" />
-              <button data-on-click='["copyAppUrl"]' id="copy-url-btn" class="px-2.5 py-1 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-semibold text-[11px] shrink-0 transition">
-                Copiar
-              </button>
+        <!-- 3. En otro dispositivo -->
+        <div class="p-3.5 rounded-2xl theme-card-subtle border theme-border flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
+          <div id="mobile-app-qr" class="shrink-0"></div>
+          <div id="mobile-app-otro" class="space-y-2 flex-1 w-full">
+            <h4 class="font-bold text-sm">En otro dispositivo</h4>
+            <p class="theme-text-muted">Apunta la cámara del móvil o la tableta a este código, o mándate el enlace.</p>
+            <div class="flex items-center gap-2">
+              <input type="text" id="mobile-app-url" readonly aria-label="Dirección de tu Nexus" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg theme-card border theme-border text-[11px] font-mono truncate" />
+              <button data-on-click='["copyAppUrl"]' id="copy-url-btn" class="min-h-[36px] px-3 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-semibold text-[11px] shrink-0 transition">Copiar</button>
             </div>
+            <button data-on-click='["shareWhatsApp"]' class="w-full min-h-[40px] rounded-xl border border-emerald-500/40 text-emerald-300 font-semibold hover:bg-emerald-500/10 transition">💬 Mandar el enlace por WhatsApp</button>
           </div>
         </div>
 
-        <!-- 3. Enlace por WhatsApp -->
-        <div class="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 space-y-2.5">
-          <div class="flex items-center justify-between">
-            <span class="font-bold text-emerald-400 flex items-center gap-1.5 text-xs">
-              <span>💬</span> Mandar enlace por WhatsApp
-            </span>
-            <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">1-Clic</span>
+        <details class="rounded-2xl border theme-border">
+          <summary class="cursor-pointer select-none p-3 font-semibold">¿Cómo se instala en mi móvil?</summary>
+          <div class="px-3 pb-3 space-y-1.5 theme-text-muted">
+            <p><strong>Android:</strong> abre el enlace en Chrome → menú <strong>⋮</strong> → «Instalar aplicación».</p>
+            <p><strong>iPhone y iPad:</strong> abre el enlace en Safari → Compartir <strong>⎋</strong> → «Añadir a pantalla de inicio».</p>
+            <p>Los avisos y el uso sin conexión necesitan que tu Nexus tenga <strong>https://</strong>.</p>
           </div>
-          <p class="text-[11px] theme-text-muted">
-            Envía el enlace a tu celular o al de tu equipo para instalar la app de inmediato:
-          </p>
-
-          <button data-on-click='["shareWhatsApp"]' class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 active:scale-95 transition">
-            <span>💬</span> Abrir WhatsApp y Enviar Enlace
-          </button>
-
-          <!-- Enviar a un número específico -->
-          <div class="flex items-center gap-2 pt-1">
-            <input type="tel" id="whatsapp-phone-input" placeholder="O ingresa núm. con lada (ej: +521...)" 
-              class="flex-1 px-3 py-1.5 rounded-xl theme-card border theme-border text-xs focus:outline-none focus:ring-1 focus:ring-emerald-500" />
-            <button data-on-click='["shareWhatsAppToNumber"]' class="px-3 py-1.5 rounded-xl theme-card border theme-border font-semibold hover:brightness-110 text-xs shrink-0">
-              Enviar directo →
-            </button>
-          </div>
-        </div>
-
-        <!-- 4. Guía por Plataforma (Android, iOS/iPad, Tablet) -->
-        <div class="space-y-2">
-          <h4 class="font-bold text-xs theme-text-muted uppercase font-mono tracking-wider">Instrucciones de Instalación</h4>
-          
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
-            <div class="p-3 rounded-xl theme-card-subtle border theme-border">
-              <strong class="font-bold text-emerald-400 block mb-1">🤖 Celular & Tablet Android</strong>
-              <p class="theme-text-muted">Abre el enlace en Google Chrome, toca el menú de tres puntos (<strong>⋮</strong>) y selecciona <strong>"Instalar aplicación"</strong> o "Agregar a la pantalla principal".</p>
-            </div>
-
-            <div class="p-3 rounded-xl theme-card-subtle border theme-border">
-              <strong class="font-bold text-sky-400 block mb-1">🍏 iPhone & iPad (iOS/iPadOS)</strong>
-              <p class="theme-text-muted">Abre en Safari, pulsa el botón Compartir (<strong>⎋</strong>) en la barra inferior y selecciona <strong>"Agregar al inicio ➕"</strong>. Soporta Apple Pencil en el lienzo.</p>
-            </div>
-          </div>
-
-          <div class="p-3 rounded-xl theme-card-subtle border theme-border text-[11px]">
-            <strong class="font-bold text-purple-400 block mb-1">🎨 Modo Tablet & Stylus</strong>
-            <p class="theme-text-muted">Optimizado para orientación horizontal, pantalla dividida (split-screen) y lápiz óptico (Apple Pencil / S-Pen) para trazar diagramas y notas en el nuevo <strong>Lienzo Freeform</strong>.</p>
-          </div>
-        </div>
+        </details>
       </div>
 
       <div class="nexus-modal-footer bg-slate-950/40 flex justify-end">
@@ -2477,6 +2369,7 @@
   <script src="js/app/ui/dialogo.js"></script>
   <script src="js/app/ui/modales-ajustes.js"></script>
   <script src="js/app/views/lienzo.js"></script>
+  <script src="assets/vendor/qrcode-generator.js"></script>
   <script src="js/app/features/movil.js"></script>
   <script src="js/app/features/captura.js"></script>
   <script src="js/app/features/captura-universal.js"></script>

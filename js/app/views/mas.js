@@ -44,7 +44,7 @@ defineAppMethods({
             </div>
             <div class="flex-1 min-w-0">
               <h3 class="font-display font-bold text-base">Instalar en el ordenador</h3>
-              <p class="text-xs theme-text-muted mt-1">Instalar Hive Brain como app independiente en Windows sin barras de navegador.</p>
+              <p class="text-xs theme-text-muted mt-1">Instalar Nexus como app, en su propia ventana y sin barras del navegador.</p>
             </div>
           </div>
 

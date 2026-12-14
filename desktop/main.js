@@ -291,6 +291,11 @@ ipcMain.handle('nexus:servidor-guardar', (event, direccion) => {
   return { ok: true };
 });
 
+// Desde la web (Ajustes → Este dispositivo), solo la ventana principal
+ipcMain.on('nexus:abrir-servidor', event => {
+  if (mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents) abrirVentanaServidor();
+});
+
 ipcMain.on('nexus:servidor-cerrar', event => {
   if (esVentanaServidor(event)) servidorWindow.close();
 });

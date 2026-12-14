@@ -406,7 +406,10 @@ class NexusHiveBrainApp {
     // Prioridad 1: Notificaciones a través de Service Worker (PWA móvil y desktop con soporte en segundo plano)
     if ('serviceWorker' in navigator) {
       try {
-        const reg = await navigator.serviceWorker.ready;
+        // Sin service worker (file://, http:// en la red de casa) «ready» no se resuelve nunca: se espera como mucho 1,5 s
+        const reg = navigator.serviceWorker.controller
+          ? await Promise.race([navigator.serviceWorker.ready, new Promise(r => setTimeout(() => r(null), 1500))])
+          : null;
         if (reg && reg.showNotification) {
           await reg.showNotification(title, finalOpts);
           return true;
@@ -518,7 +521,7 @@ class NexusHiveBrainApp {
     window.addEventListener('appinstalled', () => {
       this._deferredDesktopPrompt = null;
       this.deferredPrompt = null;
-      this.showToast('🎉 ¡Hive Brain instalado con éxito en tu dispositivo!');
+      this.showToast('🎉 Nexus ya está instalado en este dispositivo');
       const lbl = document.getElementById('pwa-btn-label');
       if (lbl) lbl.textContent = '✓ App Instalada';
     });
@@ -526,18 +529,23 @@ class NexusHiveBrainApp {
 
   downloadDesktopShortcut() {
     try {
-      const origin = window.location.origin && window.location.origin !== 'null' ? window.location.origin : 'https://nexus.cytohelix.com';
+      const origin = window.location.origin && window.location.origin !== 'null' ? window.location.origin : '';
+      // Sin una dirección propia (p. ej. un archivo local) no hay a dónde apuntar: nunca a un dominio ajeno
+      if (!origin || /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(origin)) {
+        this.showToast('Ábrelo desde la dirección de tu servidor para crear el acceso directo.');
+        return;
+      }
       const content = `[InternetShortcut]\r\nURL=${origin}/\r\nIconFile=${origin}/favicon.svg\r\nIconIndex=0\r\nHotKey=0\r\n[{000214A0-0000-0000-C000-000000000046}]\r\nProp3=19,11\r\n`;
       const blob = new Blob([content], { type: 'application/internet-shortcut' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'Nexus Cognitive OS.url';
+      a.download = 'Nexus.url';
       document.body.appendChild(a);
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
-      this.showToast('📥 ¡Descarga iniciada! Mueve Nexus Cognitive OS.url a tu escritorio');
+      this.showToast('📥 Descargado Nexus.url: muévelo a tu escritorio');
     } catch (err) {
       console.error('Error al descargar acceso directo:', err);
       this.showToast('⚠️ No se pudo generar la descarga automática');
@@ -546,8 +554,13 @@ class NexusHiveBrainApp {
 
   downloadWindowsBat() {
     try {
-      const origin = window.location.origin && window.location.origin !== 'null' ? window.location.origin : 'https://nexus.cytohelix.com';
-      const content = `@echo off\r\nchcp 65001 >nul\r\ntitle Nexus Cognitive OS\r\necho ========================================================\r\necho        🔮 Nexus Cognitive OS - Lanzador de Escritorio\r\necho ========================================================\r\necho Iniciando aplicacion en ventana independiente...\r\nwhere msedge >nul 2>nul && (start msedge --app="${origin}/" --enable-features=OverlayScrollbar && exit)\r\nwhere chrome >nul 2>nul && (start chrome --app="${origin}/" && exit)\r\nstart "" "${origin}/"\r\nexit\r\n`;
+      const origin = window.location.origin && window.location.origin !== 'null' ? window.location.origin : '';
+      // Sin una dirección propia (p. ej. un archivo local) no hay a dónde apuntar: nunca a un dominio ajeno
+      if (!origin || /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(origin)) {
+        this.showToast('Ábrelo desde la dirección de tu servidor para crear el acceso directo.');
+        return;
+      }
+      const content = `@echo off\r\nchcp 65001 >nul\r\ntitle Nexus\r\necho ========================================================\r\necho        Nexus - Lanzador de escritorio\r\necho ========================================================\r\necho Iniciando aplicacion en ventana independiente...\r\nwhere msedge >nul 2>nul && (start msedge --app="${origin}/" --enable-features=OverlayScrollbar && exit)\r\nwhere chrome >nul 2>nul && (start chrome --app="${origin}/" && exit)\r\nstart "" "${origin}/"\r\nexit\r\n`;
       const blob = new Blob([content], { type: 'application/x-bat' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -573,7 +586,7 @@ class NexusHiveBrainApp {
         if (outcome === 'accepted') {
           this.deferredPrompt = null;
           this._deferredDesktopPrompt = null;
-          this.showToast('🎉 ¡Hive Brain instalado con éxito en tu dispositivo!');
+          this.showToast('🎉 Nexus ya está instalado en este dispositivo');
           const lbl = document.getElementById('pwa-btn-label');
           if (lbl) lbl.textContent = '✓ App Instalada';
           this.closeModal('modal-mobile-app');
@@ -588,7 +601,7 @@ class NexusHiveBrainApp {
     const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone
       || document.documentElement.dataset.installed === '1';
     if (isStandalone) {
-      this.showToast('✓ Hive Brain ya está instalado y ejecutándose como app nativa');
+      this.showToast('✓ Nexus ya está instalado aquí');
       const lbl = document.getElementById('pwa-btn-label');
       if (lbl) lbl.textContent = '✓ App Instalada';
       return;
@@ -617,7 +630,7 @@ class NexusHiveBrainApp {
         const { outcome } = await this._deferredDesktopPrompt.userChoice;
         if (outcome === 'accepted') {
           this._deferredDesktopPrompt = null;
-          this.showToast('🎉 ¡Hive Brain instalado con éxito!');
+          this.showToast('🎉 Nexus ya está instalado en este dispositivo');
           return;
         }
       } catch (e) {
@@ -2431,7 +2444,7 @@ class NexusHiveBrainApp {
         bitacora: '📜 Bitácora',
         radar: '💼 Proyectos · Todos'
       };
-      sub.textContent = titles[viewName] || this.tituloModulo(viewName) || 'Hive Brain';
+      sub.textContent = titles[viewName] || this.tituloModulo(viewName) || 'Nexus';
     }
 
     // Destacar botones en Desktop Nav
