@@ -18,6 +18,7 @@ from . import secretbox
 from .auth import UsageLimiter, Auth, AuthError, CuentaPausada, LoginRateLimiter
 from .backup import Backups
 from .calendario import CalendarioError, Suscripciones
+from .google_cal import GoogleCalendar, GoogleError
 from .clientlog import ClientLog
 from .db import Database
 from .push import Push
@@ -73,7 +74,9 @@ class Context:
         self.ai_global_limiter = UsageLimiter(10 ** 9, int(os.getenv("NEXUS_AI_GLOBAL_PER_DAY", "2000")))
         self.allowed_origins = {o.strip() for o in allowed_origins.split(",") if o.strip()}
         self.trusted_proxies = proxies_de_confianza(os.getenv("NEXUS_TRUSTED_PROXIES"))
-        self.calendarios = Suscripciones(db, box if box is not None else secretbox.from_env())
+        box = box if box is not None else secretbox.from_env()
+        self.calendarios = Suscripciones(db, box)
+        self.google = GoogleCalendar(db, box)
 
     def owner_id(self):
         """El dueño del servidor (el usuario inicial). Hay columna `role` desde el esquema 4; antes era el id más bajo."""
@@ -575,6 +578,72 @@ def agenda_leer(h, user, **_):
     except CalendarioError as e:
         return 502, {"error": str(e)}
     return (200, {"ics": ics}) if ics is not None else (204, None)
+
+
+# ---------------- Google Calendar por OAuth: leer el principal y escribir en «Nexus» ----------------
+def _google(fn):
+    """Errores de Google → 502 con mensaje (o 409 si hay que volver a conectar)."""
+    def envuelto(h, user, **kw):
+        try:
+            return fn(h, user, **kw)
+        except GoogleError as e:
+            return (409 if e.reconectar else 502), {"error": str(e), "reconectar": e.reconectar}
+    return envuelto
+
+
+@route("GET", "/api/google/estado")
+def google_estado(h, user, **_):
+    return 200, h.ctx.google.estado(user["id"])
+
+
+@route("POST", "/api/google/conectar")
+@_google
+def google_conectar(h, user, **_):
+    return 200, {"url": h.ctx.google.url_conectar(user["id"], url_publica(h))}
+
+
+@route("GET", "/api/google/callback", public=True)
+def google_callback(h, query, **_):
+    uno = lambda k: (query.get(k) or [""])[0]  # noqa: E731
+    try:
+        base = h.ctx.google.callback(uno("state"), uno("code"), uno("error"))
+        destino = f"{base}/index.html#google=ok"
+    except GoogleError as e:
+        base = url_publica(h) or ""
+        destino = f"{base}/index.html#google=error"
+        print(f"[Google] Conexión fallida: {e}")
+    return 302, None, {"Location": destino, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
+
+
+@route("POST", "/api/google/leer")
+@_google
+def google_leer(h, user, **_):
+    if not h.ctx.google.conectado(user["id"]):
+        return 204, None
+    return 200, h.ctx.google.leer(user["id"])
+
+
+@route("POST", "/api/google/espejo")
+@_google
+def google_espejo(h, user, body, **_):
+    if not h.ctx.google.conectado(user["id"]):
+        return 204, None
+    eventos = body.get("eventos")
+    if not isinstance(eventos, list):
+        return 400, {"error": "Faltan los eventos."}
+    return 200, h.ctx.google.espejo(user["id"], eventos)
+
+
+@route("PUT", "/api/google/ajustes")
+def google_ajustes(h, user, body, **_):
+    h.ctx.google.set_espejo(user["id"], body.get("espejo") is not False)
+    return 200, h.ctx.google.estado(user["id"])
+
+
+@route("POST", "/api/google/desconectar")
+def google_desconectar(h, user, **_):
+    h.ctx.google.desconectar(user["id"])
+    return 204, None
 
 
 @route("GET", "/api/push/public-key")

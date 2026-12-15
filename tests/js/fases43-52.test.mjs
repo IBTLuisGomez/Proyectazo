@@ -260,6 +260,7 @@ test('Agenda: calendario conectado por dirección iCal', async () => {
   let respuesta = { status: 200, body: { activa: true, servicio: 'Google Calendar', ics: ics(['UID:g1', 'SUMMARY:Dentista', `DTSTART:${futuro}`]) } };
   const pedidas = [];
   globalThis.fetch = async (url, init = {}) => {
+    if (String(url).includes('/google/')) return { ok: true, status: 204, json: async () => null }; // Google sin conectar
     pedidas.push(`${init.method || 'GET'} ${url}`);
     return { ok: respuesta.status < 300, status: respuesta.status, json: async () => respuesta.body };
   };
@@ -306,5 +307,57 @@ test('Agenda: calendario conectado por dirección iCal', async () => {
   assert.match(a.aviso, /desconectado: se quitaron 1/);
   await a.refrescarSuscripcionAgenda();
   assert.equal(a._agendaSus.activa, false);
+  delete globalThis.fetch;
+});
+
+test('Agenda: Google Calendar conectado (leer el principal y espejo en «Nexus»)', async () => {
+  const futuro = new Date(Date.now() + 2 * 864e5).toISOString();
+  const pedidas = [];
+  let leer = { status: 200, body: { eventos: [{ id: 'gc1', title: 'Dentista', start: futuro, end: futuro, allDay: false, free: false, place: '' }], recortados: 0, nombre: 'Google Calendar' } };
+  globalThis.fetch = async (url, init = {}) => {
+    pedidas.push([`${init.method || 'GET'} ${url}`, init.body]);
+    if (url.endsWith('/google/leer')) return { ok: leer.status < 300, status: leer.status, json: async () => leer.body };
+    if (url.endsWith('/google/estado')) return { ok: true, status: 200, json: async () => ({ disponible: true, conectado: false, espejo: true }) };
+    return { ok: true, status: 200, json: async () => ({}) };
+  };
+  const a = Object.assign(Object.create(methods), {
+    API_BASE: '/api', backendAvailable: true,
+    state: { modulos: { events: [] }, settings: {} }, timer: {}, moduloActivo: () => true,
+    modVivos: () => a.state.modulos.events.filter(d => !d.deleted), modDocs: () => a.state.modulos.events,
+    modGuardar(c, d) { a.state.modulos.events.push(d); return d; },
+    showToast(m) { a.aviso = m; }, saveState() {}, render() {}
+  });
+  await a.cargarSuscripcionAgenda();
+  const c = {};
+  a._agendaMas = true;
+  a.renderViewAgenda(c);
+  assert.match(String(c.innerHTML), /Conectar con Google/);
+  assert.match(String(c.innerHTML), /O solo leer, con la dirección iCal/);
+
+  await a.refrescarSuscripcionAgenda(true);
+  assert.equal(a._google.conectado, true);
+  assert.equal(a.modVivos()[0].origin, 'Google Calendar');
+  a.renderViewAgenda(c);
+  assert.match(String(c.innerHTML), /Google Calendar conectado/);
+
+  // Lo apuntado en Nexus va al espejo; lo que vino de Google, no
+  a.guardarEvento({ title: 'Foco: informe', start: futuro, minutos: 60 });
+  await a.enviarEspejoGoogle();
+  const espejo = pedidas.filter(([p]) => p === 'POST /api/google/espejo').pop();
+  assert.deepEqual(JSON.parse(espejo[1]).eventos.map(e => e.title), ['Foco: informe']);
+  const n = pedidas.length;
+  await a.enviarEspejoGoogle();
+  assert.equal(pedidas.length, n, 'sin cambios no se reenvía');
+
+  // Permiso retirado: se avisa y se vuelve a ofrecer conectar
+  leer = { status: 409, body: { error: 'Google retiró el permiso. Vuelve a conectar Google.', reconectar: true } };
+  await a.refrescarSuscripcionAgenda(true);
+  assert.match(a.aviso, /retiró el permiso/);
+  assert.equal(a._google.conectado, false);
+
+  // Desconectar quita lo futuro que vino de Google y deja lo propio
+  a._google.conectado = true;
+  await a.desconectarGoogle();
+  assert.deepEqual(a.modVivos().map(e => e.title), ['Foco: informe']);
   delete globalThis.fetch;
 });
