@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Confía también en los certificados que el usuario instala en el teléfono. Hace falta para el HTTPS
-  de la red local (docs/GUIA_PENDIENTES.md, 2.2): el certificado lo emite la autoridad interna de Caddy
-  y Android, por defecto, solo acepta en las apps los de las autoridades públicas.
-  El tráfico sin cifrar sigue permitido porque el servidor puede estar en http://192.168.x.x.
+  Red de casa (base-config): se permite http://192.168.x.x y se confía también en los certificados que el
+  usuario instala en el teléfono, porque el HTTPS local lo emite la autoridad interna de Caddy
+  (docs/GUIA_PENDIENTES.md, 2.2) y Android, por defecto, solo acepta las autoridades públicas.
+
+  Servidor público (domain-config, H11): solo HTTPS y solo autoridades públicas. Así, en ese dominio, ni una red
+  que fuerce HTTP ni un certificado instalado en el teléfono (p. ej. por una app o un perfil de empresa) pueden
+  ver la sesión. Si cambias de dominio, añádelo aquí.
 -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="true">
@@ -12,4 +15,10 @@
             <certificates src="user" />
         </trust-anchors>
     </base-config>
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">fisioalep.com</domain>
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </domain-config>
 </network-security-config>
