@@ -548,7 +548,7 @@ test('Fases 103-111: archivar y fijar listas, plan de hoy, foco, personas y háb
 
   app.docs.people.push(PersonasCore.crear({ name: 'Ana' }));
   assert.equal(run(app, 'cumple_persona', { persona: 'ana', fecha: '31-12' }).is_error, true);
-  assert.match(run(app, 'cumple_persona', { persona: 'ana', fecha: '12-31' }).content, /12-31/);
+  assert.match(run(app, 'cumple_persona', { persona: 'ana', fecha: '12-31' }).content, /31 de diciembre/);
   assert.equal(run(app, 'cada_cuanto_persona', { persona: 'ana', dias: 5 }).is_error, true);
   assert.match(run(app, 'cada_cuanto_persona', { persona: 'ana', dias: 14 }).content, /cada 14 días/);
   assert.deepEqual([app.docs.people[0].birthday, app.docs.people[0].everyDays], ['12-31', 14]);

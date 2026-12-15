@@ -157,7 +157,12 @@ test('personas: Nexus no se equivoca de persona y las fechas raras no se cuelan'
   assert.equal(PersonasCore.crear({ name: 'X', everyDays: 365 }).everyDays, 365);
   assert.equal(PersonasCore.limpiarTelefono('+52 (55) 1234-5678'), '+525512345678');
   assert.equal(PersonasCore.limpiarTelefono('llámame'), '');
-  assert.deepEqual(PersonasCore.enlaces({ phone: '+525512345678' }), { llamar: 'tel:+525512345678', whatsapp: 'https://wa.me/525512345678' });
+  assert.deepEqual(PersonasCore.enlaces({ phone: '+525512345678' }), { llamar: 'tel:+525512345678', whatsapp: 'https://wa.me/525512345678', sms: 'sms:+525512345678' });
+  assert.equal(PersonasCore.enlaces({ phone: '55 1234 5678' }, 'es-MX').whatsapp, 'https://wa.me/525512345678', 'número local: se pone el prefijo del país');
+  assert.equal(PersonasCore.enlaces({ phone: '612 345 678' }, 'es-ES').whatsapp, 'https://wa.me/34612345678');
+  assert.equal(PersonasCore.enlaces({ phone: '612 345 678' }, 'es').whatsapp, 'https://wa.me/612345678', 'sin región, tal cual');
+  assert.equal(PersonasCore.haceTexto(0), 'hoy');
+  assert.equal(PersonasCore.haceTexto(1), 'ayer');
   assert.equal(PersonasCore.enlaces({ phone: '' }), null);
 });
 
@@ -170,9 +175,12 @@ test('personas: «Más tarde», última vez al añadir y avisos de cumpleaños',
   assert.equal(PersonasCore.sugerencias([pospuesta], AHORA).length, 0);
   assert.equal(PersonasCore.sugerencias([pospuesta], AHORA + 4 * DIA).length, 1, 'vuelve pasados los días');
   assert.equal(PersonasCore.registrarContacto(pospuesta).snoozedUntil, null);
-  // El cumpleaños de hoy sale aunque se haya pospuesto
-  const hoy = PersonasCore.posponer(PersonasCore.crear({ name: 'Eva', birthday: '11-27' }), 3, AHORA);
-  assert.equal(PersonasCore.sugerencias([hoy], AHORA)[0].tipo, 'cumple');
+  // El cumpleaños: sale hasta que felicitas o lo pospones (antes se quedaba pegado en Ahora)
+  const evaHoy = PersonasCore.crear({ name: 'Eva', birthday: '11-27' });
+  assert.equal(PersonasCore.sugerencias([evaHoy], AHORA)[0].tipo, 'cumple');
+  const hoy = PersonasCore.posponer(evaHoy, 3, AHORA);
+  assert.equal(PersonasCore.sugerencias([hoy], AHORA).length, 0, '«En unos días» lo quita');
+  assert.equal(PersonasCore.sugerencias([PersonasCore.registrarContacto(evaHoy, new Date(AHORA).toISOString())], AHORA).length, 0, '«Ya le felicité» lo quita');
   assert.equal(PersonasCore.hace(10), '10 días');
   assert.equal(PersonasCore.hace(400), 'más de un año');
 
@@ -371,7 +379,7 @@ test('personas en la app: sugerencia en Ahora y «hablamos hoy»', () => {
   // Se añadió hace 20 días y aún no hay contacto apuntado
   app.state.modulos.people[0] = { ...ana, createdAt: new Date(Date.now() - 20 * DIA).toISOString() };
   assert.match(app.renderCandidatoModulos(), /¿Le escribes a Ana\? Aún no hay ninguna charla apuntada/);
-  assert.match(app.renderCandidatoModulos(), /Más tarde/);
+  assert.match(app.renderCandidatoModulos(), /En unos días/);
   const panel = new El();
   app.currentView = 'mod-personas';
   assert.equal(app.renderVistaModulo(panel), true);

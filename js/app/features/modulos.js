@@ -206,8 +206,8 @@ defineAppMethods({
     return hueco + String(html`
       <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl theme-card-subtle border theme-border text-left">
         <p class="min-w-0 text-xs truncate"><span class="theme-text-muted">También hoy:</span> ${c.texto}</p>
-        ${Array.isArray(c.accion) ? html`<button type="button" data-on-click="${accion(...c.accion)}" class="min-h-[36px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shrink-0">${c.boton || 'Hecho'}</button>` : ''}
-        ${c.secundaria && Array.isArray(c.secundaria.accion) ? html`<button type="button" data-on-click="${accion(...c.secundaria.accion)}" class="min-h-[36px] px-2 rounded-xl text-xs theme-text-muted hover:brightness-125 shrink-0">${c.secundaria.boton}</button>` : ''}
+        ${Array.isArray(c.accion) ? html`<button type="button" data-on-click="${accion(...c.accion)}" class="min-h-[44px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shrink-0">${c.boton || 'Hecho'}</button>` : ''}
+        ${c.secundaria && Array.isArray(c.secundaria.accion) ? html`<button type="button" data-on-click="${accion(...c.secundaria.accion)}" class="min-h-[44px] px-2 rounded-xl text-xs theme-text-muted hover:brightness-125 shrink-0">${c.secundaria.boton}</button>` : ''}
       </div>`);
   },
 

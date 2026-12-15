@@ -952,7 +952,8 @@ defineAppMethods({
           const persona = PersonasCore.buscar(this.modVivos('people'), input.persona);
           if (!persona) return fail(PersonasCore.noEncontrada(this.modVivos('people'), input.persona));
           this.modGuardar('people', PersonasCore.registrarContacto(persona));
-          if (this.restaurarPersona) this.showToast(`💬 Apuntado: hablaste con ${persona.name}`, () => this.restaurarPersona(persona), 'Deshacer');
+          // Deshacer en el chat (el aviso de abajo quedaba detrás del panel y Nexus no se enteraba)
+          this.jarvisPoderDeshacer(`Charla con ${persona.name}`, () => this.modGuardar('people', { ...persona, updatedAt: new Date().toISOString() }));
           return ok(`Apuntado: hoy hablaste con ${persona.name}.`);
         }
         case 'anotar_persona': {
@@ -1286,7 +1287,7 @@ defineAppMethods({
           const persona = PersonasCore.buscar(this.modVivos('people'), input.persona);
           if (!persona) return fail(PersonasCore.noEncontrada(this.modVivos('people'), input.persona));
           const dias = PersonasCore.diasSinContacto(persona, Date.now());
-          return ok(persona.lastContactAt ? `Hace ${dias} ${dias === 1 ? 'día' : 'días'} que hablaste con ${persona.name}.` : `No hay ningún contacto apuntado con ${persona.name} (está en la lista desde hace ${dias} días).`);
+          return ok(persona.lastContactAt ? (dias === 0 ? `Hoy hablaste con ${persona.name}.` : `Hace ${dias} ${dias === 1 ? 'día' : 'días'} que hablaste con ${persona.name}.`) : `No hay ningún contacto apuntado con ${persona.name} (está en la lista desde hace ${dias} días).`);
         }
         case 'ver_habito': {
           if (!this.moduloActivo('habitos')) return fail('El módulo Hábitos está apagado. Se enciende en Repasar → Ajustes → Módulos.');
@@ -1382,11 +1383,18 @@ defineAppMethods({
             if (!birthday) return fail('Fecha no válida: usa MM-DD.');
             this.modGuardar('people', PersonasCore.editar(persona, { birthday }));
             if (this.programarAvisosPersonas) this.programarAvisosPersonas();
-            return ok(`Cumpleaños de ${persona.name}: ${birthday}.`);
+            this.jarvisPoderDeshacer(`Cumpleaños de ${persona.name}`, () => {
+              this.modGuardar('people', { ...persona, updatedAt: new Date().toISOString() });
+              if (this.programarAvisosPersonas) this.programarAvisosPersonas();
+            });
+            // En palabras: «3 de abril» deja ver si se entendió al revés
+            const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+            return ok(`Cumpleaños de ${persona.name}: ${Number(birthday.slice(3))} de ${MESES[Number(birthday.slice(0, 2)) - 1]}.`);
           }
           const dias = Number(input.dias);
           if (!PersonasCore.CADA.includes(dias)) return fail('Días no válidos: 7, 14, 30, 90, 180, 365 o 0.');
           this.modGuardar('people', PersonasCore.editar(persona, { everyDays: dias }));
+          this.jarvisPoderDeshacer(`Cada cuánto con ${persona.name}`, () => this.modGuardar('people', { ...persona, updatedAt: new Date().toISOString() }));
           return ok(dias ? `Te recordaré hablar con ${persona.name} cada ${dias} días.` : `Sin recordatorio para ${persona.name}.`);
         }
         case 'hora_habito':
