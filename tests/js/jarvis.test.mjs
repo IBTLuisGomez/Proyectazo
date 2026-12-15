@@ -815,3 +815,33 @@ test('cuanto_gaste responde por periodo y respeta el permiso', () => {
   app.permisoGastos = false;
   assert.equal(run(app, 'cuanto_gaste', { periodo: 'semana', que: null, tipo: 'gastos' }).is_error, true);
 });
+
+test('ronda 2: medicación sin nombre, búsqueda en un solo sentido con dudas y Deshacer en lo que cambia', () => {
+  const app = appConModulos(['habitos']);
+  app.docs.habits.push(HabitosCore.crear({ name: 'Metilfenidato' }), HabitosCore.crear({ name: 'Leer' }));
+  app.docs.habits[0].med = true;
+  const habitos = run(app, 'ver_habitos', {}).content;
+  assert.ok(!habitos.includes('Metilfenidato') && habitos.includes('Medicación') && habitos.includes('Leer'));
+
+  const tareas = app.state.projects[0].tasks;
+  tareas.push({ id: 't2', title: 'Llamar', column: 'proximo' }, { id: 't3', title: 'Llamar a Ana', column: 'proximo' });
+  assert.equal(app.jarvisFindTask('llamar al banco', null), null, 'no cae en «Llamar» por estar contenida en lo dicho');
+  assert.equal(app.jarvisFindTask('llamar', null).task.id, 't2', 'exacta primero');
+  tareas.push({ id: 't4', title: 'Llamar a Luis', column: 'proximo' });
+  const r = run(app, 'renombrar_tarea', { tarea: 'llamar a', nuevo_titulo: 'x' });
+  assert.equal(r.is_error, true);
+  assert.match(r.content, /varias parecidas: Llamar a Ana \(CytoHelix\); Llamar a Luis/);
+
+  app._guardarTarea = () => {};
+  app._jarvisDeshacer = [];
+  run(app, 'renombrar_tarea', { tarea: 'paper', nuevo_titulo: 'Leer el paper' });
+  run(app, 'fecha_tarea', { tarea: 'paper', cuando: '2030-01-02T10:00:00Z' });
+  app.state.pensadero = [{ id: 'n', content: 'idea suelta' }];
+  app.saveState = () => {};
+  run(app, 'resolver_pensamiento', { texto: 'idea' });
+  assert.equal(app._jarvisDeshacer.length, 3);
+  app._jarvisDeshacer.reverse().forEach(d => d.fn());
+  assert.equal(tareas[0].title, 'Leer paper');
+  assert.equal(tareas[0].dueAt, null);
+  assert.equal(app.state.pensadero[0].isResolved, false);
+});

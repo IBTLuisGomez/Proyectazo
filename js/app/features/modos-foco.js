@@ -65,7 +65,7 @@ defineAppMethods({
   // MODO ONE THING (FILTRO DE RUIDO TDAH TOTAL)
   // ==========================================
   openOneThingMode(projectId = null, taskId = null) {
-    let p = projectId ? this.state.projects.find(x => x.id === projectId) : this.state.projects.find(x => x.id === this.selectedKanbanProjectId) || this.state.projects[0];
+    let p = projectId ? this.state.projects.find(x => x.id === projectId) : this.state.projects.find(x => x.id === this.selectedKanbanProjectId) || this.state.projects.find(x => !x.inBaul);
     if (!p) return;
 
     let task = null;
