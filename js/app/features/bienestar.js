@@ -115,8 +115,9 @@ defineAppMethods({
       x.updatedAt = new Date().toISOString();
       const p = it.kind === 'task' && (this.state.projects || []).find(q => q.id === it.projectId);
       if (p) p.updatedAt = x.updatedAt;
-      // Un aviso para una hora ya pasada lo rechaza el servidor
+      // Un aviso para una hora ya pasada lo rechaza el servidor: se quita el de mañana para que no quede huérfano
       if (this.backendAvailable && new Date(dueAt).getTime() > Date.now()) this.scheduleBackgroundPush(it.id, x.title || x.content, dueAt).catch(() => {});
+      else if (this.backendAvailable && typeof this.quitarAvisos === 'function') this.quitarAvisos([it.id]).catch(() => {});
       return true;
     };
     const movidas = (this._dificil || []).filter(it => it.va).map(it => [it, (this.findDueTarget(it.kind, it.id, it.projectId) || {}).dueAt])

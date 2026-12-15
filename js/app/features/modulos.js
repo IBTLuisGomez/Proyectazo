@@ -38,10 +38,25 @@ defineAppMethods({
     this.saveState();
   },
 
+  // «Cerrar el día» de otros equipos: el más reciente de cada día gana (js/app/features/acompanamiento.js)
+  unirCierresRemotos() {
+    const remotos = ModulosCore.vivos(this.modDocs('cierres'));
+    if (!remotos.length) return;
+    const porDia = new Map((this.state.cierres || []).filter(c => c && c.date).map(c => [c.date, c]));
+    for (const r of remotos) {
+      const local = porDia.get(r.id);
+      if (!local || new Date(r.at || 0).getTime() > new Date(local.at || 0).getTime()) {
+        porDia.set(r.id, { date: r.id, hecho: r.hecho || '', abierto: r.abierto || '', manana: r.manana || '', at: r.at });
+      }
+    }
+    this.state.cierres = [...porDia.values()].sort((a, b) => (a.date < b.date ? -1 : 1)).slice(-400);
+  },
+
   // ---------------- Sincronización (las llama js/app.js) ----------------
   mezclarModulosRemotos(data) {
     if (!data || !data.modulos || typeof data.modulos !== 'object') return;
     this.state.modulos = ModulosCore.mezclarEstado(this.state.modulos, data.modulos);
+    this.unirCierresRemotos();
     // Gastos fijos: si llegó uno nuevo de otro dispositivo, se apunta lo que toque (mismo id, sin duplicar)
     if (this.moduloActivo('finanzas') && this.aplicarGastosFijos) this.aplicarGastosFijos();
     if (typeof this.aplicarLienzoRemoto === 'function') this.aplicarLienzoRemoto(); // js/app/views/lienzo.js

@@ -226,7 +226,7 @@ def test_sync_gana_lo_mas_nuevo_y_conserva_campos(api):
     assert api.call("POST", "/api/sync", {"wipe": True})[0] == 428  # sin confirmación no se borra nada
     assert api.call("GET", "/api/sync")[1]["projects"]
     status, data, _ = api.call("POST", "/api/sync", {"wipe": True}, headers={"X-Confirm-Wipe": "BORRAR-TODO"})
-    vacio = {"habits": [], "people": [], "expenses": [], "energy": [], "events": [], "lienzo": [], "finance": [], "favorites": []}
+    vacio = {"habits": [], "people": [], "expenses": [], "energy": [], "events": [], "lienzo": [], "finance": [], "favorites": [], "cierres": []}
     assert data.pop("wipedAt")
     assert data == {"projects": [], "inbox": [], "pensadero": [], "notas": [], "modulos": vacio,
                     "deleted": {"projects": [], "tasks": [], "pensadero": []}}
@@ -542,7 +542,7 @@ def test_modulos_ignora_lo_no_valido_y_separa_cuentas(api):
     basura = {"secretos": [{"id": "x", "updatedAt": T1}], "people": ["texto", {"sin": "id"}, {"id": "p1", "name": "Ana", "ownerId": 99, "_interno": 1}],
               "expenses": [{"id": "g1", "amount": 65, "note": "x", "extra": "x" * 50000}]}
     data = api.call("POST", "/api/sync", {"modulos": basura})[1]["modulos"]
-    assert set(data) == {"habits", "people", "expenses", "energy", "events", "lienzo", "finance", "favorites"}
+    assert set(data) == {"habits", "people", "expenses", "energy", "events", "lienzo", "finance", "favorites", "cierres"}
     assert data["expenses"] == [], "un documento enorme no se guarda"
     assert len(data["people"]) == 1 and "ownerId" not in data["people"][0] and "_interno" not in data["people"][0]
     assert data["people"][0]["updatedAt"], "sin fecha se le pone la del servidor"
@@ -1336,3 +1336,27 @@ def test_codigo_del_dueno_es_dictable_y_avisa(api, monkeypatch):
 def api_mail():
     import nexus_service
     return nexus_service.mail_manager
+
+
+def test_sesiones_cerradas_sin_red_llegan_por_sync_sin_duplicar(api):
+    api.login()
+    p = {"id": "p1", "name": "A", "updatedAt": T1, "logs": [], "tasks": []}
+    api.call("POST", "/api/sync", {"projects": [p]})
+    # Cierre con el mismo id en los dos lados
+    log = api.call("POST", "/api/projects/p1/checkout", {"id": "l_cli1", "achievement": "hecho", "nextStep": "luego"})[1]
+    assert log["id"] == "l_cli1"
+    # Cierre hecho sin red: llega con el proyecto en el sync, aunque el servidor tenga una versión más nueva
+    viejo = {"id": "p1", "name": "A", "updatedAt": "2020-01-01T00:00:00Z", "tasks": [],
+             "logs": [{"id": "l_cli1", "date": T1, "achievement": "hecho", "nextStep": "luego"},
+                      {"id": "l_sinred", "date": T1, "achievement": "offline", "nextStep": "x"}]}
+    data = api.call("POST", "/api/sync", {"projects": [viejo]})[1]
+    logs = data["projects"][0]["logs"]
+    assert sorted(l["id"] for l in logs) == ["l_cli1", "l_sinred"]
+
+
+def test_cierres_del_dia_se_sincronizan_validados(api):
+    api.login()
+    docs = [{"id": "2026-12-10", "hecho": "papeles", "manana": "banco", "at": T1, "updatedAt": T1},
+            {"id": "no-es-dia", "hecho": "x", "updatedAt": T1}, {"id": "2026-12-11", "updatedAt": T1}]
+    data = api.call("POST", "/api/sync", {"modulos": {"cierres": docs}})[1]["modulos"]["cierres"]
+    assert [d["id"] for d in data] == ["2026-12-10"] and data[0]["hecho"] == "papeles" and data[0]["manana"] == "banco"

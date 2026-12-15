@@ -108,7 +108,7 @@ const FocoCore = (() => {
 
     const victorias = [];
     proyectos.forEach(p => (p.tasks || []).forEach(t => {
-      if (t && t.column === 'victorias' && enSemana(t.updatedAt)) victorias.push({ title: t.title, project: p.name });
+      if (t && t.column === 'victorias' && enSemana(t.doneAt || t.updatedAt)) victorias.push({ title: t.title, project: p.name });
     }));
 
     let tachados = 0;
@@ -145,7 +145,8 @@ const FocoCore = (() => {
     const limite = ahoraMs - dias * 24 * 60 * MIN;
     const out = [];
     for (const p of projects || []) {
-      if (!p || p.inBaul) continue;
+      // Los proyectos pausados o terminados se dejan como están: se pausaron a propósito
+      if (!p || p.inBaul || p.status === 'hibernado' || p.status === 'completado') continue;
       for (const t of p.tasks || []) {
         if (!t || !t.id || (t.column !== 'buzon' && t.column !== 'proximo') || t.dueAt) continue;
         const tocada = tiempo(t.updatedAt) || tiempo(t.createdAt);

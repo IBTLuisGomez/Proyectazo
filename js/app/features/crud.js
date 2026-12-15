@@ -58,7 +58,7 @@ defineAppMethods({
     p.nextActionType = actionType;
     p.energy = energy;
     p.status = status;
-    p.lastActivity = new Date().toISOString();
+    p.lastActivity = p.updatedAt = new Date().toISOString(); // sin red, el sync sube el proyecto con su sesión
 
     this.saveState();
     this.closeModal('modal-checkout');
@@ -70,6 +70,7 @@ defineAppMethods({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          id: newLog.id, // el mismo id en los dos lados: el sync no la duplica
           achievement: achievement,
           nextStep: nextAction,
           nextActionType: actionType,

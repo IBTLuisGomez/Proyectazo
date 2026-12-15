@@ -32,7 +32,7 @@ const EnergiaCore = (() => {
     const vistas = new Set();
     const out = [];
     for (const p of projects || []) {
-      if (!p || p.inBaul || p.status === 'hibernado') continue;
+      if (!p || p.inBaul || p.status === 'hibernado' || p.status === 'completado') continue;
       for (const t of p.tasks || []) {
         if (!t || !t.id || vistas.has(t.id) || t.column === 'victorias' || t.column === 'congelador') continue;
         const conFecha = t.dueAt && tiempo(t.dueAt) && tiempo(t.dueAt) <= finHoyMs;

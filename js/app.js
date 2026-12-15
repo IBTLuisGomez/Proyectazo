@@ -2114,15 +2114,17 @@ class NexusHiveBrainApp {
   closeZenMode() {
     const overlay = document.getElementById('zen-overlay');
     if (overlay) overlay.classList.remove('active');
+    // Si no, todos los minutos de foco posteriores irían a este proyecto (el bloque ya guarda el suyo)
+    this.zenProjectId = null;
     if (this.isNoisePlaying) {
       this.toggleBrownNoise();
     }
   }
 
   completeZenTask() {
+    const projectId = this.zenProjectId || this.getFocusProjectId();
     this.closeZenMode();
     this.triggerDopamineReward();
-    const projectId = this.getFocusProjectId();
     if (projectId) this.openCheckout(projectId);
   }
 
@@ -2181,6 +2183,17 @@ class NexusHiveBrainApp {
     return Number.isFinite(time) ? time : 0;
   }
 
+  // Unión por id, la más reciente primero. Las de antes tenían otro id en el servidor: misma frase y
+  // siguiente paso a menos de una hora es la misma sesión (se queda la del servidor).
+  mezclarLogsProyecto(locales, remotos) {
+    const remotas = (Array.isArray(remotos) ? remotos : []).filter(l => l && l.id);
+    const ids = new Set(remotas.map(l => l.id));
+    const t = v => new Date(v).getTime() || 0;
+    const igual = (a, b) => a.achievement === b.achievement && (a.nextStep || '') === (b.nextStep || '') && Math.abs(t(a.date) - t(b.date)) < 3600000;
+    const soloAqui = (Array.isArray(locales) ? locales : []).filter(l => l && !ids.has(l.id) && !remotas.some(r => igual(r, l)));
+    return [...remotas, ...soloAqui].sort((a, b) => t(b.date) - t(a.date));
+  }
+
   // Lo que llega de otro dispositivo no es un cambio de este: antes, al guardar, stampChangedEntities lo
   // veía distinto y le ponía la hora de aquí. Así una copia vieja parecía la más nueva, pisaba lo editado
   // en otro equipo y los dispositivos se reenviaban lo mismo sin fin.
@@ -2221,10 +2234,12 @@ class NexusHiveBrainApp {
         continue;
       }
       const remoteNewer = this.isoTime(remote.updatedAt || remote.lastActivity) > this.isoTime(local.updatedAt || local.lastActivity);
+      // Las sesiones cerradas se unen por id: una hecha sin red en este equipo no desaparece
+      const logs = this.mezclarLogsProyecto(local.logs, remote.logs);
       if (remoteNewer) {
         const tasks = local.tasks || [];
-        Object.assign(local, remote, { tasks });
-      }
+        Object.assign(local, remote, { tasks, logs });
+      } else if (Array.isArray(remote.logs)) local.logs = logs;
       const byId = new Map((local.tasks || []).filter(t => t && t.id).map(t => [t.id, t]));
       for (const remoteTask of remote.tasks || []) {
         if (!remoteTask || !remoteTask.id || this.isPendingDelete('task', remoteTask.id)) continue;

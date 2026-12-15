@@ -59,6 +59,8 @@ defineAppMethods({
       this.accumulateFocusSegment();
       this._rotularTemporizador('Continuar');
     } else {
+      // El bloque nuevo se queda con su proyecto: así no cambia si luego abres otra pantalla o proyecto
+      if (this.timer.modo !== 'descanso' && !(this.timer.focusedMs > 0)) this.timer.projectId = this.proyectoActualDeFoco();
       this.timer.isRunning = true;
       this.timer.endAt = Date.now() + this.timer.secondsLeft * 1000;
       this.timer.segmentStart = this.timer.modo === 'descanso' ? null : Date.now();
@@ -191,7 +193,8 @@ defineAppMethods({
     try {
       localStorage.setItem('nexus_temporizador', JSON.stringify({
         durationMinutes: t.durationMinutes, secondsLeft: t.secondsLeft, isRunning: !!t.isRunning, endAt: t.endAt || 0,
-        segmentStart: t.segmentStart || 0, focusedMs: t.focusedMs || 0, modo: t.modo || 'foco', focoMinutes: t.focoMinutes || 0, at: Date.now()
+        segmentStart: t.segmentStart || 0, focusedMs: t.focusedMs || 0, modo: t.modo || 'foco', focoMinutes: t.focoMinutes || 0,
+        projectId: t.projectId || null, at: Date.now()
       }));
     } catch (e) {}
   },
@@ -209,6 +212,7 @@ defineAppMethods({
     t.modo = g.modo === 'descanso' ? 'descanso' : 'foco';
     t.focoMinutes = Number(g.focoMinutes) || 0;
     t.focusedMs = Math.max(0, Number(g.focusedMs) || 0);
+    t.projectId = typeof g.projectId === 'string' ? g.projectId : null;
     if (!g.isRunning) {
       t.secondsLeft = Math.max(0, Math.min(t.durationMinutes * 60, Number(g.secondsLeft) || t.durationMinutes * 60));
       this.updateTimerDisplay();
@@ -239,6 +243,25 @@ defineAppMethods({
     return 'terminado';
   },
 
+  // Al cerrar sesión: el bloque, el ruido y la tarea de esta persona no pasan a quien entre después.
+  // Se para sin guardar minutos (ya no hay cuenta a la que apuntarlos).
+  pararFocoAlCerrarSesion() {
+    clearInterval(this.timer.intervalId);
+    this.timer.isRunning = false;
+    this.timer.projectId = null;
+    this.timer.focusedMs = 0;
+    this.timer.segmentStart = null;
+    this.timer.endAt = 0;
+    this._volverAFoco();
+    if (typeof this.stopBrownNoise === 'function') this.stopBrownNoise();
+    this._foco = null; this._ahoraTask = null; this._focoTarea = null;
+    this.zenProjectId = null; this._ahoraProjectId = null; this.ahoraOffset = 0;
+    this.ahoraTareaElegida = null; this._ahoraSaltadas = null;
+    try { localStorage.removeItem('nexus_temporizador'); } catch (e) {}
+    this._rotularTemporizador('Iniciar');
+    this.updateTimerDisplay();
+  },
+
   // --- MINUTOS DE FOCO ---
   accumulateFocusSegment() {
     if (this.timer.segmentStart) {
@@ -247,8 +270,13 @@ defineAppMethods({
     }
   },
 
-  // En «Ahora» el bloque es del proyecto de la tarea propuesta, que puede no ser el último abierto
+  // Proyecto del bloque: el que se guardó al empezarlo. Sin bloque, el de la pantalla actual
+  // (en «Ahora», el de la tarea propuesta, que puede no ser el último abierto).
   getFocusProjectId() {
+    return this.timer.projectId || this.proyectoActualDeFoco();
+  },
+
+  proyectoActualDeFoco() {
     return this.zenProjectId || (this.currentView === 'ahora' && this._ahoraProjectId) || this.selectedKanbanProjectId || null;
   },
 

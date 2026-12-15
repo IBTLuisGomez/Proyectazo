@@ -137,7 +137,9 @@ defineAppMethods({
     if (despues.hechos > antes.hechos) {
       // Micro-recompensa: vibración corta y un mensaje que cuenta lo hecho, nunca lo que falta
       if (this.state.settings?.vibration !== false) { try { navigator.vibrate(18); } catch (e) {} }
-      if (despues.completo) {
+      if (despues.completo && this.currentView === 'ahora' && typeof this.abrirComoHaIdoAhora === 'function') {
+        this.abrirComoHaIdoAhora(projectId, taskId);
+      } else if (despues.completo) {
         this.showToast('🎉 ¡Todos los pasos hechos!', () => this.completeTaskAsVictory(projectId, taskId, encodeURIComponent(task.title || '')), 'Marcar victoria');
       } else {
         const sig = PasosCore.siguiente(task.steps);

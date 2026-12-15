@@ -343,7 +343,7 @@ test('Fase 59: ver_agenda acepta los días (1 a 30)', () => {
 
 test('Fase 60: la copia JSON guarda los datos y nada más', () => {
   const c = JSON.parse(BuscarCore.copia({ projects: [{ id: 'p' }], notas: [], otro: 'no', settings: { theme: 't' } }, '2026-12-02'));
-  assert.deepEqual(c, { app: 'Hive Brain', version: 1, fecha: '2026-12-02', datos: { projects: [{ id: 'p' }], notas: [], settings: { theme: 't' } } });
+  assert.deepEqual(c, { app: 'Nexus', version: 1, fecha: '2026-12-02', datos: { projects: [{ id: 'p' }], notas: [], settings: { theme: 't' } } });
 });
 
 test('Fases 63-68: mover tareas, resolver pensamientos, energía, crear hábitos y personas, quitar gasto', () => {

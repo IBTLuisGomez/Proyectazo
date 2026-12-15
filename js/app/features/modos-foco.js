@@ -92,7 +92,7 @@ defineAppMethods({
     if (projectTag) projectTag.textContent = `${p.emoji || '🎯'} ${p.name}`;
     if (taskTitle) taskTitle.textContent = task.title;
     if (taskDesc) {
-      taskDesc.textContent = task.notes || (task.isKickstart ? '🚀 Kickstart Action: Micro-paso trivial diseñado para vencer la resistencia inicial en menos de 10 min.' : 'Mantén tu foco visual exclusivo en esta tarjeta para evitar sobrecarga.');
+      taskDesc.textContent = task.notes || (task.isKickstart ? '🚀 Primer paso: algo pequeño para arrancar en menos de 10 min.' : 'Mantén tu foco visual exclusivo en esta tarjeta para evitar sobrecarga.');
     }
 
     if (kickBadge) {

@@ -65,7 +65,7 @@ const BuscarCore = (() => {
   const casilla = hecho => (hecho ? '[x]' : '[ ]');
 
   function markdown(state, fecha) {
-    const out = [`# Hive Brain, ${fecha}`];
+    const out = [`# Nexus, ${fecha}`];
     for (const p of state.projects || []) {
       if (!p || p.inBaul) continue;
       out.push('', `## ${linea(`${p.emoji || ''} ${p.name}`)}`, '');
@@ -105,11 +105,11 @@ const BuscarCore = (() => {
       .map(d => [diaLocal(d.createdAt), d.ingreso ? 'ingreso' : 'gasto', d.note, d.ingreso ? '' : d.category, Number(d.amount), moneda, d.ingreso ? '' : (d.cuenta || '')])];
 
   // Fase 60: copia completa en JSON para guardarla aparte (los datos de la app, sin claves)
-  const COPIA = ['projects', 'pensadero', 'notas', 'modulos', 'energy', 'settings'];
+  const COPIA = ['projects', 'pensadero', 'notas', 'modulos', 'energy', 'settings', 'cierres'];
   function copia(state, fecha) {
     const datos = {};
     for (const k of COPIA) if (state && state[k] !== undefined) datos[k] = state[k];
-    return JSON.stringify({ app: 'Hive Brain', version: 1, fecha, datos }, null, 2);
+    return JSON.stringify({ app: 'Nexus', version: 1, fecha, datos }, null, 2);
   }
 
   // Fase 71: hábitos en CSV, una fila por día hecho
@@ -189,12 +189,12 @@ defineAppMethods({
 
   exportarMarkdown() {
     const hoy = FocoCore.claveDia(Date.now());
-    this.descargarTexto(`hivebrain-${hoy}.md`, BuscarCore.markdown(this.state, hoy), 'text/markdown');
+    this.descargarTexto(`nexus-${hoy}.md`, BuscarCore.markdown(this.state, hoy), 'text/markdown');
   },
 
   exportarCopia() {
     const hoy = new Date().toISOString().slice(0, 10);
-    this.descargarTexto(`hivebrain-copia-${hoy}.json`, BuscarCore.copia(this.estadoSellado(), hoy), 'application/json');
+    this.descargarTexto(`nexus-copia-${hoy}.json`, BuscarCore.copia(this.estadoSellado(), hoy), 'application/json');
   },
 
   exportarHabitos() {
