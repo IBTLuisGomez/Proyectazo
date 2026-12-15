@@ -1364,3 +1364,47 @@ def test_proxies_de_confianza_configurables(monkeypatch):
     assert ipaddress.ip_address("192.168.1.10") in redes[0] and ipaddress.ip_address("10.8.3.4") in redes[1]
     assert len(redes) == 2
     assert any(ipaddress.ip_address("172.20.0.2") in r for r in proxies_de_confianza(None))
+
+
+# ---------------- H7: topes de lo que se manda a la IA ----------------
+def test_ia_recorta_entradas_enormes(api, monkeypatch):
+    import nexus_service
+    api.login()
+    visto = {}
+
+    def espia(nombre):
+        def fn(*args):
+            visto[nombre] = args
+            raise RuntimeError("basta con ver lo que llega a la IA")
+        return fn
+
+    for nombre in ("process_thought_with_gemini", "deconstruct_goal_with_gemini", "generate_reactivation_briefing"):
+        monkeypatch.setattr(nexus_service, nombre, espia(nombre))
+
+    def llamar(ruta, cuerpo):
+        try:
+            api.call("POST", ruta, cuerpo)
+        except Exception:  # noqa: BLE001 — el espía corta la petición
+            pass
+
+    enorme = "a" * 1_500_000
+    llamar("/api/nexus/thought", {"text": enorme})
+    assert len(visto["process_thought_with_gemini"][0]) == nexus_service.MAX_PENSAMIENTO
+    llamar("/api/nexus/deconstruct", {"goal": enorme})
+    assert len(visto["deconstruct_goal_with_gemini"][0]) == nexus_service.MAX_META
+    llamar("/api/nexus/reactivate", {"projectName": "b" * 500_000, "context": "c" * 500_000,
+                                     "logs": [{"achievement": "d" * 1000}] * 500})
+    nombre, contexto, logs = visto["generate_reactivation_briefing"]
+    assert len(nombre) == 200 and len(contexto) == nexus_service.MAX_CONTEXTO
+    assert len(logs) == nexus_service.MAX_LOGS and len(logs[0]["achievement"]) == nexus_service.MAX_TEXTO_LOG
+    # Lo normal llega tal cual
+    llamar("/api/nexus/thought", {"text": "  llamar al dentista  "})
+    assert visto["process_thought_with_gemini"][0] == "llamar al dentista"
+
+
+def test_ia_tope_diario_sumando_todas_las_cuentas(api):
+    from server.auth import UsageLimiter
+    api.login()
+    api.ctx.ai_global_limiter = UsageLimiter(10 ** 9, 2)
+    codigos = [api.call("POST", "/api/nexus/thought", {"text": "hola"})[0] for _ in range(3)]
+    assert codigos == [200, 200, 429]

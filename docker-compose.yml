@@ -30,6 +30,8 @@ services:
       NEXUS_PUBLIC_URL: ${NEXUS_PUBLIC_URL:-}
       NEXUS_AI_PER_MINUTE: ${NEXUS_AI_PER_MINUTE:-20}
       NEXUS_AI_PER_DAY: ${NEXUS_AI_PER_DAY:-400}
+      NEXUS_AI_GLOBAL_PER_DAY: ${NEXUS_AI_GLOBAL_PER_DAY:-2000}
+      NEXUS_TRUSTED_PROXIES: ${NEXUS_TRUSTED_PROXIES:-}
     volumes:
       - nexus_data:/app/data
     healthcheck:

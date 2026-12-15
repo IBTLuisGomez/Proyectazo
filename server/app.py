@@ -69,6 +69,8 @@ class Context:
         # Escrituras de los widgets en /api/notas: holgado para el uso normal, frena un bucle o un abuso
         self.notas_limiter = UsageLimiter(int(os.getenv("NEXUS_NOTAS_PER_MINUTE", "120")), int(os.getenv("NEXUS_NOTAS_PER_DAY", "20000")))
         self.ai_limiter = UsageLimiter(int(os.getenv("NEXUS_AI_PER_MINUTE", "20")), int(os.getenv("NEXUS_AI_PER_DAY", "400")))
+        # Tope diario sumando todas las cuentas (H7): con el registro abierto, muchas cuentas no disparan el gasto
+        self.ai_global_limiter = UsageLimiter(10 ** 9, int(os.getenv("NEXUS_AI_GLOBAL_PER_DAY", "2000")))
         self.allowed_origins = {o.strip() for o in allowed_origins.split(",") if o.strip()}
         self.trusted_proxies = proxies_de_confianza(os.getenv("NEXUS_TRUSTED_PROXIES"))
         self.calendarios = Suscripciones(db, box if box is not None else secretbox.from_env())
@@ -728,7 +730,8 @@ class AppHandler(nexus_service.NexusRequestHandler):
             if user and "/mail" in path and not self.ctx.auth.is_owner(user):
                 return self._send_json(403, {"error": "Solo el dueño del servidor gestiona el correo."})
             # La IA cuesta dinero: límite por usuario
-            if user and method == "POST" and "/mail" not in path and not self.ctx.ai_limiter.allow(user["id"]):
+            if user and method == "POST" and "/mail" not in path and not (
+                    self.ctx.ai_limiter.allow(user["id"]) and self.ctx.ai_global_limiter.allow("todas")):
                 return self._send_json(429, {"error": "Has llegado al límite de uso de la IA por ahora. Prueba en un rato."}, {"Retry-After": "60"})
             handler = getattr(nexus_service.NexusRequestHandler, f"do_{method}", None)
             return handler(self) if handler else self._send_json(405, {"error": "Método no permitido."})
