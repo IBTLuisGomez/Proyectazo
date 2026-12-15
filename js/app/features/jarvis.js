@@ -928,7 +928,8 @@ defineAppMethods({
           });
           this._jarvisIr = { vista: 'mod-habitos' };
           const racha = HabitosCore.racha(nuevo, ahora);
-          return ok(hecho ? `Hecho ${cuando}: ${habito.name}${racha > 1 ? ` (racha de ${racha} ${HabitosCore.unidadRacha(nuevo, racha)})` : ''}` : `Desmarcado ${cuando}: ${habito.name}`);
+          const nombreHabito = habito.med ? 'medicación' : habito.name; // el nombre de la medicación no va a la IA
+          return ok(hecho ? `Hecho ${cuando}: ${nombreHabito}${racha > 1 ? ` (racha de ${racha} ${HabitosCore.unidadRacha(nuevo, racha)})` : ''}` : `Desmarcado ${cuando}: ${nombreHabito}`);
         }
         case 'apuntar_gasto': {
           if (!this.moduloActivo('finanzas')) return fail('El módulo Finanzas rápidas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
@@ -1292,7 +1293,7 @@ defineAppMethods({
           const habito = HabitosCore.buscar(this.modVivos('habits'), input.habito);
           if (!habito) return fail(`No existe el hábito "${str(input.habito)}".`);
           const dias = HabitosCore.mapa(habito, Date.now(), 14).map(d => `${d.clave}: ${d.done ? 'hecho' : d.toca ? 'no' : 'no tocaba'}`);
-          return ok(`${habito.name}\n${dias.join('\n')}`);
+          return ok(`${habito.med ? 'Medicación' : habito.name}\n${dias.join('\n')}`);
         }
         case 'gastos_de': {
           if (!this.moduloActivo('finanzas')) return fail('El módulo Finanzas rápidas está apagado. Se enciende en Repasar → Ajustes → Módulos.');

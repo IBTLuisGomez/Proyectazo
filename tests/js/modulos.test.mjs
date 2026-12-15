@@ -511,7 +511,8 @@ test('hábitos: marcar ayer, pausa sin culpa y N veces por semana', () => {
 test('hábitos: avisos discretos, programa con renovación y medicación sin nombre', () => {
   const med = HabitosCore.crear({ id: 'm', name: 'Sertralina', time: '09:00', med: true });
   assert.equal(med.discreet, true, 'la medicación es discreta por defecto');
-  assert.equal(HabitosCore.avisos([med], AHORA, 2)[0].title, '💊 Recordatorio');
+  assert.equal(HabitosCore.avisos([med], AHORA, 2)[0].title, '🔔 Recordatorio', 'discreto: ni 💊 ni el nombre');
+  assert.equal(HabitosCore.avisos([med], AHORA, 2)[0].body, 'Toca para confirmar.');
   const agua = HabitosCore.crear({ id: 'a', name: 'Agua', time: '10:00' });
   assert.equal(agua.discreet, undefined);
   assert.equal(HabitosCore.avisos([agua], AHORA, 2)[0].title, '🌱 Agua');
