@@ -1798,9 +1798,10 @@ class NexusHiveBrainApp {
   }
 
   // Lo que se escribe en el campo del Baúl se guarda como nota privada (las notas tienen editor, listas y búsqueda)
-  saveBaulThought() {
+  async saveBaulThought() {
     const inp = /** @type {HTMLInputElement|null} */ (document.getElementById('baul-thought-input'));
     if (!inp || !inp.value.trim()) return;
+    if (!(await this.pedirFraseBaul())) return; // sin frase no se cifraría: no se guarda en claro
     const nota = NotasCore.crear({ kind: 'nota', text: inp.value.trim() });
     inp.value = '';
     nota.inBaul = true;
@@ -1832,6 +1833,7 @@ class NexusHiveBrainApp {
   async createBaulProjectPrompt() {
     const name = await this.pedirTexto({ titulo: 'Nuevo proyecto privado', placeholder: 'Nombre', aceptar: 'Crear' });
     if (!name || !name.trim()) return;
+    if (!(await this.pedirFraseBaul())) return;
     if (!this.state.projects) this.state.projects = [];
     this.state.projects.push({
       id: this.uid(),
@@ -1885,7 +1887,8 @@ class NexusHiveBrainApp {
     this._refrescarBaul();
   }
 
-  crearNotaEnBaul(kind) {
+  async crearNotaEnBaul(kind) {
+    if (!(await this.pedirFraseBaul())) return;
     const nota = NotasCore.crear({ kind });
     nota.inBaul = true;
     this.state.notas = this.state.notas || [];
@@ -2321,14 +2324,15 @@ class NexusHiveBrainApp {
       const localHasData = (this.state.projects || []).length || (this.state.pensadero || []).length;
       const full = !this.state.lastFullSyncAt || syncStart - this.state.lastFullSyncAt > 864e5 || (remoteEmpty && localHasData);
       const since = full ? 0 : (this.state.lastSyncAt || 0);
+      if (this._baulClave) await this.resellarBaul(); // lo recién creado en el Baúl sale ya cifrado
       const payload = {
         deviceId: this.deviceId || localStorage.getItem('nexus_device_id'),
         wipeSeen: this.state.wipeSeen || null,
         deviceLabel: document.documentElement.dataset.form || 'unknown',
-        projects: this.changedSince(this.state.projects, since),
+        projects: this.sinBaulEnClaro(this.changedSince(this.state.projects, since)),
         inbox: this.changedSince(this.state.inbox, since),
-        pensadero: this.changedSince(this.state.pensadero, since),
-        notas: this.changedSince(this.state.notas, since),
+        pensadero: this.sinBaulEnClaro(this.changedSince(this.state.pensadero, since)),
+        notas: this.sinBaulEnClaro(this.changedSince(this.state.notas, since)),
         modulos: this.cambiosDeModulos(since)
       };
       const res = await fetch(`${this.API_BASE}/sync`, {

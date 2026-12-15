@@ -170,6 +170,11 @@ defineAppMethods({
     return valor;
   },
 
+  // Para /sync (H5): lo del Baúl que todavía no está cifrado no sube al servidor; sube en cuanto se cifre
+  sinBaulEnClaro(lista) {
+    return (lista || []).filter(i => !(i && i.inBaul && !i.baulSellado));
+  },
+
   programarResellado() {
     if (!this._baulClave) return;
     clearTimeout(this._baulResellarTimer);

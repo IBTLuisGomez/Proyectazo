@@ -37,6 +37,24 @@ class HttpError(Exception):
         self.message = message
 
 
+# Desde dónde se cree la cabecera X-Real-IP: este equipo y las redes que crea Docker (172.16.0.0/12)
+DEFAULT_TRUSTED_PROXIES = "127.0.0.0/8,::1/128,172.16.0.0/12"
+
+
+def proxies_de_confianza(valor):
+    """Lista de redes (CIDR o IP sueltas, separadas por comas). Una entrada no válida se ignora y se avisa."""
+    redes = []
+    for parte in (valor if valor is not None and valor.strip() else DEFAULT_TRUSTED_PROXIES).split(","):
+        parte = parte.strip()
+        if not parte:
+            continue
+        try:
+            redes.append(ipaddress.ip_network(parte, strict=False))
+        except ValueError:
+            print(f"[Nexus] NEXUS_TRUSTED_PROXIES: «{parte}» no es una IP ni una red válida; se ignora.")
+    return redes
+
+
 class Context:
     """Estado compartido del servidor (se inyecta en el manejador)."""
 
@@ -51,7 +69,10 @@ class Context:
         # Escrituras de los widgets en /api/notas: holgado para el uso normal, frena un bucle o un abuso
         self.notas_limiter = UsageLimiter(int(os.getenv("NEXUS_NOTAS_PER_MINUTE", "120")), int(os.getenv("NEXUS_NOTAS_PER_DAY", "20000")))
         self.ai_limiter = UsageLimiter(int(os.getenv("NEXUS_AI_PER_MINUTE", "20")), int(os.getenv("NEXUS_AI_PER_DAY", "400")))
+        # Tope diario sumando todas las cuentas (H7): con el registro abierto, muchas cuentas no disparan el gasto
+        self.ai_global_limiter = UsageLimiter(10 ** 9, int(os.getenv("NEXUS_AI_GLOBAL_PER_DAY", "2000")))
         self.allowed_origins = {o.strip() for o in allowed_origins.split(",") if o.strip()}
+        self.trusted_proxies = proxies_de_confianza(os.getenv("NEXUS_TRUSTED_PROXIES"))
         self.calendarios = Suscripciones(db, box if box is not None else secretbox.from_env())
 
     def owner_id(self):
@@ -667,11 +688,13 @@ class AppHandler(nexus_service.NexusRequestHandler):
         return header[7:].strip() if header.startswith("Bearer ") else None
 
     def client_ip(self):
-        # nginx pone X-Real-IP. Solo se cree si la conexión llega desde la propia máquina o una red privada
-        # (el proxy); quien conecta directo desde internet no puede elegir su IP y saltarse los límites.
+        # nginx pone X-Real-IP. Solo se cree si la conexión llega de un proxy de confianza (NEXUS_TRUSTED_PROXIES:
+        # por defecto este equipo y las redes de Docker). Cualquier otro, también uno de la red de casa, no puede
+        # elegir su IP y saltarse los límites de intentos (H6).
         socket_ip = self.client_address[0]
         try:
-            de_confianza = ipaddress.ip_address(socket_ip).is_loopback or ipaddress.ip_address(socket_ip).is_private
+            ip = ipaddress.ip_address(socket_ip)
+            de_confianza = any(ip in red for red in self.ctx.trusted_proxies)
         except ValueError:
             de_confianza = False
         real = (self.headers.get("X-Real-IP") or "").strip()
@@ -707,7 +730,8 @@ class AppHandler(nexus_service.NexusRequestHandler):
             if user and "/mail" in path and not self.ctx.auth.is_owner(user):
                 return self._send_json(403, {"error": "Solo el dueño del servidor gestiona el correo."})
             # La IA cuesta dinero: límite por usuario
-            if user and method == "POST" and "/mail" not in path and not self.ctx.ai_limiter.allow(user["id"]):
+            if user and method == "POST" and "/mail" not in path and not (
+                    self.ctx.ai_limiter.allow(user["id"]) and self.ctx.ai_global_limiter.allow("todas")):
                 return self._send_json(429, {"error": "Has llegado al límite de uso de la IA por ahora. Prueba en un rato."}, {"Retry-After": "60"})
             handler = getattr(nexus_service.NexusRequestHandler, f"do_{method}", None)
             return handler(self) if handler else self._send_json(405, {"error": "Método no permitido."})

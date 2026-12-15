@@ -11,6 +11,13 @@ cd "$(dirname "$0")/.."
 PUERTO=$(grep -E '^PORT=' .env 2>/dev/null | head -n 1 | cut -d= -f2- | tr -d ' "')
 SALUD="http://127.0.0.1:${PUERTO:-8080}/api/health"
 
+# H10: con HTTPS, el puerto sin cifrar no debería quedar abierto a internet (Docker se salta UFW).
+# Solo avisa: si el proxy HTTPS de este servidor entra por la IP pública, cerrarlo aquí lo rompería.
+if grep -qE '^(COMPOSE_PROFILES=.*https|NEXUS_PUBLIC_URL=https://)' .env 2>/dev/null && ! grep -qE '^HTTP_BIND=127\.0\.0\.1' .env; then
+    echo "⚠️  El puerto ${PUERTO:-8080} sin cifrar está abierto a todas las redes. Si tu proxy HTTPS está en este mismo"
+    echo "   servidor y entra por 127.0.0.1, añade HTTP_BIND=127.0.0.1 a .env (ver docs/DESPLIEGUE.md)."
+fi
+
 ANTES=$(git rev-parse HEAD)
 echo "Versión actual: $(git log -1 --oneline)"
 
