@@ -52,8 +52,9 @@ if ! grep -qE '^NEXUS_SECRET_KEY=.{32,}' .env; then
     echo "❌ Falta NEXUS_SECRET_KEY en .env (genera una con: openssl rand -hex 32)."
     exit 1
 fi
-# Con HTTPS, el puerto HTTP sin cifrar solo se abre para este equipo (Docker se salta UFW en los puertos publicados)
-if grep -qE '^COMPOSE_PROFILES=.*https' .env && ! grep -qE '^HTTP_BIND=' .env; then
+# Con HTTPS (Caddy de este repo u otro proxy del servidor), el puerto HTTP sin cifrar solo se abre para este
+# equipo (Docker se salta UFW en los puertos publicados). H10
+if { grep -qE '^COMPOSE_PROFILES=.*https' .env || grep -qE '^NEXUS_PUBLIC_URL=https://' .env; } && ! grep -qE '^HTTP_BIND=' .env; then
     echo "HTTP_BIND=127.0.0.1" >> .env
     echo "🔒 HTTP_BIND=127.0.0.1 añadido a .env: solo se entra por HTTPS."
 fi
