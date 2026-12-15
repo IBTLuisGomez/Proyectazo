@@ -1336,3 +1336,31 @@ def test_codigo_del_dueno_es_dictable_y_avisa(api, monkeypatch):
 def api_mail():
     import nexus_service
     return nexus_service.mail_manager
+
+
+# ---------------- H6: X-Real-IP solo desde un proxy de confianza ----------------
+def _ip_vista(ctx, socket_ip, real_ip):
+    from server.app import AppHandler
+    falso = type("H", (), {})()
+    falso.ctx, falso.client_address, falso.headers = ctx, (socket_ip, 50000), {"X-Real-IP": real_ip}
+    return AppHandler.client_ip(falso)
+
+
+def test_x_real_ip_solo_desde_proxy_de_confianza(api):
+    ctx = api.ctx
+    # nginx en la red de Docker o en este equipo: se cree
+    assert _ip_vista(ctx, "172.18.0.3", "203.0.113.7") == "203.0.113.7"
+    assert _ip_vista(ctx, "127.0.0.1", "203.0.113.7") == "203.0.113.7"
+    # Antes se creía a cualquier IP privada: alguien de la red de casa rotaba la cabecera y se saltaba el límite
+    assert _ip_vista(ctx, "192.168.1.40", "10.0.0.1") == "192.168.1.40"
+    assert _ip_vista(ctx, "10.20.0.5", "10.0.0.1") == "10.20.0.5"
+    assert _ip_vista(ctx, "198.51.100.9", "10.0.0.1") == "198.51.100.9"
+
+
+def test_proxies_de_confianza_configurables(monkeypatch):
+    from server.app import proxies_de_confianza
+    import ipaddress
+    redes = proxies_de_confianza("192.168.1.10, 10.8.0.0/16, basura")
+    assert ipaddress.ip_address("192.168.1.10") in redes[0] and ipaddress.ip_address("10.8.3.4") in redes[1]
+    assert len(redes) == 2
+    assert any(ipaddress.ip_address("172.20.0.2") in r for r in proxies_de_confianza(None))
