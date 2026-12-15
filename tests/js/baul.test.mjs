@@ -160,3 +160,22 @@ test('Baúl cifrado: cuenta lo que no se pudo abrir con la frase actual', async 
   await app.abrirBaulEnMemoria();
   assert.equal(app.baulNoAbiertos, 1);
 });
+
+test('Baúl cifrado (H5): lo recién creado en el Baúl y aún sin cifrar no sube con /sync', async () => {
+  const app = appDePrueba();
+  await app.desbloquearBaul('frase larga del baul');
+  // Nota recién creada en el Baúl: inBaul, sin _abierto ni sellado (antes salía en claro)
+  const nueva = { id: 'n1', kind: 'nota', text: 'clave del banco', inBaul: true };
+  app.state.notas.push(nueva);
+  const antes = app.sinBaulEnClaro(app.state.notas);
+  assert.equal(antes.length, 0);
+  assert.ok(!JSON.stringify(antes, (k, v) => app.reemplazoBaul(k, v)).includes('clave del banco'));
+  // En cuanto se cifra, sí sube, y solo cifrada
+  await app.resellarBaul();
+  const despues = app.sinBaulEnClaro(app.state.notas);
+  assert.equal(despues.length, 1);
+  const json = JSON.stringify(despues, (k, v) => app.reemplazoBaul(k, v));
+  assert.ok(!json.includes('clave del banco') && json.includes('bv1:'));
+  // Lo que no es del Baúl sube como siempre
+  assert.deepEqual(app.sinBaulEnClaro([{ id: 'x', text: 'normal' }]).map(i => i.id), ['x']);
+});
