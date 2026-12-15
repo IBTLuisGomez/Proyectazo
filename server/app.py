@@ -21,6 +21,7 @@ from .calendario import CalendarioError, Suscripciones
 from .google_cal import GoogleCalendar, GoogleError
 from .clientlog import ClientLog
 from .db import Database
+from .eventos import RegistroSeguridad
 from .push import Push
 from .store import BadRequest, NotFound, Store
 
@@ -74,6 +75,7 @@ class Context:
         self.ai_global_limiter = UsageLimiter(10 ** 9, int(os.getenv("NEXUS_AI_GLOBAL_PER_DAY", "2000")))
         self.allowed_origins = {o.strip() for o in allowed_origins.split(",") if o.strip()}
         self.trusted_proxies = proxies_de_confianza(os.getenv("NEXUS_TRUSTED_PROXIES"))
+        self.seguridad = RegistroSeguridad(push, self.auth.owner_ids)
         box = box if box is not None else secretbox.from_env()
         self.calendarios = Suscripciones(db, box)
         self.google = GoogleCalendar(db, box)
@@ -837,6 +839,12 @@ class AppHandler(nexus_service.NexusRequestHandler):
             raise HttpError(400, "JSON no válido.")
         return body if isinstance(body, dict) else {}
 
+    def _evento(self, fn, status, user, body, match):
+        try:
+            self.ctx.seguridad.registrar(fn.__name__, status, self.client_ip(), user, body, match.groupdict())
+        except Exception as e:  # noqa: BLE001 — el registro nunca rompe la petición
+            print(f"[seguridad] no se pudo registrar el evento: {type(e).__name__}")
+
     def _handle_api(self, method, path, query):
         for m, regex, fn, public in ROUTES:
             if m != method:
@@ -850,8 +858,13 @@ class AppHandler(nexus_service.NexusRequestHandler):
                 if not user:
                     raise HttpError(401)
             body = self._read_json() if method in ("POST", "PUT", "PATCH") else {}
-            result = fn(self, user=user, body=body, query=query, **match.groupdict())
+            try:
+                result = fn(self, user=user, body=body, query=query, **match.groupdict())
+            except HttpError as e:
+                self._evento(fn, e.status, user, body, match)
+                raise
             status, payload = result[0], result[1]
+            self._evento(fn, status, user, body, match)
             return self._send_json(status, payload, result[2] if len(result) > 2 else None)
         raise HttpError(404, "Ruta no encontrada.")
 

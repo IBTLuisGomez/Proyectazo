@@ -5,6 +5,7 @@ formato que guardaba Spring), así los dispositivos ya suscritos siguen funciona
 """
 import base64
 import json
+import os
 import threading
 from datetime import datetime, timedelta, timezone
 
@@ -20,6 +21,27 @@ PERSON_PREFIX = "persona:"    # cumpleaños del módulo Personas: persona:<id>:<
 NOTE_PREFIX = "nota:"         # recordatorio de una nota o lista: nota:<id>:<ms>
 PAGO_PREFIX = "pago:"         # cobros de Finanzas: pago:<fijo>:<AAAA-MM> o pago:<fijo>:fin
 MAX_REPLACE = 500
+# Servicios de push de los navegadores (H8): el servidor solo hace POST a estos, nunca a una URL cualquiera
+# (eso permitía llamar a máquinas de la red interna). NEXUS_PUSH_HOSTS añade otros, separados por comas.
+PUSH_HOSTS = ("fcm.googleapis.com", "updates.push.services.mozilla.com", ".push.services.mozilla.com",
+              ".notify.windows.com", "web.push.apple.com", ".push.apple.com")
+
+
+def push_host_permitido(endpoint):
+    from urllib.parse import urlsplit
+    try:
+        partes = urlsplit(endpoint)
+        host = (partes.hostname or "").lower().rstrip(".")
+        puerto = partes.port
+    except ValueError:
+        return False
+    if partes.scheme != "https" or not host or puerto not in (None, 443) or partes.username or partes.password:
+        return False
+    extra = tuple(h.strip().lower() for h in (os.getenv("NEXUS_PUSH_HOSTS") or "").split(",") if h.strip())
+    for permitido in PUSH_HOSTS + extra:
+        if host == permitido.lstrip(".") or (permitido.startswith(".") and host.endswith(permitido)):
+            return True
+    return False
 
 
 def _b64url(data):
@@ -93,8 +115,15 @@ class Push:
     def subscribe(self, user_id, endpoint, p256dh, auth):
         if not endpoint or not p256dh or not auth:
             raise ValueError("Suscripción incompleta: faltan endpoint o claves.")
-        if not endpoint.startswith("https://"):
+        if not str(endpoint).startswith("https://"):
             raise ValueError("El endpoint de push debe ser https.")
+        if not push_host_permitido(endpoint):
+            raise ValueError("Ese servicio de avisos no está permitido.")
+        otra = self.db.one("SELECT user_id, p256dh, auth FROM push_subscriptions WHERE endpoint = ?", (endpoint,))
+        if otra and otra["user_id"] != user_id and (otra["p256dh"], otra["auth"]) != (p256dh, auth):
+            # Un endpoint de otra cuenta solo cambia de dueño desde el mismo navegador (mismas claves): nadie se
+            # queda los avisos de otro con solo conocer su dirección.
+            raise ValueError("Ese dispositivo ya recibe los avisos de otra cuenta.")
         self.db.execute(
             "INSERT INTO push_subscriptions(user_id, endpoint, p256dh, auth, created_at) VALUES (?, ?, ?, ?, ?) "
             "ON CONFLICT(endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth",

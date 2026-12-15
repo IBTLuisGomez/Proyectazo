@@ -48,7 +48,10 @@ Programa las tareas periódicas con `crontab -e`:
 ```cron
 */5 * * * *  cd /RUTA/Proyectazo && scripts/vigilar.sh >> vigilancia.log 2>&1
 30 4 * * *   cd /RUTA/Proyectazo && scripts/copia-fuera.sh REMOTO:hivebrain >> copias.log 2>&1
+0 5 1 * *    cd /RUTA/Proyectazo && scripts/probar-copia.sh >> copias.log 2>&1
 ```
+
+`copia-fuera.sh` deja fuera las mismas copias que hay en el servidor (las últimas `NEXUS_BACKUP_KEEP`), ni una más: así, lo borrado desaparece también de las copias externas en ese plazo. `probar-copia.sh` abre la copia más reciente aparte, sin tocar la base en uso, y comprueba que se puede restaurar.
 
 Para `copia-fuera.sh` hace falta `rclone config` una vez (por ejemplo con DigitalOcean Spaces o Google Drive).
 

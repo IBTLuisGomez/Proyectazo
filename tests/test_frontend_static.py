@@ -159,3 +159,13 @@ def test_paginas_legales_y_cuentas():
     index = (ROOT / "index.html").read_text(encoding="utf-8")
     for id_ in ("login-crear-cuenta", "login-olvide", "settings-sesiones"):
         assert f'id="{id_}"' in index
+
+
+def test_android_dominio_publico_solo_https_y_autoridades_publicas():
+    # H11: la red de casa admite http y certificados del usuario; el dominio público no
+    import xml.etree.ElementTree as ET
+    raiz = ET.parse(ROOT / "android/app/src/main/res/xml/network_security_config.xml").getroot()
+    dominio = raiz.find("domain-config")
+    assert dominio is not None and dominio.get("cleartextTrafficPermitted") == "false"
+    assert any(d.text == "fisioalep.com" and d.get("includeSubdomains") == "true" for d in dominio.findall("domain"))
+    assert [c.get("src") for c in dominio.find("trust-anchors")] == ["system"]
