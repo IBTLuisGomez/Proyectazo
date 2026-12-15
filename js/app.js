@@ -374,7 +374,7 @@ class NexusHiveBrainApp {
         this.saveState();
         this.showToast('✓ Notificaciones activadas en computadora y celular');
         this.sendSystemNotification('🔔 Nexus OS — Notificaciones Activas', {
-          body: 'Recibirás avisos de pensamientos críticos (Fuego) y recordatorios de ideas sin clasificar.',
+          body: 'Así se verán los avisos de Nexus en este dispositivo.',
           tag: 'nexus-welcome-notice'
         });
         return true;
@@ -499,7 +499,7 @@ class NexusHiveBrainApp {
       return;
     }
     this.sendSystemNotification('🧪 Prueba de Notificación Exitosa', {
-      body: '¡Excelente! Tu equipo y móvil están configurados para recibir alertas de pensamientos críticos e ideas sin clasificar.',
+      body: 'Así se verán los avisos de Nexus en este dispositivo.',
       tag: 'nexus-test-notification'
     });
     this.showToast('🔔 Notificación de prueba enviada a tu sistema');

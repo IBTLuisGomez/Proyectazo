@@ -57,6 +57,7 @@ defineAppMethods({
     if (!data || !data.modulos || typeof data.modulos !== 'object') return;
     this.state.modulos = ModulosCore.mezclarEstado(this.state.modulos, data.modulos);
     this.unirCierresRemotos();
+    if (typeof this.vaciarAvisosPendientes === 'function') this.vaciarAvisosPendientes(); // avisos puestos sin red
     // Gastos fijos: si llegó uno nuevo de otro dispositivo, se apunta lo que toque (mismo id, sin duplicar)
     if (this.moduloActivo('finanzas') && this.aplicarGastosFijos) this.aplicarGastosFijos();
     if (typeof this.aplicarLienzoRemoto === 'function') this.aplicarLienzoRemoto(); // js/app/views/lienzo.js

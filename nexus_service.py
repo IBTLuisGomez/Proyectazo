@@ -1,5 +1,5 @@
 """
-Nexus Cognitive Service for Hive Brain (TDAH Executive Assistant)
+Nexus Cognitive Service for Nexus (TDAH Executive Assistant)
 Powered by Gemini 2.5 Flash / Google GenAI SDK with Structured Outputs (Pydantic).
 Handles thought classification, atomic goal deconstruction, gap filling, and dormant project reactivation.
 """
@@ -350,7 +350,7 @@ class GoogleMailManager:
             "gmail_user": os.getenv("GMAIL_USER", ""),
             "gmail_app_password": os.getenv("GMAIL_APP_PASSWORD", ""),
             "default_recipient": os.getenv("GMAIL_RECIPIENT", ""),
-            "sender_name": "Nexus Assistant"
+            "sender_name": "Nexus"
         }
         if os.path.exists(self.config_file):
             try:
@@ -439,7 +439,7 @@ class GoogleMailManager:
             "gmail_user": user,
             "gmail_user_masked": masked_user,
             "default_recipient": self.config.get("default_recipient", user),
-            "sender_name": self.config.get("sender_name", "Nexus Assistant"),
+            "sender_name": self.config.get("sender_name", "Nexus"),
             "pending_reminders": pending_count,
             "total_reminders": len(self.reminders)
         }
@@ -506,8 +506,8 @@ class GoogleMailManager:
         try:
             if recipient:
                 msg = MIMEMultipart("alternative")
-                msg["Subject"] = "✨ [Nexus AI] Conexión de Correo Google Verificada con Éxito"
-                msg["From"] = f"{self.config.get('sender_name', 'Nexus Assistant')} <{gmail_user}>"
+                msg["Subject"] = "Nexus: el correo de avisos funciona"
+                msg["From"] = f"{self.config.get('sender_name', 'Nexus')} <{gmail_user}>"
                 msg["To"] = recipient
 
                 html_body = f"""
@@ -650,7 +650,7 @@ class GoogleMailManager:
 
             msg = MIMEMultipart("alternative")
             msg["Subject"] = f"☑️ Recordatorio Nexus: {' '.join(str(reminder.get('task_title', 'Tarea Pendiente')).split())[:150]}"
-            msg["From"] = f"{self.config.get('sender_name', 'Nexus Assistant')} <{gmail_user}>"
+            msg["From"] = f"{self.config.get('sender_name', 'Nexus')} <{gmail_user}>"
             msg["To"] = recipient
 
             steps_html = ""
@@ -669,7 +669,7 @@ class GoogleMailManager:
                   <span style="font-size: 24px;">☑️</span>
                   <div>
                     <h3 style="margin: 0; font-size: 16px; color: #e0e7ff;">Tarea Programada Activada</h3>
-                    <span style="font-size: 11px; color: #6366f1; font-weight: 600;">HUMO ÍNDIGO &bull; VENCIMIENTO / ACCIÓN</span>
+                    <span style="font-size: 11px; color: #6366f1; font-weight: 600;">RECORDATORIO</span>
                   </div>
                 </div>
               </div>
