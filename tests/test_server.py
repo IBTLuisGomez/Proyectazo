@@ -269,7 +269,7 @@ def test_push_un_aviso_por_tarea_y_envio(api):
     api.login()
     assert api.call("GET", "/api/push/public-key")[1]["devices"] == 0
     assert api.call("POST", "/api/push/subscribe", {"endpoint": "http://inseguro", "keys": {"p256dh": "a", "auth": "b"}})[0] == 400
-    assert api.call("POST", "/api/push/subscribe", {"endpoint": "https://push.example/1", "keys": {"p256dh": "a", "auth": "b"}})[1]["devices"] == 1
+    assert api.call("POST", "/api/push/subscribe", {"endpoint": "https://fcm.googleapis.com/fcm/send/1", "keys": {"p256dh": "a", "auth": "b"}})[1]["devices"] == 1
     for when in (4102444800000, 4102448400000):  # 2100: demasiado lejos
         assert api.call("POST", "/api/push/reminders", {"title": "x", "taskId": "t1", "sendAt": when})[0] == 400
     from datetime import datetime, timedelta, timezone
@@ -291,7 +291,7 @@ def test_push_un_aviso_por_tarea_y_envio(api):
 
 def test_push_no_avisa_de_lo_hecho_o_borrado(api):
     api.login()
-    api.call("POST", "/api/push/subscribe", {"endpoint": "https://push.example/2", "keys": {"p256dh": "a", "auth": "b"}})
+    api.call("POST", "/api/push/subscribe", {"endpoint": "https://fcm.googleapis.com/fcm/send/2", "keys": {"p256dh": "a", "auth": "b"}})
     ts = "2026-01-01T00:00:00Z"
     api.call("POST", "/api/sync", {
         "pensadero": [{"id": "pzh", "content": "hecho", "isResolved": True, "updatedAt": ts},
@@ -316,7 +316,7 @@ def test_push_no_avisa_de_lo_hecho_o_borrado(api):
 def test_push_aviso_de_fecha_borrada_limite_y_cancelar(api):
     """Quitar la fecha (aquí o en otro equipo) quita su aviso; «Recordar» y el límite van aparte."""
     api.login()
-    api.call("POST", "/api/push/subscribe", {"endpoint": "https://push.example/3", "keys": {"p256dh": "a", "auth": "b"}})
+    api.call("POST", "/api/push/subscribe", {"endpoint": "https://fcm.googleapis.com/fcm/send/3", "keys": {"p256dh": "a", "auth": "b"}})
     from datetime import datetime, timedelta, timezone
     past = int((datetime.now(timezone.utc) - timedelta(minutes=1)).timestamp() * 1000)
     soon = past + 3_600_000
@@ -1431,3 +1431,31 @@ def test_ia_tope_diario_sumando_todas_las_cuentas(api):
     api.ctx.ai_global_limiter = UsageLimiter(10 ** 9, 2)
     codigos = [api.call("POST", "/api/nexus/thought", {"text": "hola"})[0] for _ in range(3)]
     assert codigos == [200, 200, 429]
+
+
+# ---------------- H8: suscripciones push ----------------
+def test_push_solo_servicios_conocidos_y_sin_quitar_el_de_otra_cuenta(api, monkeypatch):
+    api.login()
+    ana = api.token
+    sub = lambda ep, p="a", a="b", token="__default__": api.call(  # noqa: E731
+        "POST", "/api/push/subscribe", {"endpoint": ep, "keys": {"p256dh": p, "auth": a}}, token=token)[0]
+    # Antes valía cualquier https: el servidor hacía POST a la red interna
+    assert sub("https://10.0.0.5:8443/x") == 400
+    assert sub("https://fcm.googleapis.com.evil.example/x") == 400
+    assert sub("https://fcm.googleapis.com:8443/x") == 400
+    for ep in ("https://fcm.googleapis.com/fcm/send/1", "https://updates.push.services.mozilla.com/wpush/v2/x",
+               "https://wns2-db5p.notify.windows.com/w/?token=x", "https://web.push.apple.com/abc"):
+        assert sub(ep) == 200
+    monkeypatch.setenv("NEXUS_PUSH_HOSTS", "push.miservidor.local")
+    assert sub("https://push.miservidor.local/1") == 200
+
+    # Otra cuenta no se queda el endpoint de Ana con solo conocerlo…
+    monkeypatch.setenv("NEXUS_REGISTRO", "abierto")
+    api.ctx.signup_limiter.per_minute = 100
+    alta = {"username": "beto", "email": "beto@ejemplo.com", "password": "clave-larga-beto", "acceptTerms": True}
+    beto = api.call("POST", "/api/auth/register", alta, token=None)[1]["token"]
+    assert sub("https://fcm.googleapis.com/fcm/send/1", "otra", "clave", token=beto) == 400
+    assert api.call("GET", "/api/push/public-key", token=ana)[1]["devices"] == 5
+    # …pero el mismo navegador (mismas claves) sí pasa a la cuenta que entra en él
+    assert sub("https://fcm.googleapis.com/fcm/send/1", token=beto) == 200
+    assert api.call("GET", "/api/push/public-key", token=beto)[1]["devices"] == 1
