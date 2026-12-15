@@ -35,6 +35,8 @@ services:
       NEXUS_AI_PER_DAY: ${NEXUS_AI_PER_DAY:-400}
       NEXUS_AI_GLOBAL_PER_DAY: ${NEXUS_AI_GLOBAL_PER_DAY:-2000}
       NEXUS_TRUSTED_PROXIES: ${NEXUS_TRUSTED_PROXIES:-}
+      NEXUS_ALERTA_FALLOS: ${NEXUS_ALERTA_FALLOS:-30}
+      NEXUS_PUSH_HOSTS: ${NEXUS_PUSH_HOSTS:-}
     volumes:
       - nexus_data:/app/data
     healthcheck:

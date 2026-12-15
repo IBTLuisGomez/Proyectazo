@@ -1459,3 +1459,31 @@ def test_push_solo_servicios_conocidos_y_sin_quitar_el_de_otra_cuenta(api, monke
     # …pero el mismo navegador (mismas claves) sí pasa a la cuenta que entra en él
     assert sub("https://fcm.googleapis.com/fcm/send/1", token=beto) == 200
     assert api.call("GET", "/api/push/public-key", token=beto)[1]["devices"] == 1
+
+
+# ---------------- H9: registro de eventos de seguridad y alerta ----------------
+def test_registro_de_seguridad_sin_secretos_y_alerta_al_dueno(api):
+    lineas = []
+    api.ctx.seguridad.log = lineas.append
+    api.ctx.seguridad.umbral = 3
+    api.login()
+    api.call("POST", "/api/push/subscribe", {"endpoint": "https://fcm.googleapis.com/fcm/send/d", "keys": {"p256dh": "a", "auth": "b"}})
+    api.call("POST", "/api/auth/login", {"username": "Ana", "password": "secreto-que-no-sale"}, token=None,
+             headers={"X-Real-IP": "203.0.113.5"})
+    eventos = [json.loads(l.split(" ", 1)[1]) for l in lineas]
+    assert {"evento": "login", "status": 200} .items() <= eventos[0].items()
+    fallo = eventos[-1]
+    assert fallo["evento"] == "login" and fallo["status"] == 401 and fallo["usuario"] == "ana" and fallo["ip"] == "203.0.113.5"
+    assert not any("secreto-que-no-sale" in l or "contraseña-larga" in l for l in lineas)
+    # Acciones del dueño y vaciado también quedan apuntadas, con la cuenta y no el contenido
+    api.call("POST", "/api/admin/invitaciones")
+    api.call("POST", "/api/sync", {"wipe": True}, headers={"X-Confirm-Wipe": "BORRAR-TODO"})
+    api.call("POST", "/api/sync", {"projects": []})  # sincronizar normal no es un evento
+    nombres = [json.loads(l.split(" ", 1)[1])["evento"] for l in lineas]
+    assert nombres[-2:] == ["admin_invitacion", "vaciar_datos"]
+    # Ráfaga de fallos → un aviso push al dueño (y solo uno por hora)
+    for i in range(6):
+        api.call("POST", "/api/auth/login", {"username": f"x{i}", "password": "mal"}, token=None, headers={"X-Real-IP": f"203.0.113.{10 + i}"})
+    alertas = [p for _, p in api.sender.sent if "intentos de entrar fallidos" in p["title"]]
+    assert len(alertas) == 1
+    assert any('"alerta"' in l for l in lineas)
