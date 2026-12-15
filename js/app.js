@@ -1673,11 +1673,16 @@ class NexusHiveBrainApp {
   // Cambiar la frase del Baúl: se abre con la actual y todo se vuelve a cifrar con la nueva
   async saveBaulCodeFromSettings() {
     if (!(await this.pedirFraseBaul())) return;
+    await this.abrirBaulEnMemoria();
+    if (this.baulNoAbiertos > 0) {
+      this.avisar(`Hay ${this.baulNoAbiertos} elemento(s) cifrados con otra frase. Ábrelos con esa frase antes de cambiarla, o se perderían.`);
+      return this._cerrarBaulSiFuera();
+    }
     const nueva = await this.pedirTexto({ titulo: 'Nueva frase del Baúl', mensaje: `Al menos ${BaulCore.FRASE_MIN} caracteres. Si la olvidas, no se puede recuperar.`, tipo: 'password', aceptar: 'Siguiente', validar: v => BaulCore.validarFrase(v) });
     if (nueva === null) return this._cerrarBaulSiFuera();
     const repetida = await this.pedirTexto({ titulo: 'Repite la nueva frase', tipo: 'password', aceptar: 'Cambiar', validar: v => (v === nueva ? '' : 'No coincide con la nueva frase.') });
     if (repetida === null) return this._cerrarBaulSiFuera();
-    await this.cambiarFraseBaul(nueva);
+    if (!(await this.cambiarFraseBaul(nueva))) { this.avisar('No se pudo cambiar la frase.'); return this._cerrarBaulSiFuera(); }
     await this._cerrarBaulSiFuera();
     this.showToast('🔐 Frase del Baúl cambiada. Todo está cifrado con la nueva.');
   }
@@ -1916,7 +1921,7 @@ class NexusHiveBrainApp {
     if (this.baulTab !== 'proyectos' || !todosProyectos.length) this.baulTab = 'notas';
     const boton = 'min-h-[44px] px-3.5 rounded-xl text-xs font-semibold border theme-border theme-card-subtle hover:border-amber-400/60 transition';
     const icono = 'min-h-[44px] min-w-[44px] rounded-xl theme-card-subtle border theme-border text-sm transition';
-    const pestaña = (tab, texto) => `<button data-on-click="${accion('setBaulTab', tab)}" class="min-h-[40px] px-4 rounded-xl text-xs font-bold transition ${this.baulTab === tab ? 'bg-amber-500/20 border border-amber-500/40' : 'theme-text-muted theme-card-subtle'}" aria-pressed="${this.baulTab === tab}">${texto}</button>`;
+    const pestaña = (tab, texto) => `<button data-on-click="${accion('setBaulTab', tab)}" class="min-h-[40px] px-4 rounded-xl text-xs font-bold transition ${this.baulTab === tab ? 'bg-amber-500/20 border border-amber-500/40' : 'theme-text-muted theme-card-subtle'}" role="tab" aria-selected="${this.baulTab === tab}">${texto}</button>`;
 
     const tarjetaPensamiento = item => `
       <div class="break-inside-avoid mb-3 p-3.5 rounded-2xl theme-card border theme-border space-y-2">

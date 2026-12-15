@@ -160,3 +160,18 @@ test('Baúl cifrado: cuenta lo que no se pudo abrir con la frase actual', async 
   await app.abrirBaulEnMemoria();
   assert.equal(app.baulNoAbiertos, 1);
 });
+
+test('Baúl cifrado: la primera frase se pide dos veces y no se cambia con elementos sin abrir', async () => {
+  const app = appDePrueba();
+  const pedidas = [];
+  const respuestas = ['frase larga del baul', 'frase larga del baux'];
+  app.pedirTexto = async opciones => { pedidas.push(opciones.titulo); const r = respuestas.shift(); return opciones.validar && opciones.validar(r) ? null : r; };
+  app.baulEsperaRestante = () => 0;
+  assert.equal(await app.pedirFraseBaul(), false, 'con una errata al repetir no se crea');
+  assert.deepEqual(pedidas, ['Crea la frase de tu Baúl', 'Repite la frase']);
+  assert.equal(app.baulAbierto(), false);
+  respuestas.push('frase larga del baul', 'frase larga del baul');
+  assert.equal(await app.pedirFraseBaul(), true);
+  app.abrirBaulEnMemoria = async () => { app.baulNoAbiertos = 1; };
+  assert.equal(await app.cambiarFraseBaul('nueva frase todavía más larga'), false, 'lo no abierto se perdería');
+});
