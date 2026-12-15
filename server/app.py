@@ -15,7 +15,7 @@ import jarvis
 import nexus_service
 
 from . import secretbox
-from .auth import UsageLimiter, Auth, AuthError, LoginRateLimiter
+from .auth import UsageLimiter, Auth, AuthError, CuentaPausada, LoginRateLimiter
 from .backup import Backups
 from .calendario import CalendarioError, Suscripciones
 from .google_cal import GoogleCalendar, GoogleError
@@ -38,6 +38,24 @@ class HttpError(Exception):
         self.message = message
 
 
+# Desde dónde se cree la cabecera X-Real-IP: este equipo y las redes que crea Docker (172.16.0.0/12)
+DEFAULT_TRUSTED_PROXIES = "127.0.0.0/8,::1/128,172.16.0.0/12"
+
+
+def proxies_de_confianza(valor):
+    """Lista de redes (CIDR o IP sueltas, separadas por comas). Una entrada no válida se ignora y se avisa."""
+    redes = []
+    for parte in (valor if valor is not None and valor.strip() else DEFAULT_TRUSTED_PROXIES).split(","):
+        parte = parte.strip()
+        if not parte:
+            continue
+        try:
+            redes.append(ipaddress.ip_network(parte, strict=False))
+        except ValueError:
+            print(f"[Nexus] NEXUS_TRUSTED_PROXIES: «{parte}» no es una IP ni una red válida; se ignora.")
+    return redes
+
+
 class Context:
     """Estado compartido del servidor (se inyecta en el manejador)."""
 
@@ -52,7 +70,10 @@ class Context:
         # Escrituras de los widgets en /api/notas: holgado para el uso normal, frena un bucle o un abuso
         self.notas_limiter = UsageLimiter(int(os.getenv("NEXUS_NOTAS_PER_MINUTE", "120")), int(os.getenv("NEXUS_NOTAS_PER_DAY", "20000")))
         self.ai_limiter = UsageLimiter(int(os.getenv("NEXUS_AI_PER_MINUTE", "20")), int(os.getenv("NEXUS_AI_PER_DAY", "400")))
+        # Tope diario sumando todas las cuentas (H7): con el registro abierto, muchas cuentas no disparan el gasto
+        self.ai_global_limiter = UsageLimiter(10 ** 9, int(os.getenv("NEXUS_AI_GLOBAL_PER_DAY", "2000")))
         self.allowed_origins = {o.strip() for o in allowed_origins.split(",") if o.strip()}
+        self.trusted_proxies = proxies_de_confianza(os.getenv("NEXUS_TRUSTED_PROXIES"))
         box = box if box is not None else secretbox.from_env()
         self.calendarios = Suscripciones(db, box)
         self.google = GoogleCalendar(db, box)
@@ -92,7 +113,10 @@ def login(h, body, **_):
     cuenta_bloqueada = h.ctx.limiter.is_blocked(cuenta) and h.ctx.limiter.has_failures(cuenta_ip)
     if h.ctx.limiter.is_blocked(ip) or cuenta_bloqueada:
         return 429, {"error": "Demasiados intentos. Espera un minuto y vuelve a probar."}, {"Retry-After": "60"}
-    issued = h.ctx.auth.login(body.get("username"), body.get("password"), body.get("remember") is not False, h.headers.get("User-Agent"))
+    try:
+        issued = h.ctx.auth.login(body.get("username"), body.get("password"), body.get("remember") is not False, h.headers.get("User-Agent"))
+    except CuentaPausada as e:  # solo con la contraseña correcta: no da pistas a quien no la sabe
+        return 403, {"error": str(e)}
     if not issued:
         h.ctx.limiter.record_failure(ip)
         h.ctx.limiter.record_failure(cuenta)
@@ -176,10 +200,10 @@ def enviar_verificacion(h, user_id, issued=None):
     enlace = f"{base}/#verificar={token}" if base else ""
     try:
         return bool(nexus_service.mail_manager.enviar_sistema(
-            correo, "Hive Brain: confirma tu correo",
-            "Confirma que este correo es tuyo para poder recuperar la contraseña de Hive Brain.\n\n"
+            correo, "Nexus: confirma tu correo",
+            "Confirma que este correo es tuyo para poder recuperar la contraseña de Nexus.\n\n"
             + (f"{enlace}\n\n" if enlace else "")
-            + f"Código (pégalo en Hive Brain → Ajustes → Mi cuenta): {token}\n\n"
+            + f"Código (pégalo en Nexus → Ajustes → Mi cuenta): {token}\n\n"
             "El enlace sirve una vez y caduca en 24 horas. Si no creaste una cuenta, ignora este correo."))
     except Exception:  # noqa: BLE001 — sin correo configurado el alta sigue
         return False
@@ -220,10 +244,10 @@ def auth_recuperar(h, body, **_):
     if pedido:
         token, correo = pedido
         base = url_publica(h)
-        enlace = f"{base}/#restablecer={token}" if base else f"Código (pégalo en Hive Brain → «¿Olvidaste la contraseña?»): {token}"
+        enlace = f"{base}/#restablecer={token}" if base else f"Código (pégalo en Nexus → «¿Olvidaste la contraseña?»): {token}"
         nexus_service.mail_manager.enviar_sistema(
-            correo, "Hive Brain: elegir otra contraseña",
-            f"Alguien (seguramente tú) pidió cambiar la contraseña de Hive Brain.\n\n{enlace}\n\n"
+            correo, "Nexus: elegir otra contraseña",
+            f"Alguien (seguramente tú) pidió cambiar la contraseña de Nexus.\n\n{enlace}\n\n"
             "El enlace sirve una vez y caduca en 1 hora. Si no fuiste tú, ignora este correo: tu contraseña no cambia.")
     return respuesta
 
@@ -239,12 +263,48 @@ def auth_restablecer(h, body, **_):
     return 200, {"ok": True}
 
 
+def aviso_de_seguridad(h, user_id, asunto, texto, correo=None):
+    """Una línea por correo (al confirmado, o al que se indique) y por push. Nunca rompe la petición."""
+    correo = correo or h.ctx.auth.email_of(user_id)
+    try:
+        if correo:
+            nexus_service.mail_manager.enviar_sistema(correo, f"Nexus: {asunto}", texto)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        h.ctx.push.send_to_user(user_id, f"🔐 {asunto}", texto.split("\n")[0], "./index.html")
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def con_limite_de_clave(h, user, accion):
+    """Rutas que comprueban la contraseña con una sesión abierta: 5 fallos por minuto y cuenta, como el login.
+    Así un token robado no sirve para adivinar la contraseña."""
+    clave = f"pw:{user['id']}"
+    if h.ctx.limiter.is_blocked(clave):
+        return 429, {"error": "Demasiados intentos. Espera un minuto y vuelve a probar."}, {"Retry-After": "60"}
+    try:
+        resultado = accion()
+    except AuthError as e:
+        h.ctx.limiter.record_failure(clave)
+        return 400, {"error": str(e)}
+    h.ctx.limiter.reset(clave)
+    return resultado
+
+
 @route("PUT", "/api/auth/email")
 def auth_email(h, user, body, **_):
-    try:
-        h.ctx.auth.set_email(user, body.get("email"), body.get("password"))
-    except AuthError as e:
-        return 400, {"error": str(e)}
+    anterior = h.ctx.auth.email_of(user["id"])
+    fallo = con_limite_de_clave(h, user, lambda: h.ctx.auth.set_email(user, body.get("email"), body.get("password")))
+    if fallo:
+        return fallo
+    nuevo = (h.ctx.auth.profile(user) or {}).get("email")
+    if anterior and nuevo and anterior.lower() != nuevo.lower():
+        # Al correo de antes: si alguien con tu sesión cambió el correo, te enteras y no se queda con la recuperación
+        aviso_de_seguridad(h, user["id"], "cambió el correo de tu cuenta",
+                           f"El correo de tu cuenta de Nexus ahora es {nuevo[:2]}***@{nuevo.split('@')[-1]}.\n\n"
+                           "Si no fuiste tú, cambia tu contraseña y cierra las sesiones de otros equipos en Ajustes → Mi cuenta.",
+                           correo=anterior)
     enviar_verificacion(h, user["id"])  # solo manda si el correo quedó sin confirmar
     return 200, h.ctx.auth.profile(user)
 
@@ -272,11 +332,8 @@ def auth_cerrar_otras(h, user, **_):
 def auth_borrar_cuenta(h, user, body, **_):
     if h.ctx.auth.is_owner(user) and len(h.ctx.auth.owner_ids()) == 1 and h.ctx.db.one("SELECT COUNT(*) AS n FROM users")["n"] > 1:
         return 403, {"error": "La cuenta del dueño del servidor no se puede borrar mientras haya otras cuentas."}
-    try:
-        h.ctx.auth.delete_account(user, body.get("password"))
-    except AuthError as e:
-        return 400, {"error": str(e)}
-    return 204, None
+    fallo = con_limite_de_clave(h, user, lambda: h.ctx.auth.delete_account(user, body.get("password")))
+    return fallo or (204, None)
 
 
 @route("POST", "/api/auth/logout")
@@ -287,11 +344,8 @@ def logout(h, **_):
 
 @route("POST", "/api/auth/credentials")
 def credentials(h, user, body, **_):
-    try:
-        return 200, h.ctx.auth.change_credentials(user, body.get("currentPassword"), body.get("newUsername"),
-                                                  body.get("newPassword"), h.headers.get("User-Agent"))
-    except AuthError as e:
-        return 400, {"error": str(e)}
+    return con_limite_de_clave(h, user, lambda: (200, h.ctx.auth.change_credentials(
+        user, body.get("currentPassword"), body.get("newUsername"), body.get("newPassword"), h.headers.get("User-Agent"))))
 
 
 # ---------------- Administración: solo el dueño del servidor ----------------
@@ -319,9 +373,14 @@ def admin_cuentas(h, user, **_):
 def admin_restablecer(h, user, id, **_):
     solo_dueno(h, user)
     try:
-        return 200, h.ctx.auth.admin_reset_code(user, _id_entero(id))
+        codigo = h.ctx.auth.admin_reset_code(user, _id_entero(id))
     except AuthError as e:
         return 400, {"error": str(e)}
+    # Con este código el dueño podría entrar en la cuenta: la persona siempre se entera
+    aviso_de_seguridad(h, codigo["userId"], "código para cambiar tu contraseña",
+                       f"Quien administra Nexus ({user['username']}) creó un código para cambiar la contraseña de tu cuenta. "
+                       "Sirve una vez durante 24 horas.\n\nSi no lo pediste, habla con esa persona. Tu Baúl sigue cifrado con tu frase.")
+    return 200, codigo
 
 
 @route("POST", "/api/admin/cuentas/{id}/desactivar")
@@ -698,11 +757,13 @@ class AppHandler(nexus_service.NexusRequestHandler):
         return header[7:].strip() if header.startswith("Bearer ") else None
 
     def client_ip(self):
-        # nginx pone X-Real-IP. Solo se cree si la conexión llega desde la propia máquina o una red privada
-        # (el proxy); quien conecta directo desde internet no puede elegir su IP y saltarse los límites.
+        # nginx pone X-Real-IP. Solo se cree si la conexión llega de un proxy de confianza (NEXUS_TRUSTED_PROXIES:
+        # por defecto este equipo y las redes de Docker). Cualquier otro, también uno de la red de casa, no puede
+        # elegir su IP y saltarse los límites de intentos (H6).
         socket_ip = self.client_address[0]
         try:
-            de_confianza = ipaddress.ip_address(socket_ip).is_loopback or ipaddress.ip_address(socket_ip).is_private
+            ip = ipaddress.ip_address(socket_ip)
+            de_confianza = any(ip in red for red in self.ctx.trusted_proxies)
         except ValueError:
             de_confianza = False
         real = (self.headers.get("X-Real-IP") or "").strip()
@@ -738,7 +799,8 @@ class AppHandler(nexus_service.NexusRequestHandler):
             if user and "/mail" in path and not self.ctx.auth.is_owner(user):
                 return self._send_json(403, {"error": "Solo el dueño del servidor gestiona el correo."})
             # La IA cuesta dinero: límite por usuario
-            if user and method == "POST" and "/mail" not in path and not self.ctx.ai_limiter.allow(user["id"]):
+            if user and method == "POST" and "/mail" not in path and not (
+                    self.ctx.ai_limiter.allow(user["id"]) and self.ctx.ai_global_limiter.allow("todas")):
                 return self._send_json(429, {"error": "Has llegado al límite de uso de la IA por ahora. Prueba en un rato."}, {"Retry-After": "60"})
             handler = getattr(nexus_service.NexusRequestHandler, f"do_{method}", None)
             return handler(self) if handler else self._send_json(405, {"error": "Método no permitido."})
@@ -843,8 +905,10 @@ def main():
         ctx.push.start_scheduler()
     backups = backups_from_env(ctx.db)
     backups.start_scheduler()
-    print(f"[Hive Brain] Copias de seguridad: {'diarias en ' + backups.directory if backups.enabled else 'desactivadas'}")
+    print(f"[Nexus] Copias de seguridad: {'diarias en ' + backups.directory if backups.enabled else 'desactivadas'}")
     port = int(os.getenv("PORT", "8081"))
-    httpd = build_server(ctx, port=port)
-    print(f"[Hive Brain] Servidor único escuchando en http://0.0.0.0:{port} (API + IA)")
+    # NEXUS_HOST=127.0.0.1: solo este equipo (lo usa la app de escritorio). Vacío: todas las interfaces (Docker, red de casa)
+    host = (os.getenv("NEXUS_HOST") or "").strip()
+    httpd = build_server(ctx, host=host, port=port)
+    print(f"[Nexus] Servidor único escuchando en http://{host or '0.0.0.0'}:{port} (API + IA)")
     httpd.serve_forever()

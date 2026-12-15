@@ -44,7 +44,8 @@ test('Historial: une sesiones, tareas terminadas y cierres del día, sin el Baú
 test('Historial: agrupa por día y resume solo lo hecho', () => {
   const e = HistorialCore.entradas(datos());
   assert.deepEqual(HistorialCore.agrupar(e, AHORA).map(g => g.titulo.toLowerCase()), ['hoy', 'ayer', 'últimos 7 días', 'octubre de 2026']);
-  assert.equal(HistorialCore.resumenSemana(e, AHORA), 'Esta semana: 1 tarea terminada · 1 sesión cerrada · 50 min de foco');
+  assert.equal(HistorialCore.resumenSemana(e, AHORA, 50), 'Esta semana: 1 tarea terminada · 1 sesión cerrada · 50 min de foco');
+  assert.equal(HistorialCore.resumenSemana(e, AHORA), 'Esta semana: 1 tarea terminada · 1 sesión cerrada', 'sin inventar 25 min por sesión');
   assert.equal(HistorialCore.resumenSemana([], AHORA), '');
   assert.equal(HistorialCore.duracion(135), '2 h 15 min');
 });
@@ -96,6 +97,12 @@ test('Radar: cambiar estado tiene Deshacer y el foco lleno pregunta cuál descan
   deshacer();
   assert.equal(projects[1].status, 'en_ejecucion');
   app.cambiarEstadoProyecto('f2', 'inventado');
+  assert.equal(projects[1].status, 'en_ejecucion');
+  assert.ok(projects[1].updatedAt && projects[3].updatedAt, 'el cambio de estado marca updatedAt (si no, el sync no lo sube)');
+  // El Deshacer busca por id: vale aunque un sync haya cambiado el objeto
+  app.cambiarEstadoProyecto('f2', 'pausado');
+  projects[1] = { ...projects[1] };
+  deshacer();
   assert.equal(projects[1].status, 'en_ejecucion');
 });
 

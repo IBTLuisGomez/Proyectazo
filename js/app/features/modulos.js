@@ -38,10 +38,26 @@ defineAppMethods({
     this.saveState();
   },
 
+  // «Cerrar el día» de otros equipos: el más reciente de cada día gana (js/app/features/acompanamiento.js)
+  unirCierresRemotos() {
+    const remotos = ModulosCore.vivos(this.modDocs('cierres'));
+    if (!remotos.length) return;
+    const porDia = new Map((this.state.cierres || []).filter(c => c && c.date).map(c => [c.date, c]));
+    for (const r of remotos) {
+      const local = porDia.get(r.id);
+      if (!local || new Date(r.at || 0).getTime() > new Date(local.at || 0).getTime()) {
+        porDia.set(r.id, { date: r.id, hecho: r.hecho || '', abierto: r.abierto || '', manana: r.manana || '', at: r.at });
+      }
+    }
+    this.state.cierres = [...porDia.values()].sort((a, b) => (a.date < b.date ? -1 : 1)).slice(-400);
+  },
+
   // ---------------- Sincronización (las llama js/app.js) ----------------
   mezclarModulosRemotos(data) {
     if (!data || !data.modulos || typeof data.modulos !== 'object') return;
     this.state.modulos = ModulosCore.mezclarEstado(this.state.modulos, data.modulos);
+    this.unirCierresRemotos();
+    if (typeof this.vaciarAvisosPendientes === 'function') this.vaciarAvisosPendientes(); // avisos puestos sin red
     // Gastos fijos: si llegó uno nuevo de otro dispositivo, se apunta lo que toque (mismo id, sin duplicar)
     if (this.moduloActivo('finanzas') && this.aplicarGastosFijos) this.aplicarGastosFijos();
     if (typeof this.aplicarLienzoRemoto === 'function') this.aplicarLienzoRemoto(); // js/app/views/lienzo.js
@@ -191,8 +207,8 @@ defineAppMethods({
     return hueco + String(html`
       <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl theme-card-subtle border theme-border text-left">
         <p class="min-w-0 text-xs truncate"><span class="theme-text-muted">También hoy:</span> ${c.texto}</p>
-        ${Array.isArray(c.accion) ? html`<button type="button" data-on-click="${accion(...c.accion)}" class="min-h-[36px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shrink-0">${c.boton || 'Hecho'}</button>` : ''}
-        ${c.secundaria && Array.isArray(c.secundaria.accion) ? html`<button type="button" data-on-click="${accion(...c.secundaria.accion)}" class="min-h-[36px] px-2 rounded-xl text-xs theme-text-muted hover:brightness-125 shrink-0">${c.secundaria.boton}</button>` : ''}
+        ${Array.isArray(c.accion) ? html`<button type="button" data-on-click="${accion(...c.accion)}" class="min-h-[44px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shrink-0">${c.boton || 'Hecho'}</button>` : ''}
+        ${c.secundaria && Array.isArray(c.secundaria.accion) ? html`<button type="button" data-on-click="${accion(...c.secundaria.accion)}" class="min-h-[44px] px-2 rounded-xl text-xs theme-text-muted hover:brightness-125 shrink-0">${c.secundaria.boton}</button>` : ''}
       </div>`);
   },
 

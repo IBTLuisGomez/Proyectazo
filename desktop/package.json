@@ -35,6 +35,10 @@
     "files": [
       "main.js",
       "preload.js",
+      "servidor-local.js",
+      "servidor.html",
+      "servidor.js",
+      "servidor-preload.js",
       "package.json"
     ],
     "extraResources": [

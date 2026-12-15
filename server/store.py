@@ -350,7 +350,7 @@ def merge_nota(existing, incoming):
 # ---------------- Módulos opcionales (la misma regla que js/modulos-core.js) ----------------
 # Hábitos, personas, gastos y energía del día: documentos JSON por colección. El servidor no
 # interpreta su contenido; solo los guarda por cuenta y los mezcla entre dispositivos.
-MODULO_KINDS = ("habits", "people", "expenses", "energy", "events", "lienzo", "finance", "favorites")
+MODULO_KINDS = ("habits", "people", "expenses", "energy", "events", "lienzo", "finance", "favorites", "cierres")
 # El Lienzo es un solo documento con el dibujo (JPEG reducido) y los post-it
 LIENZO_DOC_MAX = 900_000
 LIENZO_NOTAS_MAX, LIENZO_NOTA_TEXTO_MAX = 40, 1000
@@ -363,6 +363,7 @@ MODULO_DOCS_MAX = 5000        # documentos por colección y cuenta
 
 GASTO_CATEGORIAS = ("comida", "transporte", "casa", "salud", "ocio", "otros")
 GASTO_MAX = 10_000_000
+GASTO_CUENTAS = ("efectivo", "debito", "credito", "tarjeta", "transferencia")  # FinanzasCore.CUENTAS
 
 
 def clean_gasto(doc):
@@ -389,6 +390,14 @@ def clean_gasto(doc):
         doc.pop("askImpulse", None)
     else:
         doc.pop("ingreso", None)
+    # Cuenta simple (con qué se pagó): etiqueta opcional de los gastos, sin saldos
+    if doc.get("cuenta") not in GASTO_CUENTAS or doc.get("ingreso"):
+        doc.pop("cuenta", None)
+    # Evento de la Agenda al que pertenece el gasto (puente gasto ↔ evento)
+    if isinstance(doc.get("eventId"), str) and doc["eventId"].strip() and not doc.get("ingreso"):
+        doc["eventId"] = doc["eventId"].strip()[:80]
+    else:
+        doc.pop("eventId", None)
     return doc
 
 
@@ -420,6 +429,7 @@ def clean_finanzas(doc):
             "gastosNexus": doc.get("gastosNexus") is True,
             "tope": _importe(doc.get("tope")),
             "presupuestos": _presupuestos(doc.get("presupuestos")),
+            "cuentas": doc.get("cuentas") is True,
             "createdAt": doc.get("createdAt"), "updatedAt": doc["updatedAt"],
         }
     if doc.get("tipo") != "fijo":
@@ -493,6 +503,20 @@ def clean_favorito(doc):
     }
 
 
+_DIA_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def clean_cierre(doc):
+    """«Cerrar el día»: id = el día (AAAA-MM-DD) y tres textos cortos."""
+    if not _DIA_RE.fullmatch(doc["id"]):
+        return None
+    texto = lambda k: doc.get(k)[:500] if isinstance(doc.get(k), str) else ""
+    out = {"id": doc["id"], "date": doc["id"], "hecho": texto("hecho"), "abierto": texto("abierto"),
+           "manana": texto("manana"), "at": iso(parse_dt(doc.get("at"))) or doc["updatedAt"],
+           "createdAt": doc.get("createdAt"), "updatedAt": doc["updatedAt"]}
+    return out if out["hecho"] or out["abierto"] or out["manana"] else None
+
+
 def clean_modulo_doc(incoming, kind=None):
     """Valida un documento de módulo. Devuelve None si no se puede guardar."""
     if not isinstance(incoming, dict) or _no_id(incoming.get("id")):
@@ -517,6 +541,10 @@ def clean_modulo_doc(incoming, kind=None):
             return None
     if kind == "favorites" and not doc.get("deleted"):
         doc = clean_favorito(doc)
+        if doc is None:
+            return None
+    if kind == "cierres" and not doc.get("deleted"):
+        doc = clean_cierre(doc)
         if doc is None:
             return None
     if kind == "lienzo":
@@ -664,15 +692,41 @@ class Store:
             for task in incoming.get("tasks") or []:
                 if isinstance(task, dict) and not _blank(task.get("title")):
                     self._upsert_task(conn, owner, project_id, task, keep_dates=True)
-            for log in incoming.get("logs") or []:
-                if isinstance(log, dict):
-                    log = normalize_dates(_clean(log))
-                    log["id"] = log.get("id") if not _no_id(log.get("id")) else short_id("l")
-                    for k in ("projectId", "projectName", "projectEmoji", "projectColor"):
-                        log.pop(k, None)
-                    conn.execute("INSERT OR IGNORE INTO session_logs(id, project_id, doc) VALUES (?, ?, ?)",
-                                 (log["id"], project_id, dumps(log)))
+            self._insert_logs(conn, project_id, incoming.get("logs"))
         return self.get_project(owner, project_id)
+
+    @staticmethod
+    def _insert_logs(conn, project_id, logs):
+        """Une por id las sesiones cerradas que llegan (alta o sync): las que ya están no se tocan.
+
+        Las sesiones antiguas tenían un id distinto en el cliente y en el servidor: si ya hay una con el mismo
+        logro y siguiente paso cerrada a menos de una hora, es la misma y no se duplica.
+        """
+        if not isinstance(logs, list):
+            return
+        existentes = [loads(r["doc"]) for r in conn.execute(
+            "SELECT doc FROM session_logs WHERE project_id = ?", (project_id,)).fetchall()]
+        for log in logs[:500]:
+            if not isinstance(log, dict) or not isinstance(log.get("achievement"), str) or _blank(log.get("achievement")):
+                continue
+            log = normalize_dates(_clean(log))
+            for k in ("projectId", "projectName", "projectEmoji", "projectColor"):
+                log.pop(k, None)
+            log["achievement"] = log["achievement"][:CHECKOUT_MAX_TEXTO]
+            if not isinstance(log.get("nextStep"), str):
+                log["nextStep"] = ""
+            log["nextStep"] = log["nextStep"][:CHECKOUT_MAX_TEXTO]
+            if _no_id(log.get("id")):
+                log["id"] = short_id("l")
+            fecha = parse_dt(log.get("date"))
+            if any(e.get("id") == log["id"] or (
+                    e.get("achievement") == log["achievement"] and (e.get("nextStep") or "") == log["nextStep"]
+                    and fecha and parse_dt(e.get("date")) and abs((parse_dt(e.get("date")) - fecha).total_seconds()) < 3600)
+                   for e in existentes):
+                continue
+            conn.execute("INSERT OR IGNORE INTO session_logs(id, project_id, doc) VALUES (?, ?, ?)",
+                         (log["id"], project_id, dumps(log)))
+            existentes.append(log)
 
     def update_project(self, owner, project_id, data):
         doc = self._require_project(owner, project_id)
@@ -726,7 +780,10 @@ class Store:
             raise BadRequest("Duración no válida.")
         doc = self._require_project(owner, project_id)
         stamp = iso(now())
-        log = {"id": short_id("log"), "date": stamp, "achievement": req["achievement"], "nextStep": req["nextStep"],
+        log_id = req.get("id") if not _no_id(req.get("id")) else short_id("log")
+        if self.db.one("SELECT 1 FROM session_logs WHERE id = ?", (log_id,)):
+            log_id = short_id("log")  # ya existe (reintento o id de otra cuenta): no se pisa
+        log = {"id": log_id, "date": stamp, "achievement": req["achievement"], "nextStep": req["nextStep"],
                "energy": req.get("energy") or "media", "duration": req.get("duration") or 25}
         doc["nextAction"] = req["nextStep"]
         for key in ("nextActionType", "status", "energy"):
@@ -735,7 +792,7 @@ class Store:
         doc["lastActivity"] = doc["updatedAt"] = stamp
         with self.db.transaction() as conn:
             conn.execute("UPDATE projects SET doc = ? WHERE id = ?", (dumps(doc), project_id))
-            conn.execute("INSERT INTO session_logs(id, project_id, doc) VALUES (?, ?, ?)",
+            conn.execute("INSERT OR IGNORE INTO session_logs(id, project_id, doc) VALUES (?, ?, ?)",
                          (log["id"], project_id, dumps(log)))
         return self._log_out(log, doc)
 
@@ -1074,7 +1131,16 @@ class Store:
         inbox.sort(key=lambda d: parse_dt(d.get("createdAt")) or epoch, reverse=True)
         return {"projects": self.list_projects(owner), "inbox": inbox, "pensadero": self.list_pensadero(owner),
                 "notas": self.list_notas(owner, include_deleted=True), "modulos": self.list_modulos(owner),
-                "deleted": self.list_tombstones(owner)}
+                "deleted": self.list_tombstones(owner), "wipedAt": self.wiped_at(owner)}
+
+    # «Vaciar mis datos»: la marca evita que otro equipo con sesión vuelva a subir lo que se vació
+    @staticmethod
+    def _wipe_key(owner):
+        return f"wipe.{int(owner)}"
+
+    def wiped_at(self, owner):
+        row = self.db.one("SELECT value FROM settings WHERE key = ?", (self._wipe_key(owner),))
+        return row["value"] if row else None
 
     def push(self, owner, incoming):
         if not isinstance(incoming, dict):
@@ -1083,6 +1149,13 @@ class Store:
             with self.db.transaction() as conn:
                 for table in ("projects", "inbox", "pensadero", "notas", "modulos", "tombstones"):
                     conn.execute(f"DELETE FROM {table} WHERE owner_id = ?", (owner,))
+                conn.execute("INSERT INTO settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                             (self._wipe_key(owner), iso(now())))
+            return self.pull(owner)
+        wiped = self.wiped_at(owner)
+        if wiped and incoming.get("wipeSeen") != wiped:
+            # Este equipo aún no se enteró del vaciado: lo que manda es de antes y se ignora. Con la respuesta
+            # ve `wipedAt` y se vacía también.
             return self.pull(owner)
         for project in incoming.get("projects") or []:
             if isinstance(project, dict) and project.get("id") not in DEMO_PROJECT_IDS:
@@ -1130,6 +1203,8 @@ class Store:
             for task in incoming.get("tasks") or []:
                 if isinstance(task, dict) and not _blank(task.get("title")):
                     self._merge_task(conn, owner, project_id, task, newer)
+            # Las sesiones cerradas sin red llegan por aquí (antes solo con el POST /checkout, que se perdía)
+            self._insert_logs(conn, project_id, incoming.get("logs"))
 
     def _merge_task(self, conn, owner, project_id, incoming, project_newer):
         incoming = _clean(incoming)

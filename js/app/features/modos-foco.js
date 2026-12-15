@@ -65,7 +65,7 @@ defineAppMethods({
   // MODO ONE THING (FILTRO DE RUIDO TDAH TOTAL)
   // ==========================================
   openOneThingMode(projectId = null, taskId = null) {
-    let p = projectId ? this.state.projects.find(x => x.id === projectId) : this.state.projects.find(x => x.id === this.selectedKanbanProjectId) || this.state.projects[0];
+    let p = projectId ? this.state.projects.find(x => x.id === projectId) : this.state.projects.find(x => x.id === this.selectedKanbanProjectId) || this.state.projects.find(x => !x.inBaul);
     if (!p) return;
 
     let task = null;
@@ -92,7 +92,7 @@ defineAppMethods({
     if (projectTag) projectTag.textContent = `${p.emoji || '🎯'} ${p.name}`;
     if (taskTitle) taskTitle.textContent = task.title;
     if (taskDesc) {
-      taskDesc.textContent = task.notes || (task.isKickstart ? '🚀 Kickstart Action: Micro-paso trivial diseñado para vencer la resistencia inicial en menos de 10 min.' : 'Mantén tu foco visual exclusivo en esta tarjeta para evitar sobrecarga.');
+      taskDesc.textContent = task.notes || (task.isKickstart ? '🚀 Primer paso: algo pequeño para arrancar en menos de 10 min.' : 'Mantén tu foco visual exclusivo en esta tarjeta para evitar sobrecarga.');
     }
 
     if (kickBadge) {

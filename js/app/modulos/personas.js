@@ -31,6 +31,14 @@ const PersonasCore = (() => {
     return mes >= 1 && mes <= 12 && dia >= 1 && dia <= DIAS_MES[mes - 1] ? `${m[1]}-${m[2]}` : '';
   }
 
+  // Prefijo del país para WhatsApp cuando el número no lo trae (wa.me lo necesita). Sale del idioma
+  // del navegador (es-MX → 52); sin región conocida, el número va tal cual.
+  const PREFIJOS = { MX: '52', ES: '34', AR: '54', CO: '57', CL: '56', PE: '51', VE: '58', EC: '593', GT: '502', US: '1', UY: '598', PY: '595', BO: '591', CR: '506', DO: '1', PA: '507', HN: '504', SV: '503', NI: '505' };
+  function prefijoPais(idioma) {
+    const region = String(idioma || (typeof navigator !== 'undefined' && navigator.language) || '').split('-')[1];
+    return PREFIJOS[String(region || '').toUpperCase()] || '';
+  }
+
   // Teléfono para «Escribir»: solo dígitos, con «+» opcional delante. Vacío si no parece un número.
   function limpiarTelefono(value) {
     const s = String(value || '').trim();
@@ -86,6 +94,9 @@ const PersonasCore = (() => {
   }
 
   // «3 días», «2 semanas», «mes y medio», «5 meses», «más de un año»: sin contar al día lo que pesa
+  // «Hablasteis hoy», «ayer», «hace 3 días» (antes salía «hace hoy»)
+  const haceTexto = dias => (dias <= 0 ? 'hoy' : dias === 1 ? 'ayer' : `hace ${hace(dias)}`);
+
   function hace(dias) {
     if (dias <= 1) return dias === 1 ? 'un día' : 'hoy';
     if (dias < 14) return `${dias} días`;
@@ -125,13 +136,17 @@ const PersonasCore = (() => {
   }
 
   // Sugerencias, lo más cercano primero: cumpleaños de esta semana y gente con la que toca hablar.
-  // El cumpleaños de hoy sale aunque se haya pospuesto; el resto respeta el «Más tarde».
+  // «Ya le felicité» o «En unos días» quitan también el cumpleaños (antes se quedaba pegado en Ahora).
   function sugerencias(personas, ahoraMs) {
     const out = [];
     for (const p of personas || []) {
       if (!p || p.deleted) continue;
       const cumple = diasParaCumple(p, ahoraMs);
-      if (cumple !== null && cumple <= AVISO_CUMPLE_DIAS && (cumple === 0 || !pospuesta(p, ahoraMs))) {
+      // Ya felicitado (contacto dentro de la semana del cumpleaños) o pospuesto: no vuelve a salir
+      const inicioVentana = new Date(ahoraMs).setHours(0, 0, 0, 0) + ((cumple ?? 0) - AVISO_CUMPLE_DIAS) * DIA;
+      const felicitado = cumple !== null && tiempo(p.lastContactAt) >= inicioVentana;
+      if (cumple !== null && cumple <= AVISO_CUMPLE_DIAS && (felicitado || pospuesta(p, ahoraMs))) continue;
+      if (cumple !== null && cumple <= AVISO_CUMPLE_DIAS) {
         out.push({ id: p.id, tipo: 'cumple', orden: cumple, texto: cumple === 0 ? `Hoy es el cumpleaños de ${p.name}` : `Cumpleaños de ${p.name} ${cumple === 1 ? 'mañana' : `en ${cumple} días`}` });
       } else if (tocaContactar(p, ahoraMs)) {
         const dias = diasSinContacto(p, ahoraMs);
@@ -164,10 +179,13 @@ const PersonasCore = (() => {
   }
 
   // Enlaces para escribir o llamar, solo si hay teléfono
-  function enlaces(persona) {
+  function enlaces(persona, idioma) {
     const tel = limpiarTelefono(persona && persona.phone);
     if (!tel) return null;
-    return { llamar: `tel:${tel}`, whatsapp: `https://wa.me/${tel.replace('+', '')}` };
+    // Sin «+» y con 10 dígitos o menos es un número local: se le pone el prefijo del país
+    const pref = prefijoPais(idioma);
+    const internacional = tel.startsWith('+') ? tel.slice(1) : (pref && tel.length <= 10 ? pref + tel.replace(/^0+/, '') : tel);
+    return { llamar: `tel:${tel}`, whatsapp: `https://wa.me/${internacional}`, sms: `sms:${tel}` };
   }
 
   const normal = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
@@ -204,7 +222,7 @@ const PersonasCore = (() => {
 
   return {
     CADA, NOMBRES_CADA, AVISO_CUMPLE_DIAS, POSPONER_DIAS, PREFIJO_AVISO, crear, editar, contactoHace, notas, noEncontrada, anotar, quitarNota,
-    limpiarCumple, limpiarTelefono, diasSinContacto, hace, tocaContactar, diasParaCumple, registrarContacto, posponer,
+    limpiarCumple, limpiarTelefono, prefijoPais, diasSinContacto, hace, haceTexto, tocaContactar, diasParaCumple, registrarContacto, posponer,
     sugerencias, cumpleanos, avisos, enlaces, resolver, buscar, repetida
   };
 })();
@@ -218,7 +236,7 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
   descripcion: 'Cumpleaños y cada cuánto quieres hablar con la gente que te importa.',
   candidatosAhora: (docs, ahoraMs) => PersonasCore.sugerencias(docs, ahoraMs).slice(0, 1).map(s => ({
     texto: s.texto, boton: s.tipo === 'cumple' ? 'Ya le felicité' : 'Ya hablamos', accion: ['registrarContactoPersona', s.id],
-    secundaria: { boton: 'Más tarde', accion: ['posponerPersona', s.id] }
+    secundaria: { boton: 'En unos días', accion: ['posponerPersona', s.id] }
   })),
   resumen: (docs, ahoraMs) => {
     const s = PersonasCore.sugerencias(docs, ahoraMs)[0];
@@ -289,7 +307,7 @@ const MESES_PERSONAS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', '
       const dias = PersonasCore.diasSinContacto(p, ahora);
       const faltan = PersonasCore.diasParaCumple(p, ahora);
       const enlaces = PersonasCore.enlaces(p);
-      const datos = [p.lastContactAt ? `Hablasteis hace ${PersonasCore.hace(dias)}` : 'Sin charlas apuntadas', p.everyDays ? PersonasCore.NOMBRES_CADA[p.everyDays].toLowerCase() : ''].filter(Boolean).join(' · ');
+      const datos = [p.lastContactAt ? `Hablasteis ${PersonasCore.haceTexto(dias)}` : 'Sin charlas apuntadas', p.everyDays ? PersonasCore.NOMBRES_CADA[p.everyDays].toLowerCase() : ''].filter(Boolean).join(' · ');
       const cumple = p.birthday ? `🎂 ${Number(p.birthday.slice(3))} de ${MESES_PERSONAS[Number(p.birthday.slice(0, 2)) - 1]}${faltan !== null && faltan <= 30 ? (faltan === 0 ? ' · hoy' : ` · en ${faltan} ${faltan === 1 ? 'día' : 'días'}`) : ''}` : '';
       const notas = PersonasCore.notas(p);
       return html`
@@ -308,9 +326,10 @@ const MESES_PERSONAS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', '
           ${editando === p ? this.formularioPersona(p) : html`
             <div class="flex flex-wrap gap-2">
               <button type="button" data-on-click="${accion('registrarContactoPersona', p.id)}" class="min-h-[44px] px-3 rounded-xl text-xs font-bold ${aviso ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : 'border theme-border theme-text-muted hover:brightness-125'}">${aviso && aviso.tipo === 'cumple' ? 'Ya le felicité' : 'Hablamos hoy'}</button>
-              ${aviso ? html`<button type="button" data-on-click="${accion('posponerPersona', p.id)}" class="min-h-[44px] px-3 rounded-xl border theme-border text-xs theme-text-muted">Más tarde</button>` : ''}
+              ${aviso ? html`<button type="button" data-on-click="${accion('posponerPersona', p.id)}" class="min-h-[44px] px-3 rounded-xl border theme-border text-xs theme-text-muted">En unos días</button>` : ''}
               ${enlaces ? html`<a href="${enlaces.whatsapp}" target="_blank" rel="noopener noreferrer" class="min-h-[44px] px-3 inline-flex items-center rounded-xl border theme-border text-xs">Escribir</a>
-                <a href="${enlaces.llamar}" class="min-h-[44px] px-3 inline-flex items-center rounded-xl border theme-border text-xs">Llamar</a>` : ''}
+                <a href="${enlaces.llamar}" class="min-h-[44px] px-3 inline-flex items-center rounded-xl border theme-border text-xs">Llamar</a>
+                <a href="${enlaces.sms}" class="min-h-[44px] px-3 inline-flex items-center rounded-xl border theme-border text-xs">SMS</a>` : ''}
             </div>
             <details>
               <summary class="text-xs theme-text-muted cursor-pointer py-2">Conversaciones (${notas.length})</summary>
@@ -347,6 +366,10 @@ const MESES_PERSONAS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', '
     const mes = valor('persona-cumple-mes');
     const birthday = dia && mes ? PersonasCore.limpiarCumple(`${mes}-${dia}`) : '';
     if (dia && mes && !birthday) { this.showToast('Esa fecha no existe. Revisa el día del cumpleaños.'); return; }
+    // Antes se descartaba sin decir nada (y se perdía el cumpleaños guardado)
+    if ((dia && !mes) || (!dia && mes)) { this.showToast('Falta el día o el mes del cumpleaños.'); return; }
+    const tel = valor('persona-tel').trim();
+    if (tel && !PersonasCore.limpiarTelefono(tel)) { this.showToast('Ese teléfono no parece un número. Escribe solo los dígitos (con + y el país si quieres).'); return; }
     const datos = { name: valor('persona-nombre'), everyDays: valor('persona-cada') || (previa ? previa.everyDays : 30), birthday, phone: valor('persona-tel'), note: valor('persona-nota') };
     if (!previa) datos.lastContactAt = PersonasCore.contactoHace(valor('persona-ultima'));
     const repetida = PersonasCore.repetida(this.modVivos('people'), datos.name, previa && previa.id);

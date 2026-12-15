@@ -103,7 +103,7 @@ defineAppMethods({
       <button type="button" data-on-click="${accion('elegirTareaAhora', i)}" aria-current="${String(i === actual)}"
         class="w-full min-h-[48px] p-3 rounded-xl border text-left text-sm ${i === actual ? 'border-cyan-500/60 bg-cyan-500/10' : 'theme-card-subtle theme-border'}">
         <span class="block font-semibold truncate">${x.task.title}</span>
-        <span class="block text-xs theme-text-muted">${x.project.emoji || '🎯'} ${x.project.name} · ~${NexusAhora.EFFORT_MINUTES[x.task.effort] || 15} min${x.task.dueAt ? ' · 📅 hoy' : ''}</span>
+        <span class="block text-xs theme-text-muted">${x.project.emoji || '🎯'} ${x.project.name} · ~${NexusAhora.EFFORT_MINUTES[x.task.effort] || 15} min${x.task.dueAt ? ` · 📅 ${this.etiquetaFechaAhora(x.task.dueAt)}` : ''}</span>
       </button>`;
     this.abrirHoja('elegir-tarea-ahora', html`
       <div class="px-5 pt-5">
@@ -155,8 +155,27 @@ defineAppMethods({
     }
   },
 
+  // «📅 hoy», «vencida» o la fecha corta, como en Tareas
+  etiquetaFechaAhora(iso) {
+    const t = new Date(iso).getTime();
+    if (!Number.isFinite(t)) return '';
+    const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+    if (t < hoy.getTime()) return 'vencida';
+    if (t <= hoy.getTime() + 86400000 - 1) return 'hoy';
+    return typeof this.formatDue === 'function' ? this.formatDue(iso) : new Date(iso).toLocaleDateString();
+  },
+
+  // «Otra»: la siguiente tarea pasa a ser la elegida (por id, no por posición), sin volver a las ya saltadas
   nextAhoraCandidate() {
-    this.ahoraOffset = (this.ahoraOffset || 0) + 1;
+    const p = this.propuestaAhora();
+    const pares = ((p && p.pares) || []).filter(x => x.task && x.task.id !== 'task-temp');
+    if (!pares.length) { this.ahoraOffset = (this.ahoraOffset || 0) + 1; this.render(); return; }
+    if (!(this._ahoraSaltadas instanceof Set)) this._ahoraSaltadas = new Set();
+    if (p.task && p.task.id) this._ahoraSaltadas.add(p.task.id);
+    let siguiente = pares.find(x => !this._ahoraSaltadas.has(x.task.id));
+    if (!siguiente) { this._ahoraSaltadas = new Set([p.task && p.task.id]); siguiente = pares.find(x => !this._ahoraSaltadas.has(x.task.id)) || pares[0]; }
+    this.ahoraTareaElegida = { projectId: siguiente.project.id, taskId: siguiente.task.id };
+    this.ahoraOffset = 0;
     this.render();
   },
 
@@ -184,7 +203,7 @@ defineAppMethods({
           </div>
           <div>
             <h3 class="text-xl font-display font-extrabold text-white">¿En qué quieres avanzar hoy?</h3>
-            <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">Hive Brain arranca con una sola pregunta para no saturar tu memoria de trabajo: crea tu primer proyecto o suelta una idea al orbe.</p>
+            <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">Nexus arranca con una sola pregunta para no saturar tu memoria de trabajo: crea tu primer proyecto o suelta una idea al orbe.</p>
           </div>
           <div class="flex flex-col sm:flex-row items-center justify-center gap-2 pt-2">
             <button data-on-click="${accion('openProjectModal')}" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs shadow-md transition">
@@ -203,6 +222,11 @@ defineAppMethods({
     this._ahoraProjectId = activeProject.id;
     const corriendo = this.timer.isRunning;
     const esDescanso = this.timer.modo === 'descanso';
+    // Durante el foco la tarea queda fija: una sincronización o un paso marcado no la cambia
+    if (corriendo && !esDescanso && activeTask && activeTask.id && activeTask.id !== 'task-temp' && !this.ahoraTareaElegida) {
+      this.ahoraTareaElegida = { projectId: activeProject.id, taskId: activeTask.id };
+      this.ahoraOffset = 0;
+    }
     const energyBtn = (key, label) => `<button type="button" data-on-click="${accion('setEnergyToday', key)}" aria-pressed="${energy === key}"
       class="min-h-[44px] px-3 rounded-full text-xs font-semibold border transition ${energy === key ? 'bg-cyan-500/15 border-cyan-500/50 text-cyan-200' : 'theme-border theme-text-muted hover:brightness-125'}">${label}</button>`;
     const duracionBtn = min => `<button type="button" data-on-click="${accion('setTimerDuration', min)}" aria-pressed="${this.timer.durationMinutes === min}"
@@ -436,7 +460,7 @@ defineAppMethods({
     if ('vibrate' in navigator && this.state?.settings?.vibration) {
       try { navigator.vibrate([20, 30]); } catch(e) {}
     }
-    this.showToast("✓ Pensamiento intrusivo soltado. ¡Continúa enfocado!");
+    this.showToast("✓ Apuntado. Vuelve a lo tuyo.");
   },
 
   // El volumen se recuerda mientras la app está abierta; el nodo de ganancia lo crea playBrownNoise (js/app.js)
@@ -481,6 +505,13 @@ defineAppMethods({
       this.toggleTaskStep(projectId, taskId, sig.id); // js/app/features/pasos.js: aviso y, si era el último, «Marcar victoria»
       return;
     }
+    this.abrirComoHaIdoAhora(projectId, taskId);
+  },
+
+  // Hoja «¿Cómo ha ido?»: también se abre al marcar el último paso en Ahora (antes, un aviso que se iba solo)
+  abrirComoHaIdoAhora(projectId, taskId) {
+    const found = this._tareaPorId(projectId, taskId);
+    if (!found) return;
     this.abrirHoja('listo-ahora', html`
       <div class="px-5 pt-5">
         <h2 class="font-display font-bold text-lg">¿Cómo ha ido?</h2>
@@ -688,7 +719,7 @@ defineAppMethods({
           <div class="p-8 text-center theme-card rounded-2xl border border-dashed border-rose-500/30 bg-rose-950/10 space-y-2">
             <div class="text-3xl">🔥</div>
             <h4 class="text-sm font-bold text-white">Sin proyectos en Ejecución Inmediata</h4>
-            <p class="text-xs theme-text-muted max-w-sm mx-auto">Hive Brain protege tu cerebro limitando la ejecución a 3 proyectos a la vez. Pulsa "🔥 Ejecutar" en cualquiera de tus proyectos activos en radar para enfocarlo aquí.</p>
+            <p class="text-xs theme-text-muted max-w-sm mx-auto">Nexus protege tu cerebro limitando la ejecución a 3 proyectos a la vez. Pulsa "🔥 Ejecutar" en cualquiera de tus proyectos activos en radar para enfocarlo aquí.</p>
           </div>
         ` : `
           <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -928,9 +959,9 @@ defineAppMethods({
           ` : ''}
 
           ${project.originThoughtContent ? `
-            <div class="mb-2 text-[10px] text-amber-300/90 bg-amber-500/10 border border-amber-500/20 px-2.5 py-1 rounded-xl flex items-center gap-1.5 truncate" title="Pensamiento original en El Pensadero: ${project.originThoughtContent}">
+            <div class="mb-2 text-[10px] text-amber-300/90 bg-amber-500/10 border border-amber-500/20 px-2.5 py-1 rounded-xl flex items-center gap-1.5 truncate" title="Pensamiento original en El Pensadero: ${this.escapeHtml(project.originThoughtContent)}">
               <span>🔮</span>
-              <span class="truncate italic font-mono">"${project.originThoughtContent}"</span>
+              <span class="truncate italic font-mono">"${this.escapeHtml(project.originThoughtContent)}"</span>
             </div>
           ` : ''}
         </div>

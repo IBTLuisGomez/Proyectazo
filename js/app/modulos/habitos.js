@@ -184,13 +184,14 @@ const HabitosCore = (() => {
         if (!toca(h, ms) || hecho(h, clave)) continue;
         // N veces por semana: si esta semana ya llegó, no se avisa más
         if (h.perWeek && i <= 6 - desdeLunes(ahoraMs) && hechosSemana(h, ahoraMs) >= h.perWeek) continue;
-        const titulo = h.discreet ? `${h.med ? '💊' : '🌱'} Recordatorio` : `${h.emoji} ${h.name}`;
+        // Discreto: nada en la pantalla de bloqueo dice que es medicación
+        const titulo = h.discreet ? '🔔 Recordatorio' : `${h.emoji} ${h.name}`;
         for (const hora of hs) {
           // Con varias horas, cada toma lleva su hora en el id («0900-1») para que el servidor sepa cuál es
           if (hs.length > 1 && tomaHecha(h, clave, hora)) continue;
           const base = horaDelDia(ms, hora);
           const sufijo = hs.length > 1 ? `${hora.replace(':', '')}-` : '';
-          const cuerpo = h.med ? 'Ábreme y confirma cuando la hayas tomado.' : 'Cuando puedas, sin prisa.';
+          const cuerpo = h.discreet ? 'Toca para confirmar.' : h.med ? 'Ábreme y confirma cuando la hayas tomado.' : 'Cuando puedas, sin prisa.';
           (h.med ? [0, 30] : [0]).forEach((min, n) => {
             const sendAt = base + min * 60000;
             if (sendAt > ahoraMs) out.push({ taskId: `habito:${h.id}:${clave}:${sufijo}${n}`, title: hs.length > 1 && !h.discreet ? `${titulo} · ${hora}` : titulo, body: cuerpo, sendAt });
@@ -403,7 +404,7 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
   })),
   resumen: (docs, ahoraMs) => {
     const p = HabitosCore.pendientesHoy(docs, ahoraMs);
-    return p.length ? `Hábitos de hoy: ${p.slice(0, 3).map(h => h.name).join(' · ')}${p.length > 3 ? '…' : ''}` : '';
+    return p.length ? `Hábitos de hoy: ${p.slice(0, 3).map(h => (h.med || h.discreet ? '💊 medicación' : h.name)).join(' · ')}${p.length > 3 ? '…' : ''}` : '';
   }
 });
 
@@ -447,12 +448,12 @@ const fechaCorta = clave => {
           <details class="space-y-3" ${conOpciones ? raw('open') : ''}>
             <summary class="text-xs theme-text-muted cursor-pointer select-none min-h-[32px] flex items-center">Días, veces por semana y aviso</summary>
             <label class="flex items-center gap-2 text-xs mt-2">¿Cuándo?
-              <select id="habito-veces" class="px-2 py-1.5 rounded-xl bg-transparent border theme-border text-sm">
+              <select id="habito-veces" data-on-change="${accion('vecesHabitoCambiadas', '$value')}" class="px-2 py-1.5 rounded-xl bg-transparent border theme-border text-sm">
                 <option value="0" ${veces ? '' : raw('selected')}>Días fijos</option>
-                ${[1, 2, 3, 4, 5, 6].map(n => html`<option value="${n}" ${veces === n ? raw('selected') : ''}>${n} ${n === 1 ? 'vez' : 'veces'} por semana, cualquier día</option>`)}
+                ${[1, 2, 3, 4, 5, 6].map(n => html`<option value="${n}" ${veces === n ? raw('selected') : ''}>${n} ${n === 1 ? 'vez' : 'veces'} por semana</option>`)}
               </select>
             </label>
-            <div class="flex items-center gap-1.5 flex-wrap" role="group" aria-label="Días (sin marcar ninguno: todos)">
+            <div id="habito-dias" class="flex items-center gap-1.5 flex-wrap" role="group" aria-label="Días (sin marcar ninguno: todos)" ${veces ? raw('hidden') : ''}>
               ${[1, 2, 3, 4, 5, 6, 0].map(d => dia(d, HabitosCore.LETRAS[d]))}
               <span class="text-[11px] theme-text-muted ml-1">Días fijos sin marcar: todos</span>
             </div>
@@ -494,6 +495,8 @@ const fechaCorta = clave => {
       const semana = HabitosCore.hechosSemana(h, ahora);
       const celdas = HabitosCore.mapa(h, ahora, 28);
       const hechos28 = celdas.filter(c => c.done).length;
+      // Marcar ayer con un toque de verdad (los cuadritos del mapa miden unos 7 px en el móvil)
+      const ayer = celdas.length > 1 ? celdas[celdas.length - 2] : null;
       const hs = HabitosCore.horas(h);
       const tomasHoy = HabitosCore.tomas(h, hoy);
       const detalle = [HabitosCore.textoDias(h), hs.length ? `${h.med ? '💊' : '🔔'} ${hs.join(' · ')}` : '', pausado ? `⏸️ en pausa hasta ${fechaCorta(h.pause.to)}` : ''].filter(Boolean).join(' · ');
@@ -524,6 +527,8 @@ const fechaCorta = clave => {
                 aria-label="${t.hecha ? 'Desmarcar' : 'Marcar hecha'} la toma de las ${t.hora}: ${h.name}"
                 class="min-h-[40px] px-3 rounded-xl border text-xs font-semibold ${t.hecha ? 'bg-emerald-500/20 border-emerald-500/60 text-emerald-300' : 'theme-border theme-text-muted'}">${t.hecha ? '✓' : '○'} ${t.hora}</button>`)}
             </div>` : ''}
+          ${ayer && ayer.marcable && ayer.toca && !ayer.done && !ayer.pausa ? html`
+            <button type="button" data-on-click="${accion('marcarHabitoDia', h.id, ayer.clave, true)}" class="min-h-[40px] px-3 rounded-xl border border-emerald-500/40 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/10">¿Ayer también? ✓</button>` : ''}
           <div class="flex items-end gap-1">
             ${celdas.map(celda)}
             <span class="sr-only">Hecho ${hechos28} de los últimos 28 días.</span>
@@ -538,7 +543,7 @@ const fechaCorta = clave => {
       <div class="max-w-2xl mx-auto space-y-4 py-2">
         <div>
           <h1 class="text-2xl font-display font-extrabold">🌱 Hábitos</h1>
-          <p class="text-xs theme-text-muted mt-1">Un día sin hacerlo no rompe la racha. Aquí se cuenta lo hecho. ¿Se te olvidó apuntar ayer? Toca su cuadrito.</p>
+          <p class="text-xs theme-text-muted mt-1">Un día sin hacerlo no rompe la racha. Aquí se cuenta lo hecho.</p>
         </div>
         ${habitos.length ? '' : html`
           <div class="p-4 rounded-2xl theme-card-subtle border theme-border space-y-2">
@@ -553,8 +558,26 @@ const fechaCorta = clave => {
           </details>` : ''}
         ${nuevo ? formulario() : editando ? '' : html`
           <button type="button" data-on-click="${accion('abrirFormHabito')}" class="w-full min-h-[44px] rounded-2xl border border-dashed theme-border text-sm theme-text-muted hover:border-emerald-500/60">+ Nuevo hábito</button>`}
-        ${programa ? html`<p class="text-[11px] theme-text-muted text-center">⏰ Avisos programados hasta el ${fechaCorta(programa)}. Se renuevan cada vez que abres Nexus.</p>` : ''}
+        ${programa && this.avisosPushActivos() ? html`<p class="text-xs theme-text-muted text-center">⏰ Avisos programados hasta el ${fechaCorta(programa)}. Se renuevan cada vez que abres Nexus.</p>`
+          : programa ? html`<p class="text-xs text-amber-300 text-center">⚠️ Este dispositivo no recibe avisos. <button type="button" data-on-click="${accion('abrirAjustesAvisos')}" class="underline min-h-[32px]">Activar</button></p>` : ''}
       </div>`;
+  },
+
+  // «Avisos programados» solo si este dispositivo los recibe de verdad (permiso + suscripción hecha aquí)
+  avisosPushActivos() {
+    try {
+      const permiso = typeof Notification === 'undefined' || Notification.permission === 'granted';
+      return permiso && localStorage.getItem('nexus_push_enabled') === 'true';
+    } catch (e) { return false; }
+  },
+
+  abrirAjustesAvisos() {
+    if (typeof this.openModal === 'function') this.openModal('modal-settings');
+  },
+
+  // Con «N veces por semana» los días fijos no cuentan: se ocultan en vez de ignorarlos sin avisar
+  vecesHabitoCambiadas(valor) {
+    document.getElementById('habito-dias')?.toggleAttribute('hidden', Number(valor) > 0);
   },
 
   abrirFormHabito() {

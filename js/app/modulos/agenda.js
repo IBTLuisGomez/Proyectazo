@@ -524,7 +524,36 @@ const AgendaCore = (() => {
     return partes.join('\r\n ');
   }
 
+  // Capa de solo lectura en la lista (puente con Finanzas y Tareas): pagos fijos y fechas límite.
+  // No son eventos: no se guardan, no cuentan en la carga del día ni en los huecos, y no avisan desde aquí
+  // (sus avisos ya los manda su módulo). cobros: FinanzasCore.cobrosEntre(); proyectos: state.projects.
+  // → [{ id, capa: 'pago'|'limite', start, end, allDay, title, detalle, hecho, ref }] ordenado por fecha
+  function vencimientos({ cobros = [], proyectos = [] } = {}, desdeMs, hastaMs) {
+    const out = [];
+    for (const c of cobros || []) {
+      if (!c || !c.fijo || !(c.cuando >= desdeMs && c.cuando <= hastaMs)) continue;
+      const iso = new Date(c.cuando).toISOString();
+      out.push({ id: `capa-${c.id}`, capa: 'pago', start: iso, end: iso, allDay: true, title: c.fijo.note, hecho: !!c.pagado,
+        detalle: c.fijo.auto === false ? (c.pagado ? 'Pagado' : 'Toca pagarlo') : 'Se cobra solo', importe: c.fijo.amount, ref: c.fijo.id });
+    }
+    for (const p of proyectos || []) {
+      if (!p || p.inBaul || p.deleted) continue;
+      for (const tarea of p.tasks || []) {
+        if (!tarea || tarea.deleted || tarea.column === 'victorias') continue;
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(tarea.deadline || ''));
+        if (!m) continue;
+        const dia = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime();
+        if (dia + DIA <= desdeMs || dia > hastaMs) continue;
+        const iso = new Date(dia).toISOString();
+        out.push({ id: `capa-limite-${tarea.id}`, capa: 'limite', start: iso, end: new Date(dia + DIA).toISOString(), allDay: true,
+          title: String(tarea.title || 'Tarea'), detalle: `Fecha límite · ${p.emoji || '🎯'} ${p.name || ''}`.trim(), hecho: false, ref: p.id });
+      }
+    }
+    return out.sort((a, b) => t(a.start) - t(b.start));
+  }
+
   return {
+    vencimientos,
     MARGEN, VENTANA, MARGENES, REPITE, DIAS_AVISOS, margenValido, crear, leerICS, planImportar, vivos, proximos, porId, planQuitar, planSoloEste,
     hueco, avisos, primerHueco, carga, choques, duraTexto, reglaRepite, claveRepite, textoRepite, paraInput, hora, escICS, lineaICS
   };
@@ -554,7 +583,7 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
     const hora = (v, def, min, max) => (Number.isInteger(Number(v)) && Number(v) >= min && Number(v) <= max ? Number(v) : def);
     const inicio = hora(a.inicio, 9, 5, 14);
     const fin = Math.max(inicio + 2, hora(a.fin, 19, 10, 23));
-    return { aviso: AgendaCore.margenValido(a.aviso), nexus: a.nexus !== false, inicio, fin, finde: a.finde === true };
+    return { aviso: AgendaCore.margenValido(a.aviso), nexus: a.nexus !== false, inicio, fin, finde: a.finde === true, capa: a.capa !== false };
   },
 
   // Dónde buscar hueco para un bloque de foco
@@ -570,6 +599,7 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
     if (clave === 'nexus') actual.nexus = valor === true || valor === 'true';
     if (clave === 'inicio' || clave === 'fin') actual[clave] = Number(valor);
     if (clave === 'finde') actual.finde = valor === true || valor === 'true';
+    if (clave === 'capa') actual.capa = valor === true || valor === 'true';
     this.state.settings.agenda = actual;
     const limpio = this.ajustesAgenda();
     this.state.settings.agenda = limpio;
@@ -579,9 +609,17 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
     const textos = {
       aviso: `Aviso ${limpio.aviso} min antes.`,
       nexus: limpio.nexus ? 'Nexus puede ver tu agenda.' : 'Nexus ya no ve tu agenda (sí puede apuntar citas).',
-      finde: limpio.finde ? 'Los bloques también pueden caer en fin de semana.' : 'Sin bloques en fin de semana.'
+      finde: limpio.finde ? 'Los bloques también pueden caer en fin de semana.' : 'Sin bloques en fin de semana.',
+      capa: limpio.capa ? 'Verás pagos y fechas límite en la lista.' : 'La lista solo enseña eventos.'
     };
     this.showToast(textos[clave] || `Bloques de foco de ${limpio.inicio} a ${limpio.fin} h.`);
+  },
+
+  // «¿A la agenda?» en Soltar: la frase pinta a cita con hora futura → { at, minutos, titulo } o null
+  citaParaAgenda(texto) {
+    if (!this.moduloActivo('agenda') || typeof CapturaUniversal === 'undefined') return null;
+    const t = CapturaUniversal.clasificar(texto, { agenda: true });
+    return t && t.tipo === 'evento' && t.at > Date.now() ? t : null;
   },
 
   // Nexus solo recibe la agenda si el módulo está encendido y el usuario no lo ha apagado
@@ -643,9 +681,13 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
   renderViewAgenda(container) {
     const ahora = Date.now();
     const vivos = this.modVivos('events');
-    const lista = AgendaCore.proximos(vivos, ahora, 14);
-    const siguiente = lista.length ? null : AgendaCore.proximos(vivos, ahora, AgendaCore.VENTANA)[0];
     const ajustes = this.ajustesAgenda();
+    // Pagos fijos y fechas límite como capa de solo lectura (se apaga en los ajustes de abajo)
+    const capa = ajustes.capa ? this.vencimientosAgenda(ahora, 14) : [];
+    const lista = [...AgendaCore.proximos(vivos, ahora, 14), ...capa].sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime());
+    const siguiente = lista.length ? null : AgendaCore.proximos(vivos, ahora, AgendaCore.VENTANA)[0];
+    const finanzas = this.moduloActivo('finanzas') && typeof FinanzasCore !== 'undefined';
+    const gastos = finanzas ? this.modVivos('expenses') : [];
     const origenes = new Set(lista.map(e => e.origin).filter(Boolean));
     const hoy = new Date(ahora).toDateString();
     const form = this._agendaForm;
@@ -664,13 +706,28 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
         cabecera = html`<h2 class="text-sm font-bold pt-3 ${esHoy ? 'text-emerald-400' : 'theme-text-muted'}">${esHoy ? `Hoy · ${suyo}` : suyo}<span class="font-normal">${carga}</span></h2>`;
       }
       dia = suyo;
+      if (e.capa) {
+        const icono = e.capa === 'pago' ? '💳' : '⏳';
+        const importe = e.capa === 'pago' && finanzas ? ` · ${FinanzasCore.dinero(e.importe)}` : '';
+        return html`${cabecera}
+        <article class="p-1.5 rounded-2xl border border-dashed theme-border flex items-center gap-2 ${e.hecho ? 'opacity-60' : ''}">
+          <button type="button" data-on-click="${accion('abrirCapaAgenda', e.capa, e.ref)}" class="min-w-0 flex-1 min-h-[44px] text-left px-1 rounded-xl" aria-label="${e.capa === 'pago' ? 'Ver en Finanzas' : 'Ver la tarea'}: ${e.title}">
+            <span class="block text-sm truncate ${e.hecho ? 'line-through' : ''}"><span aria-hidden="true">${icono}</span> ${e.title}${importe}</span>
+            <span class="block text-[11px] theme-text-muted truncate">${e.detalle}</span>
+          </button>
+        </article>`;
+      }
       const enCurso = !e.allDay && new Date(e.start).getTime() <= ahora;
       const repite = e.rrule ? ` · 🔁 ${AgendaCore.textoRepite(e.rrule)}` : '';
+      // Casilla de una lista que se pasó a la Agenda: se marca aquí o en la lista, y se ve igual en los dos
+      const casilla = this.itemDeEvento(e);
+      const gastado = finanzas ? FinanzasCore.delEvento(gastos, e.id) : null;
       return html`${cabecera}
-        <article class="p-2 rounded-2xl theme-card border ${enCurso ? 'border-emerald-500/60' : 'theme-border'} flex items-center gap-2">
+        <article class="p-2 rounded-2xl theme-card border ${enCurso ? 'border-emerald-500/60' : 'theme-border'} flex items-center gap-2 ${casilla && casilla.item.done ? 'opacity-60' : ''}">
+          ${casilla ? html`<button type="button" data-on-click="${accion('marcarItemDesdeAgenda', casilla.nota.id, casilla.item.id)}" aria-pressed="${String(!!casilla.item.done)}" class="w-11 h-11 shrink-0 rounded-xl text-lg" aria-label="${casilla.item.done ? 'Desmarcar' : 'Marcar hecho'}: ${e.title}" title="Casilla de «${NotasCore.resumen(casilla.nota)}»">${casilla.item.done ? '☑' : '☐'}</button>` : ''}
           <button type="button" data-on-click="${accion('abrirFormEvento', e.id)}" class="min-w-0 flex-1 text-left px-1 py-1 rounded-xl" aria-label="Editar ${e.title}">
-            <span class="block font-semibold text-sm truncate">${enCurso ? '● ' : ''}${e.title}</span>
-            <span class="block text-[11px] theme-text-muted truncate">${e.allDay ? 'Todo el día' : `${AgendaCore.hora(e.start)}–${AgendaCore.hora(e.end)}`}${e.place ? ` · ${e.place}` : ''}${repite}${e.origin && origenes.size > 1 ? ` · ${e.origin}` : ''}</span>
+            <span class="block font-semibold text-sm truncate ${casilla && casilla.item.done ? 'line-through' : ''}">${enCurso ? '● ' : ''}${e.title}</span>
+            <span class="block text-[11px] theme-text-muted truncate">${e.allDay ? 'Todo el día' : `${AgendaCore.hora(e.start)}–${AgendaCore.hora(e.end)}`}${e.place ? ` · ${e.place}` : ''}${repite}${gastado && gastado.cuantos ? ` · 💸 ${FinanzasCore.dinero(gastado.total)}` : ''}${e.origin && origenes.size > 1 ? ` · ${e.origin}` : ''}</span>
           </button>
           <button type="button" data-on-click="${accion('borrarEvento', e.id)}" class="w-11 h-11 shrink-0 rounded-xl theme-text-muted" aria-label="Quitar ${e.title}${e.serie ? ' (solo este día)' : ''}">✕</button>
         </article>`;
@@ -708,7 +765,8 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
           <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs">
             ${deSerie || editando.rrule ? html`<button type="button" data-on-click="${accion('quitarSerie', editando.serie || editando.id)}" class="min-h-[44px] underline theme-text-muted">Quitar toda la serie</button>` : ''}
             <button type="button" data-on-click="${accion('eventoEnGoogle', editando.id)}" class="min-h-[44px] underline theme-text-muted">Abrir en Google Calendar</button>
-          </div>` : ''}
+          </div>
+          ${this.renderPuentesEvento(editando, finanzas ? FinanzasCore.delEvento(gastos, editando.id) : null)}` : ''}
         </form>`
       : html`<button type="button" data-on-click="${accion('abrirFormEvento')}" class="w-full min-h-[44px] rounded-2xl theme-card-subtle border theme-border text-sm font-semibold">+ Evento</button>`;
     const horas = (desde, hasta) => Array.from({ length: hasta - desde + 1 }, (_, i) => desde + i);
@@ -744,12 +802,113 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
               </div>
             </div>
             <label class="flex items-center justify-between gap-3 text-sm">
+              <span>Ver pagos y fechas límite en la lista
+                <span class="block text-[11px] theme-text-muted">Los pagos fijos de Finanzas y las tareas con «Terminar antes de», con borde punteado. Solo se ven: no ocupan hueco ni avisan desde aquí.</span></span>
+              <input type="checkbox" ${ajustes.capa ? raw('checked') : ''} data-on-change="${accion('setAjusteAgenda', 'capa', '$checked')}" class="w-5 h-5 shrink-0 accent-emerald-500" aria-label="Ver pagos y fechas límite en la lista"></label>
+            <label class="flex items-center justify-between gap-3 text-sm">
               <span>Compartir la agenda con Nexus
                 <span class="block text-[11px] theme-text-muted">Si usas IA en la nube, los títulos y horas se envían al proveedor. Apagado, Nexus no la ve, pero puede apuntar citas si se lo pides.</span></span>
               <input type="checkbox" ${ajustes.nexus ? raw('checked') : ''} data-on-change="${accion('setAjusteAgenda', 'nexus', '$checked')}" class="w-5 h-5 shrink-0 accent-emerald-500" aria-label="Compartir la agenda con Nexus"></label>
           </div>` : ''}
         </section>
       </div>`;
+  },
+
+  // Pagos fijos (si Finanzas está encendido) y fechas límite de tareas de los próximos `dias` días
+  vencimientosAgenda(ahoraMs, dias = 14) {
+    const desde = new Date(ahoraMs).setHours(0, 0, 0, 0);
+    const hasta = desde + dias * 864e5;
+    const cobros = this.moduloActivo('finanzas') && typeof FinanzasCore !== 'undefined'
+      ? FinanzasCore.cobrosEntre(this.modVivos('finance'), this.modVivos('expenses'), desde, hasta) : [];
+    return AgendaCore.vencimientos({ cobros, proyectos: this.state.projects || [] }, desde, hasta);
+  },
+
+  abrirCapaAgenda(capa, ref) {
+    if (capa === 'pago') {
+      this._finFijosAbierto = true;
+      this.navigate('mod-finanzas');
+      return;
+    }
+    if (capa === 'limite' && (this.state.projects || []).some(p => p.id === ref)) this.openKanbanProject(ref);
+  },
+
+  // { nota, item } si el evento salió de una casilla de lista (la casilla guarda ref { tipo: 'evento', id })
+  itemDeEvento(ev) {
+    if (!ev || !ev.enlace || ev.enlace.tipo !== 'nota' || typeof this.buscarNota !== 'function') return null;
+    const nota = this.buscarNota(ev.enlace.id);
+    if (!nota || nota.deleted) return null;
+    const item = (nota.items || []).find(i => i && !i.deleted && i.ref && i.ref.tipo === 'evento' && (i.ref.id === ev.id || i.ref.id === ev.serie));
+    return item ? { nota, item } : null;
+  },
+
+  marcarItemDesdeAgenda(notaId, itemId) {
+    const par = typeof this.itemDeNota === 'function' ? this.itemDeNota(notaId, itemId) : null;
+    if (!par) return;
+    const hecho = !par.item.done;
+    this.marcarItemNota(notaId, itemId, hecho, 'agenda');
+    this.render();
+    this.showToast(hecho ? `☑ Hecho: ${par.item.text}` : `☐ Pendiente otra vez: ${par.item.text}`, () => { this.marcarItemNota(notaId, itemId, !hecho, 'agenda'); this.render(); }, 'Deshacer');
+  },
+
+  // Dentro de la ficha de un evento: su nota y, con Finanzas, lo gastado en él
+  renderPuentesEvento(ev, gastado) {
+    const nota = ev.enlace && ev.enlace.tipo === 'nota' && typeof this.buscarNota === 'function' ? this.buscarNota(ev.enlace.id) : null;
+    const boton = 'min-h-[44px] px-3 rounded-xl theme-card border theme-border text-xs font-semibold';
+    return html`
+      <div class="pt-2 border-t theme-border space-y-2">
+        <button type="button" data-on-click="${accion('notaDeEvento', ev.id)}" class="${boton}">${nota && !nota.deleted ? `📝 Abrir nota «${NotasCore.resumen(nota).slice(0, 30)}»` : '📝 Nota para este evento'}</button>
+        ${gastado ? html`
+        <div class="text-xs space-y-1">
+          <p class="font-semibold">💸 ${gastado.cuantos ? `Gastado: ${FinanzasCore.dinero(gastado.total)} en ${gastado.cuantos} gasto${gastado.cuantos === 1 ? '' : 's'}` : 'Gastos de este evento'}</p>
+          ${gastado.gastos.slice(-5).map(g => html`<p class="theme-text-muted">${g.note} · <span class="font-mono">${FinanzasCore.dinero(g.amount)}</span></p>`)}
+          <div class="flex gap-2">
+            <input id="evento-gasto" type="text" maxlength="120" placeholder="taxi 120 · hotel 1.800" aria-label="Gasto de este evento: concepto e importe" data-on-keydown="${accion('teclaGastoEvento', ev.id, '$event')}" class="min-w-0 flex-1 min-h-[44px] px-3 rounded-xl bg-transparent border theme-border text-sm">
+            <button type="button" data-on-click="${accion('apuntarGastoEvento', ev.id)}" class="${boton}">Apuntar</button>
+          </div>
+        </div>` : ''}
+      </div>`;
+  },
+
+  teclaGastoEvento(id, ev) {
+    if (ev && ev.key === 'Enter') {
+      ev.preventDefault();
+      this.apuntarGastoEvento(id);
+    }
+  },
+
+  // Gasto ligado al evento («cuánto me costó el viaje»): el mismo apuntarGasto de Finanzas, con eventId
+  apuntarGastoEvento(id) {
+    const campo = /** @type {HTMLInputElement|null} */ (document.getElementById('evento-gasto'));
+    const texto = campo ? campo.value : '';
+    const solo = FinanzasCore.soloImporte(texto);
+    const ev = AgendaCore.porId(this.modDocs('events'), id);
+    const datos = solo ? { amount: solo, note: ev ? ev.title : 'Gasto' } : FinanzasCore.interpretar(texto);
+    if (!datos || datos.ingreso) { this.showToast('No veo el importe. Prueba «taxi 120» o solo «120».'); return; }
+    // Fecha del evento si ya pasó (lo normal al apuntar después); si es futuro, hoy
+    const inicio = ev ? new Date(ev.start).getTime() : NaN;
+    const extra = Number.isFinite(inicio) && inicio < Date.now() && !datos.diasAtras ? { createdAt: new Date(inicio).toISOString() } : {};
+    const gasto = this.apuntarGasto({ ...datos, ...extra, eventId: id });
+    if (!gasto) return;
+    this.render();
+    setTimeout(() => document.getElementById('evento-gasto')?.focus(), 0);
+  },
+
+  // Abre la nota del evento o crea una (con el título y la fecha) y la deja enlazada
+  notaDeEvento(id) {
+    const ev = AgendaCore.porId(this.modDocs('events'), id);
+    if (!ev || typeof NotasCore === 'undefined') return;
+    const actual = ev.enlace && ev.enlace.tipo === 'nota' ? this.buscarNota(ev.enlace.id) : null;
+    if (actual && !actual.deleted) { this.abrirNotaDesdeFuera(actual.id); return; }
+    const base = this.modVivos('events').find(d => d.id === (ev.serie || ev.id));
+    if (!base) return;
+    const fecha = new Date(ev.start).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' });
+    const nota = NotasCore.crear({ kind: 'nota', title: `${ev.title} · ${base.rrule ? 'notas' : fecha}`.slice(0, 300) });
+    this.listaNotas().push(nota);
+    this.notaCambiada(nota, { meta: true });
+    this.modGuardar('events', { ...base, enlace: { tipo: 'nota', id: nota.id } });
+    this._agendaForm = null;
+    this._notaRecienCreada = nota.id;
+    this.abrirNotaDesdeFuera(nota.id);
   },
 
   // Conectar Google Calendar (u Outlook, iCloud) por su dirección iCal: se actualiza solo, sin cuenta de Google
@@ -940,7 +1099,7 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
   // Bloque de foco desde Tareas, Soltar o el cierre: con la Agenda encendida se guarda en el primer hueco libre
   // (desde `desdeMs`, en el horario de los ajustes) y avisa como cualquier evento.
   // Devuelve el evento, null si la Agenda está apagada o false si no hay hueco (ya avisó y ofrece elegir la hora).
-  agendarBloque({ title, minutos, desdeMs = Date.now(), inicioMs = null, nota = '' }) {
+  agendarBloque({ title, minutos, desdeMs = Date.now(), inicioMs = null, nota = '', enlace = null }) {
     if (!this.moduloActivo('agenda')) return null;
     const docs = this.modVivos('events');
     const opciones = this.opcionesHueco();
@@ -951,7 +1110,7 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
         () => this.abrirEventoNuevo({ title: titulo, minutos, nota, tipo: 'bloque' }), 'Elegir hora');
       return false;
     }
-    const evento = this.armarEvento({ title: titulo, start: new Date(inicio).toISOString(), minutos, nota, tipo: 'bloque' });
+    const evento = this.armarEvento({ title: titulo, start: new Date(inicio).toISOString(), minutos, nota, tipo: 'bloque', enlace });
     if (!evento) return null;
     const guardado = this.modGuardar('events', evento);
     this.programarAvisosAgenda();

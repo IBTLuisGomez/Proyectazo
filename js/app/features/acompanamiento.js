@@ -186,7 +186,9 @@ defineAppMethods({
     const cierre = { date: FocoCore.claveDia(Date.now()), hecho: leer('cierre-hecho'), abierto: leer('cierre-abierto'), manana: leer('cierre-manana'), at: new Date().toISOString() };
     this.cerrarHoja('cierre-dia');
     if (!cierre.hecho && !cierre.abierto && !cierre.manana) return;
-    this.state.cierres = [...(this.state.cierres || []).filter(c => c && c.date !== cierre.date), cierre].slice(-60);
+    // Un año en este equipo; viaja a los demás como documento de la colección «cierres»
+    this.state.cierres = [...(this.state.cierres || []).filter(c => c && c.date !== cierre.date), cierre].slice(-400);
+    if (typeof this.modGuardar === 'function') this.modGuardar('cierres', { id: cierre.date, ...cierre });
     this.saveState();
     this.showToast(cierre.manana ? `🌙 Día cerrado. Mañana empiezas por: ${cierre.manana.slice(0, 80)}` : '🌙 Día cerrado. Descansa.');
   },

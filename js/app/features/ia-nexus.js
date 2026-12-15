@@ -8,7 +8,7 @@ defineAppMethods({
   // CAPACIDADES NUCLEARES: IA DECONSTRUCTION, GAP FILLING & REACTIVACIÓN
   // ==========================================
   openDeconstructModal(projectId = null, defaultGoal = '') {
-    const p = projectId ? this.state.projects.find(x => x.id === projectId) : (this.state.projects.find(x => x.id === this.selectedKanbanProjectId) || this.state.projects[0]);
+    const p = projectId ? this.state.projects.find(x => x.id === projectId) : (this.state.projects.find(x => x.id === this.selectedKanbanProjectId) || this.state.projects.find(x => !x.inBaul));
     const targetGoal = defaultGoal || (p ? (p.objective || p.nextAction || p.name) : 'Meta general');
     this.deconstructWithGemini(targetGoal, p ? p.id : null);
   },
@@ -25,7 +25,7 @@ defineAppMethods({
         <div class="w-10 h-10 border-3 border-amber-500 border-t-transparent rounded-full animate-spin"></div>
         <div>
           <p class="font-bold text-sm text-amber-300">Partiendo la meta en pasos pequeños…</p>
-          <p class="text-[11px] theme-text-muted mt-1">Extrayendo Kickstart Action (&lt;10m) y micro-pasos de 15 a 20 minutos.</p>
+          <p class="text-[11px] theme-text-muted mt-1">Buscando un primer paso de menos de 5 minutos y los siguientes.</p>
         </div>
       </div>
     `;
@@ -52,11 +52,11 @@ defineAppMethods({
         atomic_steps: [
           `Listar los 2 requisitos esenciales de ${queryGoal.slice(0, 25)}`,
           `Crear la estructura inicial sin buscar perfección`,
-          `Escribir la primera función o bloque concreto`,
-          `Revisar 10 min y registrar logro en Bitácora`
+          `Hacer la primera parte concreta, sin buscar perfección`,
+          `Revisar 10 min y apuntar lo logrado`
         ],
         estimated_total_minutes: 65,
-        anti_optimism_notes: 'Buffer +30% aplicado para contrarrestar la ceguera temporal habitual del TDAH.'
+        anti_optimism_notes: 'Incluye un 30% más de margen para descansos e imprevistos.'
       };
     }
 
@@ -71,7 +71,7 @@ defineAppMethods({
     const steps = data.atomic_steps || [];
     const firstTwo = steps.slice(0, 2);
     const remaining = steps.slice(2);
-    const pId = project ? project.id : (this.selectedKanbanProjectId || (this.state.projects[0] ? this.state.projects[0].id : ''));
+    const pId = project ? project.id : (this.selectedKanbanProjectId || ((this.state.projects.find(x => !x.inBaul) || {}).id || ''));
     const origen = data.ia ? 'Nexus' : 'Plantilla sin IA';
 
     // html``: el texto viene de la IA o de la meta escrita; se escapa siempre
@@ -81,7 +81,7 @@ defineAppMethods({
         <div class="p-3.5 rounded-2xl theme-card-subtle border theme-border flex items-center justify-between">
           <div>
             <span class="text-[10px] font-mono text-amber-400 font-bold uppercase tracking-wider block">Meta · ${origen}</span>
-            <h4 class="font-display font-bold text-sm text-white">${data.goal_title || 'Meta TDAH'}</h4>
+            <h4 class="font-display font-bold text-sm text-white">${data.goal_title || (project && project.name) || 'Tu meta'}</h4>
           </div>
           <div class="text-right">
             <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/30">
@@ -94,7 +94,7 @@ defineAppMethods({
         <div class="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/15 via-teal-500/10 to-cyan-500/15 border-2 border-emerald-500/50 shadow-lg shadow-emerald-500/10">
           <div class="flex items-center justify-between mb-1.5">
             <span class="text-xs font-mono font-extrabold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
-              <span>🚀</span> Primer Paso Claro (Kickstart Action)
+              <span>🚀</span> Primer paso (menos de 5 min)
             </span>
             <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold">
               &lt; 5-10 min · Resistencia Cero
@@ -182,14 +182,14 @@ defineAppMethods({
   },
 
   startKickstartInOneThing(projectId, kickstartTitle) {
-    let p = this.state.projects.find(x => x.id === projectId) || this.state.projects[0];
+    let p = this.state.projects.find(x => x.id === projectId) || this.state.projects.find(x => !x.inBaul);
     if (!p) return;
 
     if (!p.tasks) p.tasks = [];
     const kickTask = {
       id: this.uid(),
       title: kickstartTitle,
-      column: 'enfoco',
+      column: this.focoLleno && this.focoLleno() ? 'proximo' : 'enfoco', // el límite de 3 en foco vale también aquí
       effort: 'S',
       isKickstart: true,
       createdAt: new Date().toISOString()
@@ -207,7 +207,7 @@ defineAppMethods({
     const info = this.lastDeconstruction;
     if (!info || !info.data) return;
 
-    let p = this.state.projects.find(x => x.id === projectId) || this.state.projects[0];
+    let p = this.state.projects.find(x => x.id === projectId) || this.state.projects.find(x => !x.inBaul);
     if (!p) return;
 
     if (!p.tasks) p.tasks = [];
@@ -238,7 +238,7 @@ defineAppMethods({
   // Agendar una tarea: duración realista (+30 %) con 15 min antes y después para cambiar de tarea.
   // Con la Agenda encendida propone el primer hueco libre y la guarda allí; Google Calendar queda como alternativa.
   openGapFillingModal(taskId, taskTitle, estimatedMinutes = 30, projectId = null) {
-    const p = projectId ? this.state.projects.find(x => x.id === projectId) : (this.state.projects.find(x => x.id === this.selectedKanbanProjectId) || this.state.projects[0]);
+    const p = projectId ? this.state.projects.find(x => x.id === projectId) : (this.state.projects.find(x => x.id === this.selectedKanbanProjectId) || this.state.projects.find(x => !x.inBaul));
     const task = (p?.tasks || []).find(t => t.id === taskId) || { id: taskId, title: taskTitle || 'Micro-tarea' };
     const rawMinutes = parseInt(estimatedMinutes, 10) || 30;
     const sessionMinutes = Math.round(rawMinutes * 1.3 / 5) * 5;
@@ -345,7 +345,7 @@ defineAppMethods({
         project_name: p.name,
         where_you_left_off: lastLog,
         why_it_matters: p.objective || 'Este proyecto encarna una visión clave para simplificar tu trabajo.',
-        exact_next_step: p.nextAction || `Abrir el repositorio y revisar el archivo principal 5 minutos sin presión.`,
+        exact_next_step: p.nextAction || `Mirar 5 minutos dónde lo dejaste, sin presión.`,
         encouraging_insight: `Llevas ${daysInactive} días en pausa. Tu cerebro necesitaba recargar energía. Cero culpa; estás exactamente a tiempo.`
       };
     }
@@ -387,7 +387,7 @@ defineAppMethods({
 
           <div class="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30">
             <span class="text-[10px] font-mono uppercase tracking-wider text-emerald-400 font-bold block mb-1">
-              3. Siguiente micro-paso exacto (Sin pensar)
+              3. Siguiente paso
             </span>
             <p class="text-sm font-bold text-white leading-snug">
               ${data.exact_next_step}
@@ -400,7 +400,7 @@ defineAppMethods({
             Cerrar
           </button>
           <button data-on-click="${accion('confirmReactivateProject', p.id, data.exact_next_step)}" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-purple-500 to-emerald-500 hover:from-purple-400 hover:to-emerald-400 text-slate-950 font-bold text-xs shadow-lg shadow-purple-500/25 active:scale-95 transition flex items-center gap-2">
-            <span>🚀</span> Despertar y Lanzar Solo 1 Cosa
+            <span>🚀</span> Retomar con este paso
           </button>
         </div>
       </div>
@@ -411,16 +411,11 @@ defineAppMethods({
     const p = this.state.projects.find(x => x.id === projectId);
     if (!p) return;
 
-    // Verificar WIP limit al reactivar
-    const activeCount = this.state.projects.filter(x => x.status === 'activo' && x.id !== projectId).length;
-    if (activeCount >= 3) {
-      this.showToast('⚠️ Máximo 3 proyectos activos para no saturar tu mente. Pon uno en pausa antes de reactivar este.');
-      return;
-    }
+    // El límite de 3 es para «En foco» (en_ejecucion), como en el Radar; volver a «Activo» no lo toca
 
     p.status = 'activo';
     p.nextAction = nextAction;
-    p.lastActivity = new Date().toISOString();
+    p.lastActivity = p.updatedAt = new Date().toISOString();
     this.saveState();
     this.closeModal('modal-reactivation-briefing');
     this.openOneThingMode(p.id);
@@ -431,7 +426,7 @@ defineAppMethods({
     const p = this.state.projects.find(x => x.id === projectId);
     if (!p) return;
     p.status = 'hibernado';
-    p.lastActivity = new Date().toISOString();
+    p.lastActivity = p.updatedAt = new Date().toISOString();
     this.saveState();
     this.render();
     this.showNotification(`❄️ "${p.name}" puesto en Pausa sin Culpa (hibernación). Tu energía puede concentrarse libremente.`, 'info');
@@ -631,11 +626,8 @@ defineAppMethods({
 
     rec.onresult = (e) => {
       const transcript = e.results[0][0].transcript;
-      if (input.tagName.toLowerCase() === 'textarea') {
-        input.value = input.value ? (input.value + ' ' + transcript) : transcript;
-      } else {
-        input.value = transcript;
-      }
+      // Se añade al final también en los campos de una línea: si escribiste la mitad, no se pierde
+      input.value = input.value ? (input.value.replace(/\s+$/, '') + ' ' + transcript) : transcript;
     };
 
     rec.onend = () => {

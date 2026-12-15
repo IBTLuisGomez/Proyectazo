@@ -73,7 +73,7 @@ class Cliente:
         except urllib.error.HTTPError as e:
             raise ToolError("Usuario o contraseña incorrectos." if e.code == 401 else f"El servidor respondió {e.code}.")
         except (OSError, ValueError, KeyError, TypeError):
-            raise ToolError("No pude hablar con Hive Brain. ¿Está encendido?")
+            raise ToolError("No pude hablar con Nexus. ¿Está encendido?")
 
 
 def _texto(args, clave, maximo):
@@ -104,7 +104,8 @@ def ver_tareas(c, _):
 
 def ver_listas(c, _):
     return [{"lista": n.get("title"), "pendientes": [i.get("text") for i in n.get("items") or [] if not i.get("done")]}
-            for n in c.llamar("GET", "/api/notas") if not n.get("archived")]
+            for n in c.llamar("GET", "/api/notas")
+            if n.get("kind") == "lista" and not n.get("archived") and not n.get("inBaul") and not n.get("trashedAt")]
 
 
 def ver_agenda(c, _):
@@ -161,7 +162,7 @@ def atender(msg, cliente):
     if metodo == "initialize":
         v = params.get("protocolVersion")
         return {**base, "result": {"protocolVersion": v if v in VERSIONES else VERSIONES[0], "capabilities": {"tools": {}},
-                                   "serverInfo": {"name": "hive-brain", "version": "1.0.0"}}}
+                                   "serverInfo": {"name": "nexus", "version": "1.0.0"}}}
     if metodo == "ping":
         return {**base, "result": {}}
     if metodo == "tools/list":

@@ -137,7 +137,9 @@ defineAppMethods({
     if (despues.hechos > antes.hechos) {
       // Micro-recompensa: vibración corta y un mensaje que cuenta lo hecho, nunca lo que falta
       if (this.state.settings?.vibration !== false) { try { navigator.vibrate(18); } catch (e) {} }
-      if (despues.completo) {
+      if (despues.completo && this.currentView === 'ahora' && typeof this.abrirComoHaIdoAhora === 'function') {
+        this.abrirComoHaIdoAhora(projectId, taskId);
+      } else if (despues.completo) {
         this.showToast('🎉 ¡Todos los pasos hechos!', () => this.completeTaskAsVictory(projectId, taskId, encodeURIComponent(task.title || '')), 'Marcar victoria');
       } else {
         const sig = PasosCore.siguiente(task.steps);
@@ -202,6 +204,7 @@ defineAppMethods({
         <input type="checkbox" ${s.done ? 'checked' : ''} data-on-click="${accion('toggleEditTaskStep', i)}" class="w-4 h-4 shrink-0 accent-emerald-500" aria-label="Paso hecho" />
         <input type="text" value="${this.escapeHtml(s.text)}" maxlength="140" data-on-change="${accion('renameEditTaskStep', i, '$value')}"
           class="flex-1 min-w-0 bg-transparent text-xs focus:outline-none ${s.done ? 'paso-hecho' : ''}" aria-label="Texto del paso ${i + 1}" />
+        ${s.done ? '' : `<button type="button" data-on-click="${accion('pasoATareaDesdeEditor', i)}" class="w-8 h-8 shrink-0 rounded-lg theme-text-muted hover:brightness-125 text-xs" title="Convertir en tarea aparte (en Siguiente)" aria-label="Convertir en tarea: ${this.escapeHtml(s.text)}">↗</button>`}
         <button type="button" data-on-click="${accion('moveEditTaskStep', i, -1)}" class="w-6 h-6 shrink-0 rounded-lg theme-text-muted hover:brightness-125 text-xs ${i === 0 ? 'invisible' : ''}" title="Subir" aria-label="Subir">↑</button>
         <button type="button" data-on-click="${accion('removeEditTaskStep', i)}" class="w-6 h-6 shrink-0 rounded-lg theme-text-muted hover:text-rose-400 text-xs" title="Quitar paso" aria-label="Quitar paso">✕</button>
       </div>
@@ -242,6 +245,42 @@ defineAppMethods({
     const text = String(value || '').trim();
     if (!text) { this.removeEditTaskStep(i); return; }
     s.text = text.slice(0, 140);
+  },
+
+  // Trello «convert to card»: el paso sale de la tarea y queda como tarea propia en Siguiente, detrás de ella.
+  // Se guarda al momento (aunque luego se cancele el modal) para que el paso no exista dos veces.
+  pasoATareaDesdeEditor(i) {
+    const paso = (this._editSteps || [])[i];
+    const projectId = /** @type {HTMLInputElement|null} */ (document.getElementById('edit-task-original-project-id'))?.value;
+    const taskId = /** @type {HTMLInputElement|null} */ (document.getElementById('edit-task-id'))?.value;
+    const found = paso && this._tareaPorId(projectId, taskId);
+    if (!found) return;
+    const { project, task } = found;
+    const guardados = PasosCore.normalizar(task.steps);
+    // El paso puede ser nuevo (aún sin guardar): se busca por id y, si no, por texto
+    const enTarea = guardados.find(s => s.id === paso.id) || guardados.find(s => s.text === paso.text);
+    const r = ProyectosCore.pasoATarea({ ...task, steps: [...guardados.filter(s => s !== enTarea), { ...paso }] }, paso.id, this.uid(), project.tasks);
+    if (!r) return;
+    const pasosAntes = task.steps;
+    task.steps = enTarea ? guardados.filter(s => s !== enTarea) : guardados;
+    this._guardarPasos(task);
+    project.tasks.push(r.tarea);
+    project.lastActivity = r.tarea.createdAt;
+    this.saveState();
+    if (this.backendAvailable) {
+      fetch(`${this.API_BASE}/projects/${project.id}/tasks`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(r.tarea) }).catch(() => {});
+    }
+    this._editSteps.splice(i, 1);
+    this.renderEditTaskSteps();
+    this.render();
+    this.showToast(`↗ Ahora es una tarea: ${r.tarea.title}`, () => {
+      project.tasks = project.tasks.filter(t => t.id !== r.tarea.id);
+      if (typeof this.deleteOnServer === 'function') this.deleteOnServer('task', r.tarea.id);
+      task.steps = pasosAntes;
+      this._guardarPasos(task);
+      if (document.getElementById('edit-task-id')?.value === task.id) this.cargarPasosEdicion(task);
+      this.render();
+    }, 'Deshacer');
   },
 
   removeEditTaskStep(i) {

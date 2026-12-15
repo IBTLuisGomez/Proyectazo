@@ -25,7 +25,7 @@ SESSION_DAYS = 30
 RENEW_BELOW_DAYS = 15  # una sesión «recordarme» que se usa se alarga sola al bajar de aquí
 LAST_USED_EVERY_S = 3600  # el último uso se apunta como mucho una vez por hora
 # Tablas con datos de una cuenta (las tareas y la bitácora cuelgan del proyecto y se borran en cascada)
-OWNER_TABLES = ("projects", "pensadero", "inbox", "notas", "modulos")
+OWNER_TABLES = ("projects", "pensadero", "inbox", "notas", "modulos", "tombstones")
 USER_TABLES = ("push_subscriptions", "push_reminders", "client_errors", "tokens", "password_resets", "email_verifications")
 ROLES = ("owner", "user")
 BCRYPT_COST = 12
@@ -64,6 +64,15 @@ class AuthError(Exception):
     pass
 
 
+class CuentaPausada(AuthError):
+    """Contraseña correcta, pero el dueño desactivó la cuenta."""
+
+
+def codigo_dictable(grupos):
+    """a1b2c3-d4e5f6-…: se puede leer por teléfono sin confundir letras."""
+    return "-".join(secrets.token_hex(3) for _ in range(grupos))
+
+
 class Auth:
     def __init__(self, db):
         self.db = db
@@ -90,14 +99,29 @@ class Auth:
         """Con el nombre de usuario o con el correo."""
         if not username or not password:
             return None
-        nombre = username.strip()
-        row = self.db.one("SELECT id, username, password_hash, disabled_at FROM users WHERE username = ? OR lower(email) = lower(?)", (nombre, nombre))
+        row = self.find_login(username)
         if not row:
             return dummy_check(password) or None
-        if not check_password(password, row["password_hash"]) or row["disabled_at"]:
+        if not check_password(password, row["password_hash"]):
             return None
+        if row["disabled_at"]:
+            raise CuentaPausada("Esta cuenta está en pausa. Habla con quien administra Nexus.")
         self.db.execute("DELETE FROM tokens WHERE expires_at < ?", (iso(now()),))
         return self._issue(row["id"], row["username"], SESSION_DAYS if remember else 7, user_agent)
+
+    def find_login(self, nombre):
+        """Usuario por nombre (sin distinguir mayúsculas) o por correo. Si una base antigua tiene «Luis» y «luis»,
+        manda el nombre exacto."""
+        nombre = (nombre or "").strip()
+        cols = "SELECT id, username, password_hash, disabled_at FROM users WHERE "
+        row = self.db.one(cols + "username = ?", (nombre,))
+        if row:
+            return row
+        rows = self.db.query(cols + "lower(username) = lower(?) OR lower(email) = lower(?)", (nombre, nombre))
+        return rows[0] if len(rows) == 1 else None
+
+    def username_taken(self, username, except_id=None):
+        return bool(self.db.one("SELECT 1 FROM users WHERE lower(username) = lower(?) AND id != ?", (username, except_id or -1)))
 
     def _issue(self, user_id, username, days, user_agent=None):
         raw = secrets.token_urlsafe(32)
@@ -106,7 +130,7 @@ class Auth:
         self.db.execute("INSERT INTO tokens(token_hash, user_id, expires_at, created_at, user_agent, last_used_at, days) "
                         "VALUES (?, ?, ?, ?, ?, ?, ?)",
                         (sha256(raw), user_id, iso(expires), stamp, (user_agent or "")[:200] or None, stamp, days))
-        return {"token": raw, "username": username, "expiresAt": int(expires.timestamp() * 1000)}
+        return {"token": raw, "username": username, "userId": user_id, "expiresAt": int(expires.timestamp() * 1000)}
 
     def resolve(self, raw_token):
         """Devuelve {'id', 'username', 'role', 'expiresAt'} del dueño de un token vigente, o None.
@@ -148,7 +172,7 @@ class Auth:
             raise AuthError(f"La contraseña debe tener al menos {NEW_PASSWORD_LENGTH} caracteres.")
         if accepted is not True:
             raise AuthError("Hace falta aceptar los términos y el aviso de privacidad.")
-        if self.db.one("SELECT 1 FROM users WHERE username = ? OR lower(email) = lower(?)", (username, email)):
+        if self.username_taken(username) or self.db.one("SELECT 1 FROM users WHERE lower(email) = lower(?)", (email,)):
             raise AuthError("Ese usuario o correo ya tiene cuenta.")
         stamp = iso(now())
         with self.db.transaction() as conn:
@@ -166,11 +190,16 @@ class Auth:
         row = self.db.one("SELECT username, email, email_verified_at, role FROM users WHERE id = ?", (user["id"],))
         if not row:
             return None
-        perfil = {"username": row["username"], "email": row["email"], "emailVerified": bool(row["email"] and row["email_verified_at"]),
+        perfil = {"id": user["id"], "username": row["username"], "email": row["email"], "emailVerified": bool(row["email"] and row["email_verified_at"]),
                   "role": row["role"] or "user"}
         if user.get("expiresAt"):
             perfil["expiresAt"] = user["expiresAt"]
         return perfil
+
+    def email_of(self, user_id):
+        """Correo confirmado de la cuenta, o None."""
+        row = self.db.one("SELECT email FROM users WHERE id = ? AND email_verified_at IS NOT NULL", (user_id,))
+        return row["email"] if row else None
 
     def set_email(self, user, email, password):
         email = (email or "").strip()
@@ -262,7 +291,8 @@ class Auth:
                 conn.execute(f"DELETE FROM {table} WHERE owner_id = ?", (user["id"],))
             for table in USER_TABLES:
                 conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (user["id"],))
-            conn.execute("DELETE FROM settings WHERE key = ?", (f"agenda.ical.{int(user['id'])}",))  # server/calendario.py
+            conn.execute("DELETE FROM settings WHERE key IN (?, ?)",
+                         (f"agenda.ical.{int(user['id'])}", f"wipe.{int(user['id'])}"))  # server/calendario.py, store.py
             conn.execute("DELETE FROM settings WHERE key LIKE ?", (f"google.%.{int(user['id'])}",))  # server/google_cal.py
             conn.execute("DELETE FROM users WHERE id = ?", (user["id"],))
 
@@ -279,8 +309,7 @@ class Auth:
             username = new_username.strip()
             if not USERNAME_RE.match(username):
                 raise AuthError("El usuario debe tener entre 3 y 40 caracteres (letras, números, . _ -).")
-            other = self.db.one("SELECT id FROM users WHERE username = ?", (username,))
-            if other and other["id"] != user["id"]:
+            if self.username_taken(username, user["id"]):
                 raise AuthError("Ese nombre de usuario ya existe.")
         password_hash = row["password_hash"]
         if new_password:
@@ -318,12 +347,12 @@ class Auth:
     def admin_reset_code(self, owner, user_id):
         """Código de un solo uso (24 h) para que otra cuenta elija contraseña nueva. Lo entrega el dueño en mano."""
         row = self._cuenta_ajena(owner, user_id)
-        raw = secrets.token_urlsafe(24)
+        raw = codigo_dictable(4)  # 48 bits, 24 h y con límite de intentos: suficiente, y se puede dictar
         with self.db.transaction() as conn:
             conn.execute("DELETE FROM password_resets WHERE user_id = ? OR expires_at < ?", (row["id"], iso(now())))
             conn.execute("INSERT INTO password_resets(token_hash, user_id, expires_at) VALUES (?, ?, ?)",
                          (sha256(raw), row["id"], iso(now() + timedelta(hours=ADMIN_RESET_HOURS))))
-        return {"code": raw, "username": row["username"], "hours": ADMIN_RESET_HOURS}
+        return {"code": raw, "userId": row["id"], "username": row["username"], "hours": ADMIN_RESET_HOURS}
 
     def set_disabled(self, owner, user_id, disabled):
         """Desactivar no borra nada: impide entrar y cierra sus sesiones. Otro dueño no se puede desactivar."""
@@ -336,7 +365,7 @@ class Auth:
                 conn.execute("DELETE FROM tokens WHERE user_id = ?", (row["id"],))
 
     def create_invitation(self, owner, days=INVITE_DAYS):
-        raw = "-".join(secrets.token_hex(3) for _ in range(3))  # fácil de dictar: a1b2c3-d4e5f6-0a1b2c
+        raw = codigo_dictable(3)
         expires = now() + timedelta(days=days)
         self.db.execute("INSERT INTO invitations(code_hash, created_by, created_at, expires_at) VALUES (?, ?, ?, ?)",
                         (sha256(raw), owner["id"], iso(now()), iso(expires)))

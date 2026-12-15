@@ -39,6 +39,8 @@ defineAppMethods({
         results.push({ id: task.id, kind: 'task', projectName: target.project.name, dueAt: task.dueAt });
         continue;
       }
+      // «En casa: lavar ropa» sin proyecto «casa»: se conserva el principio de la frase
+      if (parsed.projectName && parsed.projectPrefix) parsed.text = `${parsed.projectPrefix} ${parsed.text}`;
 
       const repeated = this.registerRepeatedThought(parsed.text);
       if (repeated) {
@@ -68,8 +70,15 @@ defineAppMethods({
       const suggestion = this.findProjectMatch(parsed.text);
       if (suggestion) item.suggestedProjectId = suggestion.project.id;
 
+      // «¿A la agenda?»: una sola cosa con hora que pinta a cita («dentista el lunes a las 10») y la Agenda
+      // encendida. Se guarda como siempre (con su aviso) y el toast ofrece pasarla a la Agenda con un toque.
+      const cita = !opts.silent && !multiple && parsed.dueAt && created && typeof this.citaParaAgenda === 'function' ? this.citaParaAgenda(idea) : null;
+      if (cita) this.showToast(`✓ Soltado${this.textoAviso(item.dueAt)}. ¿Es una cita?`, () => this.pensamientoAAgenda(item.id, { minutos: cita.minutos, inicioMs: cita.at }), '🗓️ A la agenda');
+
       if (!explicitCategory) {
-        created.then(() => this.classifyCapturedThought(item.id, { silent: opts.silent || multiple }));
+        created.then(() => this.classifyCapturedThought(item.id, { silent: opts.silent || multiple || !!cita }));
+      } else if (cita) {
+        // El toast de la cita ya dice dónde quedó
       } else if (!opts.silent && !multiple) {
         const meta = SMOKE_PALETTE[explicitCategory] || SMOKE_PALETTE.humo_general;
         this.showToast(`✓ Soltado en ${meta.icon} ${meta.name}: "${parsed.text.slice(0, 40)}"${this.textoAviso(item.dueAt)}`);

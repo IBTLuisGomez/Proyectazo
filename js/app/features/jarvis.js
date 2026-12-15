@@ -141,12 +141,16 @@ defineAppMethods({
     if (!log) return;
     const rows = [];
     if (this._briefingHtml) rows.push(html`<div class="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-100 text-xs leading-relaxed">${this._briefingHtml}</div>`);
+    // Las consultas (ver_*, buscar, que_hago_ahora…) son para la IA: a la persona solo se le enseña lo que cambió algo
+    const nombres = new Map();
+    const esConsulta = n => /^(ver_|buscar$|que_hago|cuanto_|listas_con|tiempo_libre|ultima_vez|gastos_de)/.test(String(n || ''));
     for (const m of this.jarvisHistory()) {
       const blocks = typeof m.content === 'string' ? [{ type: 'text', text: m.content }] : (m.content || []);
+      blocks.filter(b => b && b.type === 'tool_use').forEach(b => nombres.set(b.id, b.name));
       if (m.role === 'user') {
         const said = blocks.find(b => b.type === 'text' && !b.text.startsWith('<contexto>'));
         if (said) rows.push(html`<div class="ml-10 p-3 rounded-2xl bg-cyan-600/20 border border-cyan-600/30 text-white">${said.text}</div>`);
-        blocks.filter(b => b.type === 'tool_result').forEach(b => {
+        blocks.filter(b => b.type === 'tool_result' && (b.is_error || !esConsulta(nombres.get(b.tool_use_id)))).forEach(b => {
           rows.push(html`<div class="text-[11px] ${b.is_error ? 'text-rose-300' : 'text-emerald-300'}">${b.is_error ? '⚠️' : '✓'} ${String(b.content).slice(0, 160)}</div>`);
         });
       } else {
@@ -195,7 +199,7 @@ defineAppMethods({
         <h3 class="text-sm font-bold text-white">🧠 Lo que sé de ti</h3>
         <button type="button" data-on-click="${accion('renderJarvisLog')}" class="min-h-[36px] px-3 rounded-xl text-xs text-slate-300 hover:bg-slate-800">← Volver</button>
       </div>
-      <p class="text-[12px] text-slate-400">Solo en este dispositivo y en tu cuenta. Se envía a la IA al empezar cada conversación. Se borra al cerrar sesión.</p>
+      <p class="text-[12px] text-slate-400">Solo en este dispositivo y en tu cuenta. Se envía a la IA al empezar cada conversación. Se borra si eliges «Cerrar y borrar de este equipo».</p>
       ${memoria.length ? html`<ul class="space-y-1.5">${memoria.map((dato, i) => html`<li class="flex items-start gap-2 p-2.5 rounded-xl bg-slate-900 border border-slate-800">
           <span class="flex-1 text-[13px] text-slate-100">${dato}</span>
           <button type="button" data-on-click="${accion('olvidarDatoJarvis', i)}" class="min-w-[36px] min-h-[36px] rounded-lg text-rose-300 hover:bg-rose-500/10" aria-label="Olvidar este dato">✕</button>
@@ -644,7 +648,15 @@ defineAppMethods({
     if (!n) return null;
     const listas = NotasCore.visibles(this.listaNotas()).filter(x => x.kind === 'lista');
     const titulo = x => String(x.title || '').trim().toLowerCase();
-    return listas.find(x => titulo(x) === n) || listas.find(x => titulo(x) && (titulo(x).includes(n) || n.includes(titulo(x)))) || null;
+    // Solo «el título contiene lo dicho»: «compra para la fiesta» no cae en «Compra». Con varias, se pregunta.
+    return listas.find(x => titulo(x) === n) || this._jarvisUnaSola(listas.filter(x => titulo(x).includes(n)), x => x.title);
+  },
+
+  // Una coincidencia: esa. Varias: ninguna, y el error de la herramienta dice cuáles (ver fail en runJarvisTool)
+  _jarvisUnaSola(lista, nombre) {
+    if (lista.length === 1) return lista[0];
+    if (lista.length > 1) this._jarvisDudas = lista.slice(0, 5).map(nombre);
+    return null;
   },
 
   // Nota de texto por título: exacto primero, después una nota cuyo título contiene lo dicho («ideas» → «Ideas de negocio»).
@@ -688,13 +700,19 @@ defineAppMethods({
       (project.tasks || []).filter(t => t.column !== 'victorias').forEach(task => filas.push({ project, task }));
     });
     const t = x => String(x.task.title || '').trim().toLowerCase();
-    return filas.find(x => t(x) === n) || filas.find(x => t(x).includes(n) || n.includes(t(x))) || null;
+    // Antes también al revés: «completa llamar al banco» marcaba «Llamar»
+    return filas.find(x => t(x) === n) || this._jarvisUnaSola(filas.filter(x => t(x).includes(n)), x => `${x.task.title} (${x.project.name})`);
   },
 
   // ---------- Herramientas ----------
   runJarvisTool(call) {
     const ok = content => ({ type: 'tool_result', tool_use_id: call.id, content });
-    const fail = content => ({ type: 'tool_result', tool_use_id: call.id, content, is_error: true });
+    this._jarvisDudas = null;
+    const fail = content => {
+      const dudas = this._jarvisDudas;
+      this._jarvisDudas = null;
+      return { type: 'tool_result', tool_use_id: call.id, content: dudas ? `Hay varias parecidas: ${dudas.join('; ')}. Pregunta cuál.` : content, is_error: true };
+    };
     const input = call.input && typeof call.input === 'object' ? call.input : {};
     const str = (v, max = 500) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
     const isoOrNull = v => {
@@ -910,7 +928,8 @@ defineAppMethods({
           });
           this._jarvisIr = { vista: 'mod-habitos' };
           const racha = HabitosCore.racha(nuevo, ahora);
-          return ok(hecho ? `Hecho ${cuando}: ${habito.name}${racha > 1 ? ` (racha de ${racha} ${HabitosCore.unidadRacha(nuevo, racha)})` : ''}` : `Desmarcado ${cuando}: ${habito.name}`);
+          const nombreHabito = habito.med ? 'medicación' : habito.name; // el nombre de la medicación no va a la IA
+          return ok(hecho ? `Hecho ${cuando}: ${nombreHabito}${racha > 1 ? ` (racha de ${racha} ${HabitosCore.unidadRacha(nuevo, racha)})` : ''}` : `Desmarcado ${cuando}: ${nombreHabito}`);
         }
         case 'apuntar_gasto': {
           if (!this.moduloActivo('finanzas')) return fail('El módulo Finanzas rápidas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
@@ -933,7 +952,8 @@ defineAppMethods({
           const persona = PersonasCore.buscar(this.modVivos('people'), input.persona);
           if (!persona) return fail(PersonasCore.noEncontrada(this.modVivos('people'), input.persona));
           this.modGuardar('people', PersonasCore.registrarContacto(persona));
-          if (this.restaurarPersona) this.showToast(`💬 Apuntado: hablaste con ${persona.name}`, () => this.restaurarPersona(persona), 'Deshacer');
+          // Deshacer en el chat (el aviso de abajo quedaba detrás del panel y Nexus no se enteraba)
+          this.jarvisPoderDeshacer(`Charla con ${persona.name}`, () => this.modGuardar('people', { ...persona, updatedAt: new Date().toISOString() }));
           return ok(`Apuntado: hoy hablaste con ${persona.name}.`);
         }
         case 'anotar_persona': {
@@ -973,7 +993,9 @@ defineAppMethods({
           const found = this.jarvisFindTask(input.tarea, input.proyecto);
           if (!found) return fail(`No encuentro la tarea "${str(input.tarea)}" pendiente.`);
           // Con el foco lleno no se mueve: decirlo en vez de dar por hecho el cambio
+          const columnaAntes = found.task.column;
           if (!this.moveTaskToColumn(found.project.id, found.task.id, columna)) return fail('Ya hay 3 tareas en foco. Termina o aparta una antes.');
+          this.jarvisPoderDeshacer(`Movida ${found.task.title}`, () => this.moveTaskToColumn(found.project.id, found.task.id, columnaAntes));
           return ok(`"${found.task.title}" ahora está en ${{ enfoco: 'En foco', proximo: 'Siguiente', esperando: 'Esperando', buzon: 'Entrada' }[columna]}.`);
         }
         case 'resolver_pensamiento': {
@@ -986,6 +1008,7 @@ defineAppMethods({
           item.isResolved = true;
           item.updatedAt = new Date().toISOString();
           this.saveState();
+          this.jarvisPoderDeshacer('Pensamiento resuelto', () => { item.isResolved = false; item.updatedAt = new Date().toISOString(); this.saveState(); });
           return ok(`Resuelto: ${String(item.content).slice(0, 120)}`);
         }
         case 'poner_energia': {
@@ -1030,6 +1053,7 @@ defineAppMethods({
           const antes = found.task.title;
           found.task.title = titulo;
           this._guardarTarea(found.task, { title: titulo });
+          this.jarvisPoderDeshacer(`Renombrada ${titulo}`, () => { found.task.title = antes; this._guardarTarea(found.task, { title: antes }); });
           return ok(`"${antes}" ahora se llama "${titulo}".`);
         }
         case 'fecha_tarea': {
@@ -1037,8 +1061,10 @@ defineAppMethods({
           if (!cuando) return fail('Fecha no válida.');
           const found = this.jarvisFindTask(input.tarea, null);
           if (!found) return fail(`No encuentro la tarea "${str(input.tarea)}" pendiente.`);
+          const fechaAntes = found.task.dueAt || null;
           found.task.dueAt = cuando;
           this._guardarTarea(found.task, { dueAt: cuando });
+          this.jarvisPoderDeshacer(`Fecha de ${found.task.title}`, () => { found.task.dueAt = fechaAntes; this._guardarTarea(found.task, { dueAt: fechaAntes }); });
           return ok(`"${found.task.title}" para ${this.formatDue(cuando)}.`);
         }
         case 'ver_victorias': {
@@ -1151,8 +1177,10 @@ defineAppMethods({
           const antes = found.task.dueAt ? new Date(found.task.dueAt).getTime() : NaN;
           const base = Number.isFinite(antes) && antes > Date.now() ? antes : Date.now();
           const cuando = new Date(base + dias * 864e5).toISOString();
+          const fechaAntes = found.task.dueAt || null;
           found.task.dueAt = cuando;
           this._guardarTarea(found.task, { dueAt: cuando });
+          this.jarvisPoderDeshacer(`Aplazada ${found.task.title}`, () => { found.task.dueAt = fechaAntes; this._guardarTarea(found.task, { dueAt: fechaAntes }); });
           return ok(`"${found.task.title}" aplazada a ${this.formatDue(cuando)}. Sin culpa.`);
         }
         case 'ver_proyectos': {
@@ -1199,6 +1227,7 @@ defineAppMethods({
           lista.title = nombre;
           this.notaCambiada(lista, { meta: true });
           this.refrescarNotas();
+          this.jarvisPoderDeshacer(`Lista ${nombre}`, () => { lista.title = antes; this.notaCambiada(lista, { meta: true }); this.refrescarNotas(); });
           return ok(`La lista "${antes}" ahora se llama "${nombre}".`);
         }
         case 'quitar_habito': {
@@ -1258,14 +1287,14 @@ defineAppMethods({
           const persona = PersonasCore.buscar(this.modVivos('people'), input.persona);
           if (!persona) return fail(PersonasCore.noEncontrada(this.modVivos('people'), input.persona));
           const dias = PersonasCore.diasSinContacto(persona, Date.now());
-          return ok(persona.lastContactAt ? `Hace ${dias} ${dias === 1 ? 'día' : 'días'} que hablaste con ${persona.name}.` : `No hay ningún contacto apuntado con ${persona.name} (está en la lista desde hace ${dias} días).`);
+          return ok(persona.lastContactAt ? (dias === 0 ? `Hoy hablaste con ${persona.name}.` : `Hace ${dias} ${dias === 1 ? 'día' : 'días'} que hablaste con ${persona.name}.`) : `No hay ningún contacto apuntado con ${persona.name} (está en la lista desde hace ${dias} días).`);
         }
         case 'ver_habito': {
           if (!this.moduloActivo('habitos')) return fail('El módulo Hábitos está apagado. Se enciende en Repasar → Ajustes → Módulos.');
           const habito = HabitosCore.buscar(this.modVivos('habits'), input.habito);
           if (!habito) return fail(`No existe el hábito "${str(input.habito)}".`);
           const dias = HabitosCore.mapa(habito, Date.now(), 14).map(d => `${d.clave}: ${d.done ? 'hecho' : d.toca ? 'no' : 'no tocaba'}`);
-          return ok(`${habito.name}\n${dias.join('\n')}`);
+          return ok(`${habito.med ? 'Medicación' : habito.name}\n${dias.join('\n')}`);
         }
         case 'gastos_de': {
           if (!this.moduloActivo('finanzas')) return fail('El módulo Finanzas rápidas está apagado. Se enciende en Repasar → Ajustes → Módulos.');
@@ -1290,9 +1319,11 @@ defineAppMethods({
         case 'etiquetar_lista': {
           const lista = this.jarvisFindList(input.lista);
           if (!lista) return fail(`No existe la lista "${str(input.lista)}".`);
+          const etiquetasAntes = Array.isArray(lista.labels) ? lista.labels.slice() : [];
           lista.labels = NotasCore.limpiarEtiquetas(Array.isArray(input.etiquetas) ? input.etiquetas : []);
           this.notaCambiada(lista, { meta: true });
           this.refrescarNotas();
+          this.jarvisPoderDeshacer(`Etiquetas de ${lista.title}`, () => { lista.labels = etiquetasAntes; this.notaCambiada(lista, { meta: true }); this.refrescarNotas(); });
           return ok(lista.labels.length ? `${lista.title}: ${lista.labels.join(', ')}.` : `${lista.title} sin etiquetas.`);
         }
         case 'listas_con_etiqueta': {
@@ -1352,11 +1383,18 @@ defineAppMethods({
             if (!birthday) return fail('Fecha no válida: usa MM-DD.');
             this.modGuardar('people', PersonasCore.editar(persona, { birthday }));
             if (this.programarAvisosPersonas) this.programarAvisosPersonas();
-            return ok(`Cumpleaños de ${persona.name}: ${birthday}.`);
+            this.jarvisPoderDeshacer(`Cumpleaños de ${persona.name}`, () => {
+              this.modGuardar('people', { ...persona, updatedAt: new Date().toISOString() });
+              if (this.programarAvisosPersonas) this.programarAvisosPersonas();
+            });
+            // En palabras: «3 de abril» deja ver si se entendió al revés
+            const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+            return ok(`Cumpleaños de ${persona.name}: ${Number(birthday.slice(3))} de ${MESES[Number(birthday.slice(0, 2)) - 1]}.`);
           }
           const dias = Number(input.dias);
           if (!PersonasCore.CADA.includes(dias)) return fail('Días no válidos: 7, 14, 30, 90, 180, 365 o 0.');
           this.modGuardar('people', PersonasCore.editar(persona, { everyDays: dias }));
+          this.jarvisPoderDeshacer(`Cada cuánto con ${persona.name}`, () => this.modGuardar('people', { ...persona, updatedAt: new Date().toISOString() }));
           return ok(dias ? `Te recordaré hablar con ${persona.name} cada ${dias} días.` : `Sin recordatorio para ${persona.name}.`);
         }
         case 'hora_habito':
@@ -1389,9 +1427,11 @@ defineAppMethods({
           const ahora = Date.now();
           const habitos = this.modVivos('habits');
           if (!habitos.length) return ok('No hay hábitos.');
+          // La medicación no sale con su nombre (como en el contexto): «Medicación» y nada más
+          const nombre = h => (h.med ? 'Medicación' : h.name);
           const faltan = HabitosCore.pendientesHoy(habitos, ahora);
-          const rachas = habitos.map(h => `${h.name}: racha ${HabitosCore.racha(h, ahora)} (mejor ${HabitosCore.mejorRacha(h, ahora)}), ${HabitosCore.hechosEn(h, ahora, 7)} de 7 días`);
-          return ok(`${faltan.length ? `Faltan hoy: ${faltan.map(h => h.name).join(', ')}` : 'Hoy no falta ninguno.'}\n${rachas.join('\n')}`);
+          const rachas = habitos.map(h => `${nombre(h)}: racha ${HabitosCore.racha(h, ahora)} (mejor ${HabitosCore.mejorRacha(h, ahora)}), ${HabitosCore.hechosEn(h, ahora, 7)} de 7 días`);
+          return ok(`${faltan.length ? `Faltan hoy: ${faltan.map(nombre).join(', ')}` : 'Hoy no falta ninguno.'}\n${rachas.join('\n')}`);
         }
         case 'ver_personas': {
           if (!this.moduloActivo('personas')) return fail('El módulo Personas está apagado. Se enciende en Repasar → Ajustes → Módulos.');

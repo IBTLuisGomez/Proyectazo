@@ -314,10 +314,12 @@ class Push:
                 self.db.execute("UPDATE push_reminders SET sent_at = ? WHERE id = ?", (iso(now()), r["id"]))
                 continue
             task_id = r["task_id"] or ""
-            view = "ahora" if task_id.startswith((HABIT_PREFIX, PERSON_PREFIX)) else "notas" if task_id.startswith(NOTE_PREFIX) \
+            view = "ahora" if task_id.startswith(HABIT_PREFIX) else "mod-personas" if task_id.startswith(PERSON_PREFIX) else "notas" if task_id.startswith(NOTE_PREFIX) \
                 else "mod-finanzas" if task_id.startswith(PAGO_PREFIX) else "hacer"
             body = r["body"] if r["body"] and r["body"].strip() else "Es el momento de tu micro-paso."
-            self.send_to_user(r["user_id"], "⏰ " + r["title"], body, f"./index.html#{view}", tag=r["task_id"] or None)
+            # Los cumpleaños ya llevan su 🎂: sin «⏰» delante
+            titulo = r["title"] if task_id.startswith(PERSON_PREFIX) else "⏰ " + r["title"]
+            self.send_to_user(r["user_id"], titulo, body, f"./index.html#{view}", tag=r["task_id"] or None)
             self.db.execute("UPDATE push_reminders SET sent_at = ? WHERE id = ?", (iso(now()), r["id"]))
         return len(due)
 

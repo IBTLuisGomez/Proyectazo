@@ -374,7 +374,7 @@ class NexusHiveBrainApp {
         this.saveState();
         this.showToast('✓ Notificaciones activadas en computadora y celular');
         this.sendSystemNotification('🔔 Nexus OS — Notificaciones Activas', {
-          body: 'Recibirás avisos de pensamientos críticos (Fuego) y recordatorios de ideas sin clasificar.',
+          body: 'Así se verán los avisos de Nexus en este dispositivo.',
           tag: 'nexus-welcome-notice'
         });
         return true;
@@ -406,7 +406,10 @@ class NexusHiveBrainApp {
     // Prioridad 1: Notificaciones a través de Service Worker (PWA móvil y desktop con soporte en segundo plano)
     if ('serviceWorker' in navigator) {
       try {
-        const reg = await navigator.serviceWorker.ready;
+        // Sin service worker (file://, http:// en la red de casa) «ready» no se resuelve nunca: se espera como mucho 1,5 s
+        const reg = navigator.serviceWorker.controller
+          ? await Promise.race([navigator.serviceWorker.ready, new Promise(r => setTimeout(() => r(null), 1500))])
+          : null;
         if (reg && reg.showNotification) {
           await reg.showNotification(title, finalOpts);
           return true;
@@ -496,7 +499,7 @@ class NexusHiveBrainApp {
       return;
     }
     this.sendSystemNotification('🧪 Prueba de Notificación Exitosa', {
-      body: '¡Excelente! Tu equipo y móvil están configurados para recibir alertas de pensamientos críticos e ideas sin clasificar.',
+      body: 'Así se verán los avisos de Nexus en este dispositivo.',
       tag: 'nexus-test-notification'
     });
     this.showToast('🔔 Notificación de prueba enviada a tu sistema');
@@ -518,7 +521,7 @@ class NexusHiveBrainApp {
     window.addEventListener('appinstalled', () => {
       this._deferredDesktopPrompt = null;
       this.deferredPrompt = null;
-      this.showToast('🎉 ¡Hive Brain instalado con éxito en tu dispositivo!');
+      this.showToast('🎉 Nexus ya está instalado en este dispositivo');
       const lbl = document.getElementById('pwa-btn-label');
       if (lbl) lbl.textContent = '✓ App Instalada';
     });
@@ -526,18 +529,23 @@ class NexusHiveBrainApp {
 
   downloadDesktopShortcut() {
     try {
-      const origin = window.location.origin && window.location.origin !== 'null' ? window.location.origin : 'https://nexus.cytohelix.com';
+      const origin = window.location.origin && window.location.origin !== 'null' ? window.location.origin : '';
+      // Sin una dirección propia (p. ej. un archivo local) no hay a dónde apuntar: nunca a un dominio ajeno
+      if (!origin || /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(origin)) {
+        this.showToast('Ábrelo desde la dirección de tu servidor para crear el acceso directo.');
+        return;
+      }
       const content = `[InternetShortcut]\r\nURL=${origin}/\r\nIconFile=${origin}/favicon.svg\r\nIconIndex=0\r\nHotKey=0\r\n[{000214A0-0000-0000-C000-000000000046}]\r\nProp3=19,11\r\n`;
       const blob = new Blob([content], { type: 'application/internet-shortcut' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'Nexus Cognitive OS.url';
+      a.download = 'Nexus.url';
       document.body.appendChild(a);
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
-      this.showToast('📥 ¡Descarga iniciada! Mueve Nexus Cognitive OS.url a tu escritorio');
+      this.showToast('📥 Descargado Nexus.url: muévelo a tu escritorio');
     } catch (err) {
       console.error('Error al descargar acceso directo:', err);
       this.showToast('⚠️ No se pudo generar la descarga automática');
@@ -546,8 +554,13 @@ class NexusHiveBrainApp {
 
   downloadWindowsBat() {
     try {
-      const origin = window.location.origin && window.location.origin !== 'null' ? window.location.origin : 'https://nexus.cytohelix.com';
-      const content = `@echo off\r\nchcp 65001 >nul\r\ntitle Nexus Cognitive OS\r\necho ========================================================\r\necho        🔮 Nexus Cognitive OS - Lanzador de Escritorio\r\necho ========================================================\r\necho Iniciando aplicacion en ventana independiente...\r\nwhere msedge >nul 2>nul && (start msedge --app="${origin}/" --enable-features=OverlayScrollbar && exit)\r\nwhere chrome >nul 2>nul && (start chrome --app="${origin}/" && exit)\r\nstart "" "${origin}/"\r\nexit\r\n`;
+      const origin = window.location.origin && window.location.origin !== 'null' ? window.location.origin : '';
+      // Sin una dirección propia (p. ej. un archivo local) no hay a dónde apuntar: nunca a un dominio ajeno
+      if (!origin || /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(origin)) {
+        this.showToast('Ábrelo desde la dirección de tu servidor para crear el acceso directo.');
+        return;
+      }
+      const content = `@echo off\r\nchcp 65001 >nul\r\ntitle Nexus\r\necho ========================================================\r\necho        Nexus - Lanzador de escritorio\r\necho ========================================================\r\necho Iniciando aplicacion en ventana independiente...\r\nwhere msedge >nul 2>nul && (start msedge --app="${origin}/" --enable-features=OverlayScrollbar && exit)\r\nwhere chrome >nul 2>nul && (start chrome --app="${origin}/" && exit)\r\nstart "" "${origin}/"\r\nexit\r\n`;
       const blob = new Blob([content], { type: 'application/x-bat' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -573,7 +586,7 @@ class NexusHiveBrainApp {
         if (outcome === 'accepted') {
           this.deferredPrompt = null;
           this._deferredDesktopPrompt = null;
-          this.showToast('🎉 ¡Hive Brain instalado con éxito en tu dispositivo!');
+          this.showToast('🎉 Nexus ya está instalado en este dispositivo');
           const lbl = document.getElementById('pwa-btn-label');
           if (lbl) lbl.textContent = '✓ App Instalada';
           this.closeModal('modal-mobile-app');
@@ -588,7 +601,7 @@ class NexusHiveBrainApp {
     const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone
       || document.documentElement.dataset.installed === '1';
     if (isStandalone) {
-      this.showToast('✓ Hive Brain ya está instalado y ejecutándose como app nativa');
+      this.showToast('✓ Nexus ya está instalado aquí');
       const lbl = document.getElementById('pwa-btn-label');
       if (lbl) lbl.textContent = '✓ App Instalada';
       return;
@@ -617,7 +630,7 @@ class NexusHiveBrainApp {
         const { outcome } = await this._deferredDesktopPrompt.userChoice;
         if (outcome === 'accepted') {
           this._deferredDesktopPrompt = null;
-          this.showToast('🎉 ¡Hive Brain instalado con éxito!');
+          this.showToast('🎉 Nexus ya está instalado en este dispositivo');
           return;
         }
       } catch (e) {
@@ -627,19 +640,59 @@ class NexusHiveBrainApp {
     this.openModal('modal-desktop-download');
   }
 
+  // Vacía la cuenta en el servidor y en todos los equipos: los demás lo ven en su próxima sincronización
+  // (wipedAt) y se vacían en vez de volver a subir lo de antes.
   async clearAllUserData() {
-    if (await this.confirmar({ titulo: '¿Borrar todos tus datos?', mensaje: 'Se borran proyectos, pensamientos y listas en este equipo y en el servidor. No se puede deshacer.', aceptar: 'Borrar todo', peligro: true })) {
-      this.state = this.getSeedData();
+    if (!(await this.confirmar({ titulo: '¿Borrar todos tus datos?', mensaje: 'Se borran proyectos, pensamientos, listas y módulos en tu cuenta y en todos tus equipos. Tu cuenta sigue. No se puede deshacer.', aceptar: 'Borrar todo', peligro: true }))) return;
+    if (!this.backendAvailable) await this.checkBackendConnection();
+    if (!this.backendAvailable) return this.avisar('Hace falta conexión con el servidor para vaciar tus datos. No se borró nada.');
+    let respuesta = null;
+    try {
+      const r = await fetch(`${this.API_BASE}/sync`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Confirm-Wipe': 'BORRAR-TODO' },
+        body: JSON.stringify({ wipe: true })
+      });
+      if (r.ok) respuesta = await r.json();
+    } catch (e) {}
+    if (!respuesta) return this.avisar('El servidor no confirmó el borrado. No se borró nada; prueba de nuevo.');
+    this.vaciarEsteEquipo(respuesta.wipedAt);
+    window.location.reload();
+  }
+
+  // Deja este equipo como recién estrenado, conservando los ajustes del dispositivo
+  vaciarEsteEquipo(wipedAt) {
+    const settings = this.state.settings;
+    this.state = this.getSeedData();
+    if (settings) this.state.settings = settings;
+    this.state.wipeSeen = wipedAt || null;
+    this.state.lastSyncAt = Date.now();
+    this.state.lastFullSyncAt = Date.now();
+    this.saveState();
+  }
+
+  // ¿Se vaciaron los datos desde otro equipo? Entonces este también se vacía (lo de antes no se vuelve a subir)
+  aplicarVaciadoRemoto(wipedAt) {
+    if (!wipedAt || wipedAt === this.state.wipeSeen) return false;
+    const sincronizadoAntes = this.state.lastSyncAt && this.state.lastSyncAt < this.isoTime(wipedAt);
+    if (!sincronizadoAntes) { // equipo nuevo para la cuenta: nada que vaciar
+      this.state.wipeSeen = wipedAt;
       this.saveState();
-      if (this.backendAvailable) {
-        fetch(`${this.API_BASE}/sync`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-Confirm-Wipe': 'BORRAR-TODO' },
-          body: JSON.stringify({ wipe: true, projects: [], inbox: [], pensadero: [] })
-        }).catch(() => {});
-      }
-      window.location.reload();
+      return false;
     }
+    this.vaciarEsteEquipo(wipedAt);
+    this.render();
+    this.avisar('Vaciaste tus datos desde otro equipo. Este también quedó vacío.');
+    return true;
+  }
+
+  // Cambios de este equipo que aún no llegaron al servidor
+  cambiosSinSubir() {
+    const since = this.state.lastSyncAt || 0;
+    const n = l => this.changedSince(l, since).length;
+    const modulos = this.cambiosDeModulos ? Object.values(this.cambiosDeModulos(since) || {}).reduce((t, l) => t + (Array.isArray(l) ? l.length : 0), 0) : 0;
+    return n(this.state.projects) + n(this.state.pensadero) + n(this.state.inbox) + n(this.state.notas) + modulos
+      + (this.state.pendingDeletes || []).length;
   }
 
   // Estado listo para exportar: lo del Baúl va solo cifrado
@@ -1486,6 +1539,12 @@ class NexusHiveBrainApp {
       });
       if (res.status === 401) {
         session = null;
+      } else if (res.status === 403 || res.status === 429) {
+        // Cuenta en pausa o demasiados intentos: el servidor explica qué pasa
+        let datos = null;
+        try { datos = await res.json(); } catch (err) {}
+        this.setLoginError((datos && datos.error) || 'No se pudo entrar. Prueba en un minuto.');
+        return;
       } else if (!res.ok) {
         throw new Error(`HTTP ${res.status}`);
       } else {
@@ -1614,11 +1673,16 @@ class NexusHiveBrainApp {
   // Cambiar la frase del Baúl: se abre con la actual y todo se vuelve a cifrar con la nueva
   async saveBaulCodeFromSettings() {
     if (!(await this.pedirFraseBaul())) return;
+    await this.abrirBaulEnMemoria();
+    if (this.baulNoAbiertos > 0) {
+      this.avisar(`Hay ${this.baulNoAbiertos} elemento(s) cifrados con otra frase. Ábrelos con esa frase antes de cambiarla, o se perderían.`);
+      return this._cerrarBaulSiFuera();
+    }
     const nueva = await this.pedirTexto({ titulo: 'Nueva frase del Baúl', mensaje: `Al menos ${BaulCore.FRASE_MIN} caracteres. Si la olvidas, no se puede recuperar.`, tipo: 'password', aceptar: 'Siguiente', validar: v => BaulCore.validarFrase(v) });
     if (nueva === null) return this._cerrarBaulSiFuera();
     const repetida = await this.pedirTexto({ titulo: 'Repite la nueva frase', tipo: 'password', aceptar: 'Cambiar', validar: v => (v === nueva ? '' : 'No coincide con la nueva frase.') });
     if (repetida === null) return this._cerrarBaulSiFuera();
-    await this.cambiarFraseBaul(nueva);
+    if (!(await this.cambiarFraseBaul(nueva))) { this.avisar('No se pudo cambiar la frase.'); return this._cerrarBaulSiFuera(); }
     await this._cerrarBaulSiFuera();
     this.showToast('🔐 Frase del Baúl cambiada. Todo está cifrado con la nueva.');
   }
@@ -1734,9 +1798,10 @@ class NexusHiveBrainApp {
   }
 
   // Lo que se escribe en el campo del Baúl se guarda como nota privada (las notas tienen editor, listas y búsqueda)
-  saveBaulThought() {
+  async saveBaulThought() {
     const inp = /** @type {HTMLInputElement|null} */ (document.getElementById('baul-thought-input'));
     if (!inp || !inp.value.trim()) return;
+    if (!(await this.pedirFraseBaul())) return; // sin frase no se cifraría: no se guarda en claro
     const nota = NotasCore.crear({ kind: 'nota', text: inp.value.trim() });
     inp.value = '';
     nota.inBaul = true;
@@ -1768,6 +1833,7 @@ class NexusHiveBrainApp {
   async createBaulProjectPrompt() {
     const name = await this.pedirTexto({ titulo: 'Nuevo proyecto privado', placeholder: 'Nombre', aceptar: 'Crear' });
     if (!name || !name.trim()) return;
+    if (!(await this.pedirFraseBaul())) return;
     if (!this.state.projects) this.state.projects = [];
     this.state.projects.push({
       id: this.uid(),
@@ -1821,7 +1887,8 @@ class NexusHiveBrainApp {
     this._refrescarBaul();
   }
 
-  crearNotaEnBaul(kind) {
+  async crearNotaEnBaul(kind) {
+    if (!(await this.pedirFraseBaul())) return;
     const nota = NotasCore.crear({ kind });
     nota.inBaul = true;
     this.state.notas = this.state.notas || [];
@@ -1857,7 +1924,7 @@ class NexusHiveBrainApp {
     if (this.baulTab !== 'proyectos' || !todosProyectos.length) this.baulTab = 'notas';
     const boton = 'min-h-[44px] px-3.5 rounded-xl text-xs font-semibold border theme-border theme-card-subtle hover:border-amber-400/60 transition';
     const icono = 'min-h-[44px] min-w-[44px] rounded-xl theme-card-subtle border theme-border text-sm transition';
-    const pestaña = (tab, texto) => `<button data-on-click="${accion('setBaulTab', tab)}" class="min-h-[40px] px-4 rounded-xl text-xs font-bold transition ${this.baulTab === tab ? 'bg-amber-500/20 border border-amber-500/40' : 'theme-text-muted theme-card-subtle'}" aria-pressed="${this.baulTab === tab}">${texto}</button>`;
+    const pestaña = (tab, texto) => `<button data-on-click="${accion('setBaulTab', tab)}" class="min-h-[40px] px-4 rounded-xl text-xs font-bold transition ${this.baulTab === tab ? 'bg-amber-500/20 border border-amber-500/40' : 'theme-text-muted theme-card-subtle'}" role="tab" aria-selected="${this.baulTab === tab}">${texto}</button>`;
 
     const tarjetaPensamiento = item => `
       <div class="break-inside-avoid mb-3 p-3.5 rounded-2xl theme-card border theme-border space-y-2">
@@ -2055,15 +2122,17 @@ class NexusHiveBrainApp {
   closeZenMode() {
     const overlay = document.getElementById('zen-overlay');
     if (overlay) overlay.classList.remove('active');
+    // Si no, todos los minutos de foco posteriores irían a este proyecto (el bloque ya guarda el suyo)
+    this.zenProjectId = null;
     if (this.isNoisePlaying) {
       this.toggleBrownNoise();
     }
   }
 
   completeZenTask() {
+    const projectId = this.zenProjectId || this.getFocusProjectId();
     this.closeZenMode();
     this.triggerDopamineReward();
-    const projectId = this.getFocusProjectId();
     if (projectId) this.openCheckout(projectId);
   }
 
@@ -2122,6 +2191,17 @@ class NexusHiveBrainApp {
     return Number.isFinite(time) ? time : 0;
   }
 
+  // Unión por id, la más reciente primero. Las de antes tenían otro id en el servidor: misma frase y
+  // siguiente paso a menos de una hora es la misma sesión (se queda la del servidor).
+  mezclarLogsProyecto(locales, remotos) {
+    const remotas = (Array.isArray(remotos) ? remotos : []).filter(l => l && l.id);
+    const ids = new Set(remotas.map(l => l.id));
+    const t = v => new Date(v).getTime() || 0;
+    const igual = (a, b) => a.achievement === b.achievement && (a.nextStep || '') === (b.nextStep || '') && Math.abs(t(a.date) - t(b.date)) < 3600000;
+    const soloAqui = (Array.isArray(locales) ? locales : []).filter(l => l && !ids.has(l.id) && !remotas.some(r => igual(r, l)));
+    return [...remotas, ...soloAqui].sort((a, b) => t(b.date) - t(a.date));
+  }
+
   // Lo que llega de otro dispositivo no es un cambio de este: antes, al guardar, stampChangedEntities lo
   // veía distinto y le ponía la hora de aquí. Así una copia vieja parecía la más nueva, pisaba lo editado
   // en otro equipo y los dispositivos se reenviaban lo mismo sin fin.
@@ -2162,10 +2242,12 @@ class NexusHiveBrainApp {
         continue;
       }
       const remoteNewer = this.isoTime(remote.updatedAt || remote.lastActivity) > this.isoTime(local.updatedAt || local.lastActivity);
+      // Las sesiones cerradas se unen por id: una hecha sin red en este equipo no desaparece
+      const logs = this.mezclarLogsProyecto(local.logs, remote.logs);
       if (remoteNewer) {
         const tasks = local.tasks || [];
-        Object.assign(local, remote, { tasks });
-      }
+        Object.assign(local, remote, { tasks, logs });
+      } else if (Array.isArray(remote.logs)) local.logs = logs;
       const byId = new Map((local.tasks || []).filter(t => t && t.id).map(t => [t.id, t]));
       for (const remoteTask of remote.tasks || []) {
         if (!remoteTask || !remoteTask.id || this.isPendingDelete('task', remoteTask.id)) continue;
@@ -2208,6 +2290,11 @@ class NexusHiveBrainApp {
 
   async syncWithBackend(showNotification = true) {
     if (this._syncing) return;
+    // Mientras se puede deshacer una importación, nada sube al servidor (el Deshacer sería solo de este equipo)
+    if (this._syncPausaHasta && Date.now() < this._syncPausaHasta) {
+      setTimeout(() => { if (!this._syncing) this.syncWithBackend(false); }, this._syncPausaHasta - Date.now() + 500);
+      return;
+    }
     this._syncing = true;
     if (!this.backendAvailable) {
       await this.checkBackendConnection();
@@ -2227,6 +2314,7 @@ class NexusHiveBrainApp {
       let remoteEmpty = false;
       if (pull.ok) {
         const remote = await pull.json();
+        this.aplicarVaciadoRemoto(remote.wipedAt);
         remoteEmpty = !(remote.projects || []).length && !(remote.pensadero || []).length;
         this.mergeRemoteIntoLocal(remote);
         if (this.baulAbierto()) await this.abrirBaulEnMemoria();
@@ -2236,13 +2324,15 @@ class NexusHiveBrainApp {
       const localHasData = (this.state.projects || []).length || (this.state.pensadero || []).length;
       const full = !this.state.lastFullSyncAt || syncStart - this.state.lastFullSyncAt > 864e5 || (remoteEmpty && localHasData);
       const since = full ? 0 : (this.state.lastSyncAt || 0);
+      if (this._baulClave) await this.resellarBaul(); // lo recién creado en el Baúl sale ya cifrado
       const payload = {
         deviceId: this.deviceId || localStorage.getItem('nexus_device_id'),
+        wipeSeen: this.state.wipeSeen || null,
         deviceLabel: document.documentElement.dataset.form || 'unknown',
-        projects: this.changedSince(this.state.projects, since),
+        projects: this.sinBaulEnClaro(this.changedSince(this.state.projects, since)),
         inbox: this.changedSince(this.state.inbox, since),
-        pensadero: this.changedSince(this.state.pensadero, since),
-        notas: this.changedSince(this.state.notas, since),
+        pensadero: this.sinBaulEnClaro(this.changedSince(this.state.pensadero, since)),
+        notas: this.sinBaulEnClaro(this.changedSince(this.state.notas, since)),
         modulos: this.cambiosDeModulos(since)
       };
       const res = await fetch(`${this.API_BASE}/sync`, {
@@ -2252,6 +2342,7 @@ class NexusHiveBrainApp {
       });
       if (!res.ok) throw new Error('sync ' + res.status);
       const data = await res.json();
+      if (this.aplicarVaciadoRemoto(data.wipedAt)) return; // lo enviado era de antes del vaciado
       this.mergeRemoteIntoLocal(data);
       if (this.baulAbierto()) await this.abrirBaulEnMemoria();
       this.state.lastSyncAt = syncStart;
@@ -2431,7 +2522,7 @@ class NexusHiveBrainApp {
         bitacora: '📜 Bitácora',
         radar: '💼 Proyectos · Todos'
       };
-      sub.textContent = titles[viewName] || this.tituloModulo(viewName) || 'Hive Brain';
+      sub.textContent = titles[viewName] || this.tituloModulo(viewName) || 'Nexus';
     }
 
     // Destacar botones en Desktop Nav

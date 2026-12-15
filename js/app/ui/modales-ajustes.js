@@ -66,6 +66,7 @@ defineAppMethods({
     this.refreshPinSettings();
     this.updateNotificationUI();
     if (typeof this.mostrarEstadoCorreo === 'function') this.mostrarEstadoCorreo();
+    if (typeof this.pintarAjustesDispositivo === 'function') this.pintarAjustesDispositivo();
     this.openModal('modal-settings');
   },
 
@@ -125,11 +126,12 @@ defineAppMethods({
       const n = v => (Array.isArray(v) ? v.length : 0);
       const seguro = await this.confirmar({
         titulo: '¿Importar esta copia?',
-        mensaje: `Trae ${n(datos.projects)} proyectos, ${n(datos.pensadero)} pensamientos y ${n(datos.notas)} listas o notas.\nReemplaza lo que hay en este equipo. Podrás deshacerlo justo después.`,
+        mensaje: `Trae ${n(datos.projects)} proyectos, ${n(datos.pensadero)} pensamientos y ${n(datos.notas)} listas o notas.\nSe suma a lo que ya hay en tu cuenta (si quieres quedarte solo con la copia, vacía tus datos antes). Podrás deshacerlo justo después.`,
         aceptar: 'Importar'
       });
       if (!seguro) return;
       const anterior = JSON.stringify(this.estadoSellado());
+      this._syncPausaHasta = Date.now() + 7000; // lo que dura el aviso con «Deshacer»
       this.limpiarIdsImportados(datos);
       this.state = { ...this.getSeedData(), ...datos };
       this.normalizeState();
@@ -137,6 +139,7 @@ defineAppMethods({
       this.closeModal('modal-settings');
       this.render();
       this.showToast('✓ Copia importada.', () => {
+        this._syncPausaHasta = 0;
         this.state = JSON.parse(anterior);
         this.normalizeState();
         this.saveState();
@@ -147,12 +150,4 @@ defineAppMethods({
     reader.readAsText(file);
   },
 
-  async resetDemoData() {
-    if (await this.confirmar({ titulo: '¿Restaurar los datos de demostración?', mensaje: 'Se reemplazarán tus proyectos actuales. No se puede deshacer.', aceptar: 'Restaurar', peligro: true })) {
-      this.state = this.getSeedData();
-      this.saveState();
-      this.closeModal('modal-settings');
-      this.render();
-    }
-  },
 });

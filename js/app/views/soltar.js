@@ -231,7 +231,8 @@ defineAppMethods({
 
             this._orbHoldRecognition.onresult = (evt) => {
               let str = '';
-              for (let i = evt.resultIndex; i < evt.results.length; ++i) {
+              // Desde 0: tras una pausa Chrome cierra la primera frase y antes solo quedaba la última
+              for (let i = 0; i < evt.results.length; ++i) {
                 str += evt.results[i][0].transcript;
               }
               if (str) {
@@ -747,9 +748,12 @@ defineAppMethods({
     item.category = newCategory;
     item.cognitiveWeight = meta.cognitiveWeight || 'medio';
     item.module = meta.module || 'El Pensadero';
+    item.updatedAt = new Date().toISOString();
 
     this.saveState();
-    this.render();
+    // Solo la lista: repintar toda la vista recreaba el orbe (un contexto WebGL nuevo cada vez)
+    if (this.currentView === 'soltar' && typeof this.renderPensaderoItemsOnly === 'function') this.renderPensaderoItemsOnly();
+    else this.render();
     this.setOrbeColor(newCategory);
     this.triggerShockwave();
 
@@ -983,12 +987,22 @@ defineAppMethods({
 
   // Puente Soltar → Agenda: el pensamiento pasa a un bloque de 30 min a su hora (si tiene una futura)
   // o en el primer hueco libre. Sale de Soltar como cuando se manda a un proyecto; Deshacer lo devuelve.
-  pensamientoAAgenda(target) {
+  // Desde «¿A la agenda?» llega la cita con su hora y duración («de 16 a 17:30»): es un evento, no un bloque.
+  pensamientoAAgenda(target, { minutos = 0, inicioMs = null } = {}) {
     const item = this.getPensaderoItem(target);
     if (!item || !this.moduloActivo('agenda')) return;
     const due = item.dueAt ? new Date(item.dueAt).getTime() : NaN;
-    const evento = this.agendarBloque({ title: CapturaParser.quitarFecha(item.content), minutos: 30, inicioMs: Number.isFinite(due) && due > Date.now() ? due : null });
+    let evento = null;
+    if (minutos > 0 && Number(inicioMs) > Date.now()) {
+      const titulo = typeof CapturaUniversal !== 'undefined' ? CapturaUniversal.clasificar(item.content, { agenda: true }).titulo : CapturaParser.quitarFecha(item.content);
+      evento = this.armarEvento({ title: titulo || item.content, start: new Date(Number(inicioMs)).toISOString(), minutos });
+      if (evento) { this.modGuardar('events', evento); this.programarAvisosAgenda(); }
+    } else {
+      evento = this.agendarBloque({ title: CapturaParser.quitarFecha(item.content), minutos: 30, inicioMs: Number.isFinite(due) && due > Date.now() ? due : null });
+    }
     if (!evento) return;
+    // El aviso del pensamiento sobra: ya avisa la Agenda
+    if (item.dueAt && typeof this.quitarAvisos === 'function') this.quitarAvisos([item.id]).catch(() => {});
     const idx = this.getPensaderoIndex(item.id);
     this.deletePensaderoItem(item.id, { diferido: true });
     const cuando = this.textoAviso(evento.start).replace(' · ⏰ ', '');
@@ -997,6 +1011,7 @@ defineAppMethods({
       this.programarAvisosAgenda();
       this.cancelPendingDelete(item.id);
       this.state.pensadero.splice(Math.min(idx, this.state.pensadero.length), 0, { ...item, updatedAt: new Date().toISOString() });
+      if (item.dueAt && new Date(item.dueAt).getTime() > Date.now() && this.backendAvailable) this.scheduleBackgroundPush(item.id, item.content, item.dueAt);
     }), 'Deshacer');
   },
 
@@ -1073,6 +1088,7 @@ defineAppMethods({
     this.showToast('🧹 Pensamiento archivado', () => this.undoableRestore(() => {
       this.cancelPendingDelete(item.id);
       this.state.pensadero.splice(Math.min(idx, this.state.pensadero.length), 0, { ...item, updatedAt: new Date().toISOString() });
+      if (item.dueAt && new Date(item.dueAt).getTime() > Date.now() && this.backendAvailable) this.scheduleBackgroundPush(item.id, item.content, item.dueAt);
     }), 'Deshacer');
   },
 
@@ -1118,7 +1134,7 @@ defineAppMethods({
     // Acción principal: la que corresponde a ese color
     const primaryByCategory = {
       humo_rojo: !item.isResolved ? { call: ['resolveRedSmoke', id], icon: '✓', label: 'Apagar', title: 'Apagar fuego' } : null,
-      humo_blanco: { call: ['releaseWhiteSmoke', id], icon: '💨', label: 'Soltar', title: 'Soltar y olvidar sin culpa' },
+      humo_blanco: { call: ['releaseWhiteSmoke', id], icon: '💨', label: 'Dejar ir', title: 'Dejar ir y olvidar sin culpa' },
       humo_dorado: { call: ['chewGoldSmoke', id], icon: '🍴', label: '15 min', title: 'Masticar en 3 micro-pasos de 15 min' },
       humo_tarea: { call: ['chewGoldSmoke', id], icon: '🍴', label: '15 min', title: 'Masticar en 3 micro-pasos de 15 min' },
       humo_azul: { call: ['scheduleDeepWorkBlock', id], icon: '💻', label: 'Bloque', title: 'Agendar bloque de Deep Work' },
@@ -1239,9 +1255,16 @@ defineAppMethods({
     const item = this.getPensaderoItem(target);
     if (!item) return;
     item.isPinned = !item.isPinned;
+    item.updatedAt = new Date().toISOString(); // «Vaciar lista» respeta los 📌: los demás equipos tienen que saberlo
     this.state.pensadero.sort((a, b) => (b.isPinned ? 1 : 0) - (a.isPinned ? 1 : 0));
     this.saveState();
-    this.render();
+    if (this.currentView === 'soltar' && typeof this.renderPensaderoItemsOnly === 'function') this.renderPensaderoItemsOnly();
+    else this.render();
+    if (this.backendAvailable && item.id) {
+      fetch(`${this.API_BASE}/pensadero/${encodeURIComponent(item.id)}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ isPinned: item.isPinned })
+      }).catch(() => {}); // sin red lo sube el sync (updatedAt)
+    }
   },
 
   // diferido: el borrado espera en la cola a que pase el plazo de «Deshacer» (ronda 2: si no, el

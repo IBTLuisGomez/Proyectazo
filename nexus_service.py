@@ -1,5 +1,5 @@
 """
-Nexus Cognitive Service for Hive Brain (TDAH Executive Assistant)
+Nexus Cognitive Service for Nexus (TDAH Executive Assistant)
 Powered by Gemini 2.5 Flash / Google GenAI SDK with Structured Outputs (Pydantic).
 Handles thought classification, atomic goal deconstruction, gap filling, and dormant project reactivation.
 """
@@ -75,7 +75,7 @@ class ThoughtClassification(BaseModel):
     raw_thought: str = Field(description="El pensamiento original transcripto")
     thought_type: str = Field(description="'intrusivo', 'urgente', 'idea_proyecto', 'habito', 'contacto', 'deep_work', 'finanzas', 'hibernacion'")
     smoke_color: SmokeColor = Field(description="Color hexadecimal correspondiente al humo")
-    target_module: ModuleTarget = Field(description="Módulo de destino dentro de Hive Brain")
+    target_module: ModuleTarget = Field(description="Módulo de destino dentro de Nexus")
     suggested_action: str = Field(description="Acción inmediata sugerida para reducir disfunción ejecutiva")
     first_step: str = Field(description="Micro-tarea de menos de 15 minutos si es proyecto/tarea, o vacío si es descarte")
     cognitive_weight: str = Field(default="medio", description="Peso cognitivo: ligero, medio, pesado o fuego")
@@ -173,7 +173,7 @@ _CATEGORY_PROFILES = {
 
 def process_thought_with_gemini(user_text: str) -> ThoughtClassification:
     system_instruction = (
-        "Eres el núcleo cognitivo 'Nexus' de Hive Brain, una app para TDAH. "
+        "Eres el núcleo cognitivo 'Nexus' de la app Nexus, para personas con TDAH. "
         "Tu misión es reducir la fricción mental y la ceguera temporal. "
         "Clasifica el pensamiento recibido, asigna el color de humo correspondiente "
         "y define el módulo de destino sin rodeos."
@@ -258,7 +258,7 @@ def deconstruct_goal_with_gemini(goal_text: str) -> GoalDeconstruction:
             "Registrar cierre y próximo micro-paso en bitácora (10 min)"
         ],
         estimated_total_minutes=80,
-        anti_optimism_notes="Ajuste anti-optimismo: Añadido buffer del 30% para descansos y posibles imprevistos de hiperfoco."
+        anti_optimism_notes="Incluye un 30% más de margen para descansos e imprevistos."
     )
 
 
@@ -297,8 +297,8 @@ def generate_reactivation_briefing(project_name: str, context: str, logs: list) 
         project_name=project_name,
         where_you_left_off=last_log.get('achievement', 'Habías avanzado en la estructura base del proyecto.'),
         why_it_matters=context or 'Es un pilar clave en tus metas que liberará tiempo y carga mental.',
-        exact_next_step=last_log.get('nextStep', 'Abrir el archivo principal y ejecutar la primera prueba de 5 minutos.'),
-        encouraging_insight='La pausa fue necesaria para recargar tu dopamina. No has perdido nada; toma el Hilo de Ariadna y arranca en 5 segundos.'
+        exact_next_step=last_log.get('nextStep', 'Mirar 5 minutos dónde lo dejaste y elegir una cosa pequeña.'),
+        encouraging_insight='La pausa no te ha hecho perder nada. Empieza por este paso pequeño.'
     )
 
 
@@ -350,7 +350,7 @@ class GoogleMailManager:
             "gmail_user": os.getenv("GMAIL_USER", ""),
             "gmail_app_password": os.getenv("GMAIL_APP_PASSWORD", ""),
             "default_recipient": os.getenv("GMAIL_RECIPIENT", ""),
-            "sender_name": "Nexus Assistant"
+            "sender_name": "Nexus"
         }
         if os.path.exists(self.config_file):
             try:
@@ -415,7 +415,7 @@ class GoogleMailManager:
         try:
             msg = MIMEText(texto, "plain", "utf-8")
             msg["Subject"] = asunto
-            msg["From"] = f"Hive Brain <{gmail_user}>"
+            msg["From"] = f"Nexus <{gmail_user}>"
             msg["To"] = destino
             server = conectar_smtp(self.config.get("smtp_server", "smtp.gmail.com"), self.config.get("smtp_port", 587))
             server.login(gmail_user, pwd)
@@ -439,7 +439,7 @@ class GoogleMailManager:
             "gmail_user": user,
             "gmail_user_masked": masked_user,
             "default_recipient": self.config.get("default_recipient", user),
-            "sender_name": self.config.get("sender_name", "Nexus Assistant"),
+            "sender_name": self.config.get("sender_name", "Nexus"),
             "pending_reminders": pending_count,
             "total_reminders": len(self.reminders)
         }
@@ -506,8 +506,8 @@ class GoogleMailManager:
         try:
             if recipient:
                 msg = MIMEMultipart("alternative")
-                msg["Subject"] = "✨ [Nexus AI] Conexión de Correo Google Verificada con Éxito"
-                msg["From"] = f"{self.config.get('sender_name', 'Nexus Assistant')} <{gmail_user}>"
+                msg["Subject"] = "Nexus: el correo de avisos funciona"
+                msg["From"] = f"{self.config.get('sender_name', 'Nexus')} <{gmail_user}>"
                 msg["To"] = recipient
 
                 html_body = f"""
@@ -516,7 +516,7 @@ class GoogleMailManager:
                     <div style="width: 36px; height: 36px; border-radius: 10px; background: linear-gradient(135deg, #6366f1, #3b82f6); display: flex; align-items: center; justify-content: center; font-size: 20px;">⚡</div>
                     <div>
                       <h2 style="margin: 0; font-size: 18px; color: #ffffff; letter-spacing: -0.02em;">Nexus Cognitive Assistant</h2>
-                      <span style="font-size: 12px; color: #818cf8;">Hive Brain &bull; TDAH Executive System</span>
+                      <span style="font-size: 12px; color: #818cf8;">Nexus</span>
                     </div>
                   </div>
                   <div style="background-color: #1e1b4b; border: 1px solid #4338ca; border-radius: 12px; padding: 18px; margin-bottom: 20px;">
@@ -530,11 +530,11 @@ class GoogleMailManager:
                   </p>
                   <div style="text-align: center; margin-top: 24px;">
                     <a href="{html_lib.escape(os.environ.get('NEXUS_PUBLIC_URL', 'http://localhost:8000').rstrip('/'))}" style="display: inline-block; background: linear-gradient(135deg, #4f46e5, #6366f1); color: #ffffff; text-decoration: none; padding: 10px 24px; border-radius: 10px; font-size: 13px; font-weight: 600;">
-                      Abrir Hive Brain
+                      Abrir Nexus
                     </a>
                   </div>
                   <div style="border-top: 1px solid #1e293b; margin-top: 24px; padding-top: 14px; text-align: center; font-size: 11px; color: #64748b;">
-                    Enviado automáticamente por el servicio de recordatorios de Hive Brain.
+                    Enviado automáticamente por el servicio de recordatorios de Nexus.
                   </div>
                 </div>
                 """
@@ -650,7 +650,7 @@ class GoogleMailManager:
 
             msg = MIMEMultipart("alternative")
             msg["Subject"] = f"☑️ Recordatorio Nexus: {' '.join(str(reminder.get('task_title', 'Tarea Pendiente')).split())[:150]}"
-            msg["From"] = f"{self.config.get('sender_name', 'Nexus Assistant')} <{gmail_user}>"
+            msg["From"] = f"{self.config.get('sender_name', 'Nexus')} <{gmail_user}>"
             msg["To"] = recipient
 
             steps_html = ""
@@ -669,7 +669,7 @@ class GoogleMailManager:
                   <span style="font-size: 24px;">☑️</span>
                   <div>
                     <h3 style="margin: 0; font-size: 16px; color: #e0e7ff;">Tarea Programada Activada</h3>
-                    <span style="font-size: 11px; color: #6366f1; font-weight: 600;">HUMO ÍNDIGO &bull; VENCIMIENTO / ACCIÓN</span>
+                    <span style="font-size: 11px; color: #6366f1; font-weight: 600;">RECORDATORIO</span>
                   </div>
                 </div>
               </div>
@@ -683,7 +683,7 @@ class GoogleMailManager:
               </p>
               <div style="text-align: center; margin-top: 22px;">
                 <a href="{html_lib.escape(os.environ.get('NEXUS_PUBLIC_URL', 'http://localhost:8000').rstrip('/'))}" style="display: inline-block; background: linear-gradient(135deg, #4f46e5, #6366f1); color: #ffffff; text-decoration: none; padding: 10px 22px; border-radius: 10px; font-size: 13px; font-weight: 600;">
-                  Abrir Hive Brain y Marcar Hecho
+                  Abrir Nexus y marcar hecho
                 </a>
               </div>
             </div>
@@ -708,6 +708,32 @@ class GoogleMailManager:
 mail_manager = GoogleMailManager()
 
 # --- SERVIDOR HTTP NEXUS CON CORS (PUERTO 8002) ---
+
+# Topes de lo que se manda a la IA (H7): cada carácter cuesta dinero y el cuerpo admite hasta 2 MB.
+# Holgados para el uso normal (una frase, una meta, el objetivo y los 3 últimos registros de un proyecto).
+MAX_PENSAMIENTO = 4000
+MAX_META = 2000
+MAX_CONTEXTO = 4000
+MAX_LOGS = 10
+MAX_TEXTO_LOG = 500
+
+
+def _recortar(valor, maximo):
+    return valor[:maximo] if isinstance(valor, str) else ""
+
+
+def _recortar_logs(logs):
+    if not isinstance(logs, list):
+        return []
+    recortados = []
+    for log in logs[:MAX_LOGS]:
+        if isinstance(log, dict):
+            recortados.append({str(k)[:40]: (v[:MAX_TEXTO_LOG] if isinstance(v, str) else v if isinstance(v, (int, float, bool)) or v is None else str(v)[:MAX_TEXTO_LOG])
+                               for k, v in list(log.items())[:10]})
+        else:
+            recortados.append(str(log)[:MAX_TEXTO_LOG])
+    return recortados
+
 
 class NexusRequestHandler(BaseHTTPRequestHandler):
     def _send_cors_headers(self):
@@ -798,7 +824,7 @@ class NexusRequestHandler(BaseHTTPRequestHandler):
             self.wfile.write(json.dumps(body, ensure_ascii=False).encode('utf-8'))
             return
         if clean_path in ('/api/nexus/thought', '/nexus/thought', '/thought', '/classify'):
-            text = (payload.get('text') or payload.get('raw_thought') or '').strip()
+            text = _recortar(payload.get('text') or payload.get('raw_thought'), MAX_PENSAMIENTO).strip()
             res = process_thought_with_gemini(text)
             self.send_response(200)
             self._send_cors_headers()
@@ -807,7 +833,7 @@ class NexusRequestHandler(BaseHTTPRequestHandler):
             self.wfile.write(res.model_dump_json().encode('utf-8'))
 
         elif clean_path in ('/api/nexus/deconstruct', '/nexus/deconstruct', '/deconstruct'):
-            goal = (payload.get('goal') or payload.get('text') or '').strip()
+            goal = _recortar(payload.get('goal') or payload.get('text'), MAX_META).strip()
             res = deconstruct_goal_with_gemini(goal)
             self.send_response(200)
             self._send_cors_headers()
@@ -816,9 +842,9 @@ class NexusRequestHandler(BaseHTTPRequestHandler):
             self.wfile.write(json.dumps({**res.model_dump(), "ia": res._ia}, ensure_ascii=False).encode('utf-8'))
 
         elif clean_path in ('/api/nexus/reactivate', '/nexus/reactivate', '/reactivate'):
-            p_name = payload.get('projectName', 'Proyecto')
-            context = payload.get('context', '')
-            logs = payload.get('logs', [])
+            p_name = _recortar(payload.get('projectName') or 'Proyecto', 200)
+            context = _recortar(payload.get('context'), MAX_CONTEXTO)
+            logs = _recortar_logs(payload.get('logs'))
             res = generate_reactivation_briefing(p_name, context, logs)
             self.send_response(200)
             self._send_cors_headers()
