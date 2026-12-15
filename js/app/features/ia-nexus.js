@@ -626,11 +626,8 @@ defineAppMethods({
 
     rec.onresult = (e) => {
       const transcript = e.results[0][0].transcript;
-      if (input.tagName.toLowerCase() === 'textarea') {
-        input.value = input.value ? (input.value + ' ' + transcript) : transcript;
-      } else {
-        input.value = transcript;
-      }
+      // Se añade al final también en los campos de una línea: si escribiste la mitad, no se pierde
+      input.value = input.value ? (input.value.replace(/\s+$/, '') + ' ' + transcript) : transcript;
     };
 
     rec.onend = () => {

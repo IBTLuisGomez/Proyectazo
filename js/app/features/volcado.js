@@ -23,13 +23,13 @@ defineAppMethods({
 
   // Paso 1: escribir sin pensar
   abrirVolcado() {
-    // Lo que se quedó a medias la última vez (se cerró la app o se pulsó «Luego»)
+    // Lo que se quedó a medias la última vez (se cerró la app o se pulsó «Cerrar»)
     if (!this._volcado && typeof HBBorradores !== 'undefined') this._volcado = HBBorradores.leer('volcado');
     this.hojaVolcado('🌪️ Vacía la cabeza', 'Todo junto y sin orden. Yo lo separo y tú lo revisas.', html`
       <textarea id="volcado-texto" rows="8" maxlength="10000" data-on-input="${accion('setVolcado', '$value')}" aria-label="Todo lo que tienes en la cabeza"
         placeholder="Llamar al banco. Comprar pan; la presentación del lunes…"
         class="w-full p-3 rounded-xl theme-card-subtle border theme-border text-sm outline-none focus:border-cyan-500 resize-none">${this._volcado || ''}</textarea>`,
-      html`${this.botonVolcado('cerrarVolcado', 'Luego')}${this.botonVolcado('separarVolcado', 'Separar', true)}`);
+      html`${this.botonVolcado('cerrarVolcado', 'Cerrar (guardo el borrador)')}${this.botonVolcado('separarVolcado', 'Separar', true)}`);
     setTimeout(() => document.getElementById('volcado-texto')?.focus(), 50);
   },
 
