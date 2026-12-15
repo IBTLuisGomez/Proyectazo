@@ -709,6 +709,32 @@ mail_manager = GoogleMailManager()
 
 # --- SERVIDOR HTTP NEXUS CON CORS (PUERTO 8002) ---
 
+# Topes de lo que se manda a la IA (H7): cada carácter cuesta dinero y el cuerpo admite hasta 2 MB.
+# Holgados para el uso normal (una frase, una meta, el objetivo y los 3 últimos registros de un proyecto).
+MAX_PENSAMIENTO = 4000
+MAX_META = 2000
+MAX_CONTEXTO = 4000
+MAX_LOGS = 10
+MAX_TEXTO_LOG = 500
+
+
+def _recortar(valor, maximo):
+    return valor[:maximo] if isinstance(valor, str) else ""
+
+
+def _recortar_logs(logs):
+    if not isinstance(logs, list):
+        return []
+    recortados = []
+    for log in logs[:MAX_LOGS]:
+        if isinstance(log, dict):
+            recortados.append({str(k)[:40]: (v[:MAX_TEXTO_LOG] if isinstance(v, str) else v if isinstance(v, (int, float, bool)) or v is None else str(v)[:MAX_TEXTO_LOG])
+                               for k, v in list(log.items())[:10]})
+        else:
+            recortados.append(str(log)[:MAX_TEXTO_LOG])
+    return recortados
+
+
 class NexusRequestHandler(BaseHTTPRequestHandler):
     def _send_cors_headers(self):
         self.send_header('Access-Control-Allow-Origin', '*')
@@ -798,7 +824,7 @@ class NexusRequestHandler(BaseHTTPRequestHandler):
             self.wfile.write(json.dumps(body, ensure_ascii=False).encode('utf-8'))
             return
         if clean_path in ('/api/nexus/thought', '/nexus/thought', '/thought', '/classify'):
-            text = (payload.get('text') or payload.get('raw_thought') or '').strip()
+            text = _recortar(payload.get('text') or payload.get('raw_thought'), MAX_PENSAMIENTO).strip()
             res = process_thought_with_gemini(text)
             self.send_response(200)
             self._send_cors_headers()
@@ -807,7 +833,7 @@ class NexusRequestHandler(BaseHTTPRequestHandler):
             self.wfile.write(res.model_dump_json().encode('utf-8'))
 
         elif clean_path in ('/api/nexus/deconstruct', '/nexus/deconstruct', '/deconstruct'):
-            goal = (payload.get('goal') or payload.get('text') or '').strip()
+            goal = _recortar(payload.get('goal') or payload.get('text'), MAX_META).strip()
             res = deconstruct_goal_with_gemini(goal)
             self.send_response(200)
             self._send_cors_headers()
@@ -816,9 +842,9 @@ class NexusRequestHandler(BaseHTTPRequestHandler):
             self.wfile.write(json.dumps({**res.model_dump(), "ia": res._ia}, ensure_ascii=False).encode('utf-8'))
 
         elif clean_path in ('/api/nexus/reactivate', '/nexus/reactivate', '/reactivate'):
-            p_name = payload.get('projectName', 'Proyecto')
-            context = payload.get('context', '')
-            logs = payload.get('logs', [])
+            p_name = _recortar(payload.get('projectName') or 'Proyecto', 200)
+            context = _recortar(payload.get('context'), MAX_CONTEXTO)
+            logs = _recortar_logs(payload.get('logs'))
             res = generate_reactivation_briefing(p_name, context, logs)
             self.send_response(200)
             self._send_cors_headers()
