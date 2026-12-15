@@ -103,3 +103,33 @@ class Backups:
 
         threading.Thread(target=loop, name="backup-scheduler", daemon=True).start()
         return stop
+
+
+def comprobar_copia(path, key=None):
+    """Prueba de restauración sin tocar la base en uso (H15): descifra la copia en un archivo temporal,
+    pasa integrity_check y cuenta lo que hay. Devuelve {'copia', 'integridad', 'cuentas', 'proyectos'}.
+    Lanza una excepción si no se puede abrir (clave distinta, archivo dañado)."""
+    import tempfile
+    from .secretbox import descifrar_copia
+    fd, tmp = tempfile.mkstemp(suffix=".db")
+    os.close(fd)
+    try:
+        if path.endswith(".enc"):
+            descifrar_copia(path, tmp, key)
+        else:
+            with open(path, "rb") as origen, open(tmp, "wb") as destino:
+                destino.write(origen.read())
+        conn = sqlite3.connect(tmp)
+        try:
+            integridad = conn.execute("PRAGMA integrity_check").fetchone()[0]
+            def contar(tabla):
+                try:
+                    return conn.execute(f"SELECT COUNT(*) FROM {tabla}").fetchone()[0]
+                except sqlite3.Error:
+                    return None
+            return {"copia": os.path.basename(path), "integridad": integridad,
+                    "cuentas": contar("users"), "proyectos": contar("projects")}
+        finally:
+            conn.close()
+    finally:
+        os.remove(tmp)

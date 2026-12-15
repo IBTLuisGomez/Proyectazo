@@ -164,3 +164,18 @@ def test_backup_cifrada_con_la_clave(tmp_path):
     descifrar_copia(path, str(tmp_path / "r.db"), key="clave-de-prueba")
     import sqlite3
     assert sqlite3.connect(str(tmp_path / "r.db")).execute("SELECT x FROM prueba").fetchone()[0] == "secreto"
+
+
+def test_probar_copia_sin_tocar_la_base(tmp_path):
+    # H15: la prueba de restauración abre la copia aparte, comprueba integridad y cuenta; con otra clave falla
+    from server.backup import comprobar_copia
+    from server.secretbox import SecretBox
+    import pytest
+    db = Database(str(tmp_path / "nexus.db"))
+    db.execute("INSERT INTO users(username, password_hash, created_at, role) VALUES ('ana', 'x', '2026-01-01T00:00:00Z', 'owner')")
+    path = Backups(db, keep=2, log=quiet, box=SecretBox("clave-de-prueba")).run("2026-03-01")
+    r = comprobar_copia(path, key="clave-de-prueba")
+    assert r == {"copia": "nexus-2026-03-01.db.enc", "integridad": "ok", "cuentas": 1, "proyectos": 0}
+    with pytest.raises(Exception):
+        comprobar_copia(path, key="otra-clave")
+    assert sorted(p.name for p in tmp_path.iterdir() if p.suffix == ".db") == ["nexus.db"]
