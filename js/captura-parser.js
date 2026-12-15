@@ -281,9 +281,11 @@ const CapturaParser = (() => {
     }
     /** @type {string | null} */
     let projectName = null;
+    let projectPrefix = '';
     const pm = t.match(/^(?:para|en|proyecto)\s+([^:]{2,40}?)\s*:\s*/i);
     if (pm) {
       projectName = pm[1].trim();
+      projectPrefix = pm[0].trim();
       t = t.slice(pm[0].length);
     }
     /** @type {number | null} */
@@ -297,7 +299,7 @@ const CapturaParser = (() => {
     const dueAt = parseDue(t, now);
     t = t.trim();
     if (t) t = t.charAt(0).toUpperCase() + t.slice(1);
-    return { text: t, category, projectName, amount: Number.isFinite(amount) ? amount : null, contactName, dueAt };
+    return { text: t, category, projectName, projectPrefix, amount: Number.isFinite(amount) ? amount : null, contactName, dueAt };
   }
 
   return { normalize, plano, classifyLocal, learn, cleanDictation, splitIdeas, separarVolcado, parseIdea, parseDue, parseFecha, quitarFecha, tokens };

@@ -374,7 +374,7 @@ class NexusHiveBrainApp {
         this.saveState();
         this.showToast('✓ Notificaciones activadas en computadora y celular');
         this.sendSystemNotification('🔔 Nexus OS — Notificaciones Activas', {
-          body: 'Recibirás avisos de pensamientos críticos (Fuego) y recordatorios de ideas sin clasificar.',
+          body: 'Así se verán los avisos de Nexus en este dispositivo.',
           tag: 'nexus-welcome-notice'
         });
         return true;
@@ -499,7 +499,7 @@ class NexusHiveBrainApp {
       return;
     }
     this.sendSystemNotification('🧪 Prueba de Notificación Exitosa', {
-      body: '¡Excelente! Tu equipo y móvil están configurados para recibir alertas de pensamientos críticos e ideas sin clasificar.',
+      body: 'Así se verán los avisos de Nexus en este dispositivo.',
       tag: 'nexus-test-notification'
     });
     this.showToast('🔔 Notificación de prueba enviada a tu sistema');
@@ -1673,11 +1673,16 @@ class NexusHiveBrainApp {
   // Cambiar la frase del Baúl: se abre con la actual y todo se vuelve a cifrar con la nueva
   async saveBaulCodeFromSettings() {
     if (!(await this.pedirFraseBaul())) return;
+    await this.abrirBaulEnMemoria();
+    if (this.baulNoAbiertos > 0) {
+      this.avisar(`Hay ${this.baulNoAbiertos} elemento(s) cifrados con otra frase. Ábrelos con esa frase antes de cambiarla, o se perderían.`);
+      return this._cerrarBaulSiFuera();
+    }
     const nueva = await this.pedirTexto({ titulo: 'Nueva frase del Baúl', mensaje: `Al menos ${BaulCore.FRASE_MIN} caracteres. Si la olvidas, no se puede recuperar.`, tipo: 'password', aceptar: 'Siguiente', validar: v => BaulCore.validarFrase(v) });
     if (nueva === null) return this._cerrarBaulSiFuera();
     const repetida = await this.pedirTexto({ titulo: 'Repite la nueva frase', tipo: 'password', aceptar: 'Cambiar', validar: v => (v === nueva ? '' : 'No coincide con la nueva frase.') });
     if (repetida === null) return this._cerrarBaulSiFuera();
-    await this.cambiarFraseBaul(nueva);
+    if (!(await this.cambiarFraseBaul(nueva))) { this.avisar('No se pudo cambiar la frase.'); return this._cerrarBaulSiFuera(); }
     await this._cerrarBaulSiFuera();
     this.showToast('🔐 Frase del Baúl cambiada. Todo está cifrado con la nueva.');
   }
@@ -1919,7 +1924,7 @@ class NexusHiveBrainApp {
     if (this.baulTab !== 'proyectos' || !todosProyectos.length) this.baulTab = 'notas';
     const boton = 'min-h-[44px] px-3.5 rounded-xl text-xs font-semibold border theme-border theme-card-subtle hover:border-amber-400/60 transition';
     const icono = 'min-h-[44px] min-w-[44px] rounded-xl theme-card-subtle border theme-border text-sm transition';
-    const pestaña = (tab, texto) => `<button data-on-click="${accion('setBaulTab', tab)}" class="min-h-[40px] px-4 rounded-xl text-xs font-bold transition ${this.baulTab === tab ? 'bg-amber-500/20 border border-amber-500/40' : 'theme-text-muted theme-card-subtle'}" aria-pressed="${this.baulTab === tab}">${texto}</button>`;
+    const pestaña = (tab, texto) => `<button data-on-click="${accion('setBaulTab', tab)}" class="min-h-[40px] px-4 rounded-xl text-xs font-bold transition ${this.baulTab === tab ? 'bg-amber-500/20 border border-amber-500/40' : 'theme-text-muted theme-card-subtle'}" role="tab" aria-selected="${this.baulTab === tab}">${texto}</button>`;
 
     const tarjetaPensamiento = item => `
       <div class="break-inside-avoid mb-3 p-3.5 rounded-2xl theme-card border theme-border space-y-2">
@@ -2117,15 +2122,17 @@ class NexusHiveBrainApp {
   closeZenMode() {
     const overlay = document.getElementById('zen-overlay');
     if (overlay) overlay.classList.remove('active');
+    // Si no, todos los minutos de foco posteriores irían a este proyecto (el bloque ya guarda el suyo)
+    this.zenProjectId = null;
     if (this.isNoisePlaying) {
       this.toggleBrownNoise();
     }
   }
 
   completeZenTask() {
+    const projectId = this.zenProjectId || this.getFocusProjectId();
     this.closeZenMode();
     this.triggerDopamineReward();
-    const projectId = this.getFocusProjectId();
     if (projectId) this.openCheckout(projectId);
   }
 
@@ -2184,6 +2191,17 @@ class NexusHiveBrainApp {
     return Number.isFinite(time) ? time : 0;
   }
 
+  // Unión por id, la más reciente primero. Las de antes tenían otro id en el servidor: misma frase y
+  // siguiente paso a menos de una hora es la misma sesión (se queda la del servidor).
+  mezclarLogsProyecto(locales, remotos) {
+    const remotas = (Array.isArray(remotos) ? remotos : []).filter(l => l && l.id);
+    const ids = new Set(remotas.map(l => l.id));
+    const t = v => new Date(v).getTime() || 0;
+    const igual = (a, b) => a.achievement === b.achievement && (a.nextStep || '') === (b.nextStep || '') && Math.abs(t(a.date) - t(b.date)) < 3600000;
+    const soloAqui = (Array.isArray(locales) ? locales : []).filter(l => l && !ids.has(l.id) && !remotas.some(r => igual(r, l)));
+    return [...remotas, ...soloAqui].sort((a, b) => t(b.date) - t(a.date));
+  }
+
   // Lo que llega de otro dispositivo no es un cambio de este: antes, al guardar, stampChangedEntities lo
   // veía distinto y le ponía la hora de aquí. Así una copia vieja parecía la más nueva, pisaba lo editado
   // en otro equipo y los dispositivos se reenviaban lo mismo sin fin.
@@ -2224,10 +2242,12 @@ class NexusHiveBrainApp {
         continue;
       }
       const remoteNewer = this.isoTime(remote.updatedAt || remote.lastActivity) > this.isoTime(local.updatedAt || local.lastActivity);
+      // Las sesiones cerradas se unen por id: una hecha sin red en este equipo no desaparece
+      const logs = this.mezclarLogsProyecto(local.logs, remote.logs);
       if (remoteNewer) {
         const tasks = local.tasks || [];
-        Object.assign(local, remote, { tasks });
-      }
+        Object.assign(local, remote, { tasks, logs });
+      } else if (Array.isArray(remote.logs)) local.logs = logs;
       const byId = new Map((local.tasks || []).filter(t => t && t.id).map(t => [t.id, t]));
       for (const remoteTask of remote.tasks || []) {
         if (!remoteTask || !remoteTask.id || this.isPendingDelete('task', remoteTask.id)) continue;

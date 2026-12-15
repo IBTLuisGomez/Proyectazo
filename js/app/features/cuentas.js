@@ -224,6 +224,7 @@ defineAppMethods({
       try { await this._authFetch('/auth/logout', {}); } catch (e) {}
     }
     if (this.borrarDatosNexus) this.borrarDatosNexus(); // el chat abierto no debe verlo quien entre después
+    if (typeof this.pararFocoAlCerrarSesion === 'function') this.pararFocoAlCerrarSesion();
     this.clearLocalSession();
     localStorage.removeItem('nexus_session_user');
     this.baulUnlocked = false;

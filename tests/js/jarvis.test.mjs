@@ -343,7 +343,7 @@ test('Fase 59: ver_agenda acepta los días (1 a 30)', () => {
 
 test('Fase 60: la copia JSON guarda los datos y nada más', () => {
   const c = JSON.parse(BuscarCore.copia({ projects: [{ id: 'p' }], notas: [], otro: 'no', settings: { theme: 't' } }, '2026-12-02'));
-  assert.deepEqual(c, { app: 'Hive Brain', version: 1, fecha: '2026-12-02', datos: { projects: [{ id: 'p' }], notas: [], settings: { theme: 't' } } });
+  assert.deepEqual(c, { app: 'Nexus', version: 1, fecha: '2026-12-02', datos: { projects: [{ id: 'p' }], notas: [], settings: { theme: 't' } } });
 });
 
 test('Fases 63-68: mover tareas, resolver pensamientos, energía, crear hábitos y personas, quitar gasto', () => {
@@ -548,7 +548,7 @@ test('Fases 103-111: archivar y fijar listas, plan de hoy, foco, personas y háb
 
   app.docs.people.push(PersonasCore.crear({ name: 'Ana' }));
   assert.equal(run(app, 'cumple_persona', { persona: 'ana', fecha: '31-12' }).is_error, true);
-  assert.match(run(app, 'cumple_persona', { persona: 'ana', fecha: '12-31' }).content, /12-31/);
+  assert.match(run(app, 'cumple_persona', { persona: 'ana', fecha: '12-31' }).content, /31 de diciembre/);
   assert.equal(run(app, 'cada_cuanto_persona', { persona: 'ana', dias: 5 }).is_error, true);
   assert.match(run(app, 'cada_cuanto_persona', { persona: 'ana', dias: 14 }).content, /cada 14 días/);
   assert.deepEqual([app.docs.people[0].birthday, app.docs.people[0].everyDays], ['12-31', 14]);
@@ -814,4 +814,34 @@ test('cuanto_gaste responde por periodo y respeta el permiso', () => {
   assert.match(run(app, 'cuanto_gaste', { periodo: 'semana', que: null, tipo: 'gastos' }).content, /\$25/);
   app.permisoGastos = false;
   assert.equal(run(app, 'cuanto_gaste', { periodo: 'semana', que: null, tipo: 'gastos' }).is_error, true);
+});
+
+test('ronda 2: medicación sin nombre, búsqueda en un solo sentido con dudas y Deshacer en lo que cambia', () => {
+  const app = appConModulos(['habitos']);
+  app.docs.habits.push(HabitosCore.crear({ name: 'Metilfenidato' }), HabitosCore.crear({ name: 'Leer' }));
+  app.docs.habits[0].med = true;
+  const habitos = run(app, 'ver_habitos', {}).content;
+  assert.ok(!habitos.includes('Metilfenidato') && habitos.includes('Medicación') && habitos.includes('Leer'));
+
+  const tareas = app.state.projects[0].tasks;
+  tareas.push({ id: 't2', title: 'Llamar', column: 'proximo' }, { id: 't3', title: 'Llamar a Ana', column: 'proximo' });
+  assert.equal(app.jarvisFindTask('llamar al banco', null), null, 'no cae en «Llamar» por estar contenida en lo dicho');
+  assert.equal(app.jarvisFindTask('llamar', null).task.id, 't2', 'exacta primero');
+  tareas.push({ id: 't4', title: 'Llamar a Luis', column: 'proximo' });
+  const r = run(app, 'renombrar_tarea', { tarea: 'llamar a', nuevo_titulo: 'x' });
+  assert.equal(r.is_error, true);
+  assert.match(r.content, /varias parecidas: Llamar a Ana \(CytoHelix\); Llamar a Luis/);
+
+  app._guardarTarea = () => {};
+  app._jarvisDeshacer = [];
+  run(app, 'renombrar_tarea', { tarea: 'paper', nuevo_titulo: 'Leer el paper' });
+  run(app, 'fecha_tarea', { tarea: 'paper', cuando: '2030-01-02T10:00:00Z' });
+  app.state.pensadero = [{ id: 'n', content: 'idea suelta' }];
+  app.saveState = () => {};
+  run(app, 'resolver_pensamiento', { texto: 'idea' });
+  assert.equal(app._jarvisDeshacer.length, 3);
+  app._jarvisDeshacer.reverse().forEach(d => d.fn());
+  assert.equal(tareas[0].title, 'Leer paper');
+  assert.equal(tareas[0].dueAt, null);
+  assert.equal(app.state.pensadero[0].isResolved, false);
 });

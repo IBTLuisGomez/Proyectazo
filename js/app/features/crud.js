@@ -58,7 +58,7 @@ defineAppMethods({
     p.nextActionType = actionType;
     p.energy = energy;
     p.status = status;
-    p.lastActivity = new Date().toISOString();
+    p.lastActivity = p.updatedAt = new Date().toISOString(); // sin red, el sync sube el proyecto con su sesión
 
     this.saveState();
     this.closeModal('modal-checkout');
@@ -70,6 +70,7 @@ defineAppMethods({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          id: newLog.id, // el mismo id en los dos lados: el sync no la duplica
           achievement: achievement,
           nextStep: nextAction,
           nextActionType: actionType,
@@ -279,6 +280,7 @@ defineAppMethods({
     const idx = (this.state.projects || []).findIndex(x => x.id === id);
     if (idx < 0) return false;
     const p = this.state.projects[idx];
+    const cascaron = p.inBaul && this._baulSellos ? this._baulSellos.get(p.id) || null : null;
     this.state.projects = this.state.projects.filter(x => x.id !== id);
     if (this.selectedKanbanProjectId === id) this.selectedKanbanProjectId = null;
     if (this.hacerProjectFilter === id) this.hacerProjectFilter = 'all';
@@ -286,8 +288,15 @@ defineAppMethods({
     this.render();
     this.borrarEnServidorDiferido('project', id);
     this.showToast(`🗑️ Proyecto borrado: ${String(p.name || '').slice(0, 30)}`, () => {
+      // Si el Baúl se cerró solo entre medias, el proyecto abierto ya no se puede volver a cifrar:
+      // se devuelve su versión cifrada (la del momento de borrar). Sin ella, se avisa y no se pierde en claro.
+      let vuelve = p;
+      if (p.inBaul && p._abierto && typeof this.baulAbierto === 'function' && !this.baulAbierto()) {
+        if (!cascaron) { this.avisar('El Baúl se cerró y este borrado ya no se puede deshacer.'); return; }
+        vuelve = cascaron;
+      }
       this.cancelPendingDelete(id);
-      this.state.projects.splice(Math.min(idx, this.state.projects.length), 0, p);
+      this.state.projects.splice(Math.min(idx, this.state.projects.length), 0, vuelve);
       this.saveState();
       this.render();
     }, 'Deshacer');

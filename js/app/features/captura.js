@@ -39,6 +39,8 @@ defineAppMethods({
         results.push({ id: task.id, kind: 'task', projectName: target.project.name, dueAt: task.dueAt });
         continue;
       }
+      // «En casa: lavar ropa» sin proyecto «casa»: se conserva el principio de la frase
+      if (parsed.projectName && parsed.projectPrefix) parsed.text = `${parsed.projectPrefix} ${parsed.text}`;
 
       const repeated = this.registerRepeatedThought(parsed.text);
       if (repeated) {

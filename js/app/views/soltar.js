@@ -231,7 +231,8 @@ defineAppMethods({
 
             this._orbHoldRecognition.onresult = (evt) => {
               let str = '';
-              for (let i = evt.resultIndex; i < evt.results.length; ++i) {
+              // Desde 0: tras una pausa Chrome cierra la primera frase y antes solo quedaba la última
+              for (let i = 0; i < evt.results.length; ++i) {
                 str += evt.results[i][0].transcript;
               }
               if (str) {
@@ -747,9 +748,12 @@ defineAppMethods({
     item.category = newCategory;
     item.cognitiveWeight = meta.cognitiveWeight || 'medio';
     item.module = meta.module || 'El Pensadero';
+    item.updatedAt = new Date().toISOString();
 
     this.saveState();
-    this.render();
+    // Solo la lista: repintar toda la vista recreaba el orbe (un contexto WebGL nuevo cada vez)
+    if (this.currentView === 'soltar' && typeof this.renderPensaderoItemsOnly === 'function') this.renderPensaderoItemsOnly();
+    else this.render();
     this.setOrbeColor(newCategory);
     this.triggerShockwave();
 
@@ -1130,7 +1134,7 @@ defineAppMethods({
     // Acción principal: la que corresponde a ese color
     const primaryByCategory = {
       humo_rojo: !item.isResolved ? { call: ['resolveRedSmoke', id], icon: '✓', label: 'Apagar', title: 'Apagar fuego' } : null,
-      humo_blanco: { call: ['releaseWhiteSmoke', id], icon: '💨', label: 'Soltar', title: 'Soltar y olvidar sin culpa' },
+      humo_blanco: { call: ['releaseWhiteSmoke', id], icon: '💨', label: 'Dejar ir', title: 'Dejar ir y olvidar sin culpa' },
       humo_dorado: { call: ['chewGoldSmoke', id], icon: '🍴', label: '15 min', title: 'Masticar en 3 micro-pasos de 15 min' },
       humo_tarea: { call: ['chewGoldSmoke', id], icon: '🍴', label: '15 min', title: 'Masticar en 3 micro-pasos de 15 min' },
       humo_azul: { call: ['scheduleDeepWorkBlock', id], icon: '💻', label: 'Bloque', title: 'Agendar bloque de Deep Work' },
@@ -1251,9 +1255,16 @@ defineAppMethods({
     const item = this.getPensaderoItem(target);
     if (!item) return;
     item.isPinned = !item.isPinned;
+    item.updatedAt = new Date().toISOString(); // «Vaciar lista» respeta los 📌: los demás equipos tienen que saberlo
     this.state.pensadero.sort((a, b) => (b.isPinned ? 1 : 0) - (a.isPinned ? 1 : 0));
     this.saveState();
-    this.render();
+    if (this.currentView === 'soltar' && typeof this.renderPensaderoItemsOnly === 'function') this.renderPensaderoItemsOnly();
+    else this.render();
+    if (this.backendAvailable && item.id) {
+      fetch(`${this.API_BASE}/pensadero/${encodeURIComponent(item.id)}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ isPinned: item.isPinned })
+      }).catch(() => {}); // sin red lo sube el sync (updatedAt)
+    }
   },
 
   // diferido: el borrado espera en la cola a que pase el plazo de «Deshacer» (ronda 2: si no, el

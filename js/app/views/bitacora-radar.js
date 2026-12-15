@@ -21,7 +21,7 @@ const HistorialCore = (() => {
         }
       }
       for (const t of p.tasks || []) {
-        const fecha = t && (t.completedAt || t.updatedAt);
+        const fecha = t && (t.doneAt || t.completedAt || t.updatedAt); // doneAt: no «viaja» al editar la tarea
         if (t && !t.inBaul && t.column === 'victorias' && t.title && fecha) {
           out.push({ tipo: 'tarea', id: t.id, fecha, texto: String(t.title), siguiente: '', minutos: 0, proyecto });
         }
@@ -50,7 +50,8 @@ const HistorialCore = (() => {
     if (d >= hoy) return 'Hoy';
     if (d >= hoy - DIA) return 'Ayer';
     if (d >= hoy - 6 * DIA) return 'Últimos 7 días';
-    return new Date(fecha).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
+    const mes = new Date(fecha).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
+    return mes.charAt(0).toUpperCase() + mes.slice(1);
   }
 
   function agrupar(lista, ahora) {
@@ -72,12 +73,13 @@ const HistorialCore = (() => {
   }
 
   // Cuenta solo lo hecho en los últimos 7 días; nunca lo que falta. '' si no hay nada.
-  function resumenSemana(lista, ahora) {
+  // Los minutos son los del temporizador de foco (minutosFoco); las sesiones no tienen duración real.
+  function resumenSemana(lista, ahora, minutosFoco = 0) {
     const desde = inicioDia(ahora) - 6 * DIA;
     const semana = lista.filter(e => ms(e.fecha) >= desde);
     const tareas = semana.filter(e => e.tipo === 'tarea').length;
     const sesiones = semana.filter(e => e.tipo === 'sesion');
-    const minutos = sesiones.reduce((s, e) => s + e.minutos, 0);
+    const minutos = Math.max(0, Number(minutosFoco) || 0);
     const partes = [];
     if (tareas) partes.push(plural(tareas, 'tarea terminada', 'tareas terminadas'));
     if (sesiones.length) partes.push(plural(sesiones.length, 'sesión cerrada', 'sesiones cerradas'));
@@ -120,7 +122,7 @@ defineAppMethods({
   // ==========================================
   renderViewBitacora(container) {
     const todas = HistorialCore.entradas(this.state);
-    const resumen = HistorialCore.resumenSemana(todas, Date.now());
+    const resumen = HistorialCore.resumenSemana(todas, Date.now(), typeof this.getFocusMinutes === 'function' ? this.getFocusMinutes(7) : 0);
     const proyectos = (this.state.projects || []).filter(p => p && !p.inBaul && todas.some(e => e.proyecto && e.proyecto.id === p.id));
     if (this._historialProyecto && !proyectos.some(p => p.id === this._historialProyecto)) this._historialProyecto = '';
     const opcion = p => html`<option value="${p.id}" ${this._historialProyecto === p.id ? 'selected' : ''}>${p.emoji || '🎯'} ${p.name}</option>`;
@@ -356,8 +358,22 @@ defineAppMethods({
     this.showToast(`🔥 ${nuevo.name} en foco · 🟡 ${descansa.name} descansa`, () => this.aplicarEstadosProyecto(antes), 'Deshacer');
   },
 
+  // Cambiar el estado marca updatedAt: si no, el sync no lo sube y otro equipo lo deshace.
+  // Se busca el proyecto por id (el Deshacer puede llegar después de un sync que lo reemplazó).
   aplicarEstadosProyecto(cambios) {
-    for (const [p, estado] of cambios) p.status = estado;
+    const ahora = new Date().toISOString();
+    for (const [ref, estado] of cambios) {
+      const id = ref && typeof ref === 'object' ? ref.id : ref;
+      const p = (this.state.projects || []).find(x => x.id === id) || (ref && typeof ref === 'object' ? ref : null);
+      if (!p) continue;
+      p.status = estado;
+      p.updatedAt = ahora;
+      if (this.backendAvailable && typeof fetch === 'function') {
+        fetch(`${this.API_BASE}/projects/${encodeURIComponent(p.id)}`, {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: estado })
+        }).catch(() => {}); // sin red lo sube el siguiente sync (updatedAt)
+      }
+    }
     this.saveState();
     this.render();
   },

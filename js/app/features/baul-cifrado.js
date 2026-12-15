@@ -146,6 +146,8 @@ defineAppMethods({
   async cambiarFraseBaul(nueva) {
     if (!this._baulClave) return false;
     await this.abrirBaulEnMemoria();
+    // Lo que no se abrió se quedaría con la frase vieja y ya no lo abriría ninguna
+    if (this.baulNoAbiertos > 0) return false;
     const sal = BaulCore.nuevaSal();
     this._baulClave = await BaulCore.derivarClave(nueva, sal);
     this._baulSal = sal;
@@ -190,6 +192,14 @@ defineAppMethods({
       validar: v => BaulCore.validarFrase(v)
     });
     if (frase === null) return false;
+    // La primera frase se escribe dos veces: con una errata, lo guardado no se recuperaría nunca
+    if (primera) {
+      const repetida = await this.pedirTexto({
+        titulo: 'Repite la frase', tipo: 'password', aceptar: 'Crear',
+        validar: v => (v === frase ? '' : 'No coincide con la frase que escribiste.')
+      });
+      if (repetida === null) return false;
+    }
     const espera = this.baulEsperaRestante();
     if (espera) { this.avisar(`Demasiados intentos. Espera ${espera} s.`); return false; }
     if (await this.intentarFraseBaul(frase)) return true;

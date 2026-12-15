@@ -12,7 +12,7 @@ const PasosCore = require('../../js/pasos-core.js');
 let els = {};
 const store = new Map();
 const document = { getElementById: id => els[id] || null, querySelectorAll: () => [], documentElement: { classList: { contains: () => false } } };
-const localStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
+const localStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) };
 const intervalos = [];
 const setInterval = fn => { intervalos.push(fn); return intervalos.length; };
 const clearInterval = () => {};
@@ -160,4 +160,47 @@ test('la vista Hoy escapa nombre, objetivo y pensamientos', () => {
   const src = readFileSync(new URL('../../js/app/views/ahora-hoy.js', import.meta.url), 'utf8');
   assert.ok(!/\$\{heroProject\.(name|objective)\}/.test(src));
   assert.ok(!/\$\{item\.content\}/.test(src));
+});
+
+test('el bloque guarda su proyecto: Zen, otra pantalla o recargar no lo cambian', () => {
+  const a = app({ projects: [{ id: 'p', name: 'P', status: 'activo', tasks: [{ id: 't', title: 'T', column: 'enfoco' }] }] });
+  a._ahoraProjectId = 'p';
+  a.startPauseTimer();
+  assert.equal(a.timer.projectId, 'p');
+  a.currentView = 'hacer';
+  a.selectedKanbanProjectId = 'otro';
+  assert.equal(a.getFocusProjectId(), 'p', 'los minutos van al proyecto del bloque');
+  assert.equal(JSON.parse(store.get('nexus_temporizador')).projectId, 'p');
+  const src = readFileSync(new URL('../../js/app.js', import.meta.url), 'utf8');
+  assert.match(src, /closeZenMode\(\) \{[\s\S]{0,300}this\.zenProjectId = null/, 'cerrar Zen suelta su proyecto');
+});
+
+test('durante el foco la tarea queda fija y «Otra» elige por id sin volver atrás', () => {
+  const a = app({ projects: [{ id: 'p', name: 'P', status: 'activo', tasks: [
+    { id: 't1', title: 'Uno', column: 'enfoco' }, { id: 't2', title: 'Dos', column: 'enfoco' }, { id: 't3', title: 'Tres', column: 'enfoco' }] }] });
+  a.nextAhoraCandidate();
+  assert.equal(a.propuestaAhora().task.id, 't2');
+  a.nextAhoraCandidate();
+  assert.equal(a.propuestaAhora().task.id, 't3', 'no vuelve a la que se saltó');
+  a.ahoraTareaElegida = null; a._ahoraSaltadas = null;
+  a.timer.isRunning = true;
+  a.renderViewAhora({ innerHTML: '' });
+  assert.deepEqual(a.ahoraTareaElegida, { projectId: 'p', taskId: 't1' });
+  a.state.projects[0].tasks.reverse(); // una sincronización reordena
+  assert.equal(a.propuestaAhora().task.id, 't1');
+});
+
+test('cerrar sesión para el bloque y suelta la tarea; la fecha de «Cambiar tarea» es real', () => {
+  const a = app({ projects: [{ id: 'p', name: 'P', status: 'activo', tasks: [{ id: 't', title: 'T', column: 'enfoco', dueAt: '2030-01-05T10:00:00' }] }] });
+  a.formatDue = () => '5 ene';
+  a.startPauseTimer();
+  a._ahoraTask = { id: 't', title: 'T' }; a.zenProjectId = 'p';
+  a.pararFocoAlCerrarSesion();
+  assert.equal(a.timer.isRunning, false);
+  assert.equal(a.getFocusProjectId(), null);
+  assert.equal(a._ahoraTask, null);
+  assert.equal(store.get('nexus_temporizador'), undefined);
+  a.abrirElegirTareaAhora();
+  assert.match(a.hojas['elegir-tarea-ahora'], /📅 5 ene/);
+  assert.ok(!a.hojas['elegir-tarea-ahora'].includes('📅 hoy'));
 });

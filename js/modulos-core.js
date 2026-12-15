@@ -15,7 +15,8 @@
 const ModulosCore = (() => {
   // Colecciones que se sincronizan con el servidor (la misma lista está en server/store.py)
   // 'lienzo' no es un módulo de Repasar: es el documento del Lienzo (js/app/views/lienzo.js), que viaja igual
-  const COLECCIONES = ['habits', 'people', 'expenses', 'energy', 'events', 'lienzo', 'finance', 'favorites'];
+  // 'cierres': un documento por día con el «Cerrar el día» (id = AAAA-MM-DD), para el Historial de todos los equipos
+  const COLECCIONES = ['habits', 'people', 'expenses', 'energy', 'events', 'lienzo', 'finance', 'favorites', 'cierres'];
   const PREFIJO_VISTA = 'mod-';
   const registro = [];
 

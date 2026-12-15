@@ -739,7 +739,7 @@ defineAppMethods({
     this.refrescarNotas();
     if (this.currentView === 'baul') this.render();
     if (nota.inBaul) await this._guardarEnBaulYCerrar();
-    this.showToast(nota.inBaul ? '🔒 Guardada cifrada en el Baúl.' : '📤 De vuelta en tus listas.', () => this.notaAlBaul(id), 'Deshacer');
+    this.showToast(nota.inBaul ? '🔒 Guardada cifrada en el Baúl.' : '📤 Fuera del Baúl, ya sin cifrar.', () => this.notaAlBaul(id), 'Deshacer');
   },
 
   setNotaColor(id, color) {

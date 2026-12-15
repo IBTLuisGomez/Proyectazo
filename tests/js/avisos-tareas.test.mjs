@@ -48,3 +48,25 @@ test('cambios: mover, quitar al borrar la fecha y nada si no cambia', () => {
   // Hecha: se quitan todos
   assert.deepEqual(P.cambiosAvisos(t, { ...t, column: 'victorias' }, AHORA).quitar, ['t1', 't1:limite:1', 't1:limite:0']);
 });
+
+test('sin red, los avisos de la tarea esperan en una cola y salen tras sincronizar', async () => {
+  const { readFileSync } = await import('node:fs');
+  const methods = {};
+  const src = readFileSync(new URL('../../js/app/features/correo-push.js', import.meta.url), 'utf8');
+  const html = () => '', accion = () => '';
+  new Function('defineAppMethods', 'ProyectosCore', 'html', 'accion', 'raw', src)(m => Object.assign(methods, m), P, html, accion, html);
+  const enviados = [];
+  const app = Object.assign(Object.create(methods), {
+    state: {}, backendAvailable: false, saveState() {},
+    scheduleBackgroundPush: async (id, title, sendAt) => { enviados.push([id, title]); },
+    quitarAvisos: async ids => { enviados.push(['quitar', ids]); }
+  });
+  const futuro = new Date(Date.now() + 864e5).toISOString();
+  app.sincronizarAvisosTarea(null, { id: 't1', title: 'Llamar', column: 'proximo', dueAt: futuro });
+  assert.deepEqual(enviados, [], 'sin servidor no se manda nada…');
+  assert.ok(app.state.avisosPendientes.programar.t1, '…pero queda en la cola');
+  app.backendAvailable = true;
+  await app.vaciarAvisosPendientes();
+  assert.deepEqual(enviados, [['t1', 'Llamar']]);
+  assert.equal(app.state.avisosPendientes, null);
+});

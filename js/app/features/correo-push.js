@@ -388,11 +388,44 @@ defineAppMethods({
   // (una copia de la tarea antes del cambio y la tarea ya cambiada; null si se crea o se borra).
   // Cada aviso tiene su id: <id> «Para cuándo», <id>:limite:<n> «Terminar antes de», <id>:seguir
   // «Volver a preguntar», <id>:aviso «Recordar». Sin servidor no se hace nada (el siguiente cambio lo pone).
+  // Sin red se guardan en una cola (en este equipo) y se mandan tras el siguiente sync: antes, una
+  // tarea con fecha creada sin conexión no avisaba nunca.
   sincronizarAvisosTarea(antes, despues) {
-    if (!this.backendAvailable) return;
     const { programar, quitar } = ProyectosCore.cambiosAvisos(antes, despues, Date.now());
-    if (quitar.length) this.quitarAvisos(quitar).catch(() => {});
-    programar.forEach(a => this.scheduleBackgroundPush(a.taskId, a.title, a.sendAt).catch(() => {}));
+    if (!programar.length && !quitar.length) return;
+    if (!this.backendAvailable) { this.encolarAvisos(programar, quitar); return; }
+    const sinRed = e => e instanceof TypeError; // fetch sin conexión; un 400 (hora pasada) no se reintenta
+    if (quitar.length) this.quitarAvisos(quitar).catch(e => { if (sinRed(e)) this.encolarAvisos([], quitar); });
+    programar.forEach(a => this.scheduleBackgroundPush(a.taskId, a.title, a.sendAt).catch(e => { if (sinRed(e)) this.encolarAvisos([a], []); }));
+  },
+
+  encolarAvisos(programar, quitar) {
+    const cola = this.state.avisosPendientes && typeof this.state.avisosPendientes === 'object' ? this.state.avisosPendientes : { programar: {}, quitar: [] };
+    for (const id of quitar) { delete cola.programar[id]; if (!cola.quitar.includes(id)) cola.quitar.push(id); }
+    for (const a of programar) { cola.quitar = cola.quitar.filter(id => id !== a.taskId); cola.programar[a.taskId] = { title: a.title, sendAt: a.sendAt }; }
+    cola.quitar = cola.quitar.slice(-300);
+    this.state.avisosPendientes = cola;
+    this.saveState();
+  },
+
+  // Lo llama la sincronización cuando el servidor contesta (js/app/features/modulos.js)
+  async vaciarAvisosPendientes() {
+    const cola = this.state.avisosPendientes;
+    if (!cola || !this.backendAvailable || this._vaciandoAvisos) return;
+    this._vaciandoAvisos = true;
+    this.state.avisosPendientes = null;
+    const quedan = { programar: {}, quitar: [] };
+    try {
+      if (cola.quitar && cola.quitar.length) await this.quitarAvisos(cola.quitar).catch(() => { quedan.quitar = cola.quitar; });
+      for (const [taskId, a] of Object.entries(cola.programar || {})) {
+        if (!(Number(a.sendAt) > Date.now())) continue; // ya pasó: no se avisa tarde
+        await this.scheduleBackgroundPush(taskId, a.title, a.sendAt).catch(e => { if (e instanceof TypeError) quedan.programar[taskId] = a; });
+      }
+    } finally {
+      this._vaciandoAvisos = false;
+      if (quedan.quitar.length || Object.keys(quedan.programar).length) this.encolarAvisos(Object.entries(quedan.programar).map(([taskId, a]) => ({ taskId, ...a })), quedan.quitar);
+      else this.saveState();
+    }
   },
 
   async quitarAvisos(taskIds) {
