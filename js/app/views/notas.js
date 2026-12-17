@@ -342,9 +342,11 @@ defineAppMethods({
     this.showToast('↩ Recuperada.');
   },
 
-  borrarYaNota(id) {
+  async borrarYaNota(id) {
     const nota = this.notaPorId(id);
     if (!nota) return;
+    const ok = await this.confirmar({ titulo: '¿Borrar para siempre?', mensaje: `«${NotasCore.resumen(nota).slice(0, 60)}» sale de la papelera y no se podrá recuperar.`, aceptar: 'Borrar', peligro: true });
+    if (!ok || !this.notaPorId(id)) return;
     const copia = JSON.parse(JSON.stringify(nota));
     NotasCore.borrarDeVerdad(nota);
     this.notaCambiada(nota, { meta: true });
@@ -354,7 +356,11 @@ defineAppMethods({
     this.showToast('Borrada para siempre.', () => this.restaurarNota(copia), 'Deshacer');
   },
 
-  vaciarPapeleraNotas() {
+  async vaciarPapeleraNotas() {
+    if (!NotasCore.papelera(this.listaNotas()).some(n => !n.inBaul)) return;
+    const cuantas = NotasCore.papelera(this.listaNotas()).filter(n => !n.inBaul).length;
+    const ok = await this.confirmar({ titulo: '¿Vaciar la papelera?', mensaje: `${cuantas === 1 ? 'La nota' : `Las ${cuantas} notas`} de la papelera se borran para siempre.`, aceptar: 'Vaciar', peligro: true });
+    if (!ok) return;
     const notas = NotasCore.papelera(this.listaNotas()).filter(n => !n.inBaul);
     if (!notas.length) return;
     const copias = notas.map(n => JSON.parse(JSON.stringify(n)));
@@ -803,10 +809,18 @@ defineAppMethods({
   },
 
   // Borrar manda a la papelera 7 días (como Keep). Las del Baúl no: fuera del Baúl no deben quedar ni en la papelera.
-  borrarNota(id, ev) {
+  // Borrar pide confirmación (Luis, 2026-12-17); el Deshacer del aviso se queda como red extra
+  async borrarNota(id, ev) {
     this.detenerClic(ev);
     const nota = this.buscarNota(id);
     if (!nota) return;
+    const nombre = NotasCore.resumen(nota).slice(0, 60);
+    const ok = await this.confirmar({
+      titulo: '¿Borrar esta nota?',
+      mensaje: nota.inBaul ? `«${nombre}» se borra del Baúl.` : `«${nombre}» va a la papelera y puedes recuperarla durante ${NotasCore.DIAS_PAPELERA} días.`,
+      aceptar: 'Borrar', peligro: true
+    });
+    if (!ok || !this.buscarNota(id)) return;
     if (!nota.inBaul) {
       if (this.notaAbiertaId === id) {
         this._notaRecienCreada = null;

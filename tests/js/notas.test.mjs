@@ -379,3 +379,11 @@ test('editor: la nota mixta crece con su texto y la pantalla completa tiene alto
   const app = await readFile(new URL('../../js/app.js', import.meta.url), 'utf8');
   assert.match(app, /delete settings\.blocsVacios/);
 });
+
+test('borrar notas pide confirmación (y vaciar la papelera, borrar ya y el post-it con texto)', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const notas = await readFile(new URL('../../js/app/views/notas.js', import.meta.url), 'utf8');
+  for (const titulo of ['¿Borrar esta nota?', '¿Borrar para siempre?', '¿Vaciar la papelera?']) assert.ok(notas.includes(titulo), titulo);
+  const lienzo = await readFile(new URL('../../js/app/views/lienzo.js', import.meta.url), 'utf8');
+  assert.ok(lienzo.includes('¿Borrar este post-it?'));
+});
