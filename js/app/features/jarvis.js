@@ -108,7 +108,7 @@ defineAppMethods({
     const estabaAbierto = panel && !panel.classList.contains('hidden');
     panel?.classList.add('hidden');
     document.body.classList.remove('hb-scroll-bloqueado');
-    try { window.speechSynthesis?.cancel(); } catch (e) {}
+    this.callarJarvis();
     try { this._jarvisRec?.abort(); } catch (e) {}
     if (estabaAbierto && this._jarvisFocoPrevio?.isConnected) this._jarvisFocoPrevio.focus();
     this._jarvisFocoPrevio = null;
@@ -224,9 +224,10 @@ defineAppMethods({
     try { this._jarvisRec?.abort(); } catch (e) {}
     const rec = new SpeechRec();
     this._jarvisRec = rec;
-    rec.lang = 'es-ES';
+    rec.lang = this.idiomaDictado?.() || 'es-ES';
     rec.continuous = false;
     rec.interimResults = false;
+    this.callarJarvis(); // que no se oiga a sí mismo
     const original = campo.placeholder;
     campo.placeholder = '🎙️ Te escucho… se envía al terminar';
     campo.classList.add('ring-2', 'ring-purple-500');
@@ -237,12 +238,16 @@ defineAppMethods({
       campo.classList.remove('ring-2', 'ring-purple-500');
       if (this._jarvisRec === rec) this._jarvisRec = null;
     };
-    rec.onerror = fin;
+    rec.onerror = e => {
+      fin();
+      const aviso = typeof NexusVoz !== 'undefined' ? NexusVoz.mensajeError(e?.error) : '';
+      if (aviso) this.showToast(aviso);
+    };
     rec.onend = () => {
       fin();
       if (dicho) this.sendJarvis(campo.value.trim() ? `${campo.value.trim()} ${dicho}` : dicho);
     };
-    rec.start();
+    try { rec.start(); } catch (e) { fin(); this.showToast('🎙️ No se pudo empezar a dictar. Prueba otra vez.'); }
   },
 
   // ---------- Conversación ----------
@@ -270,6 +275,7 @@ defineAppMethods({
     const dinero = this.jarvisConsultaDinero(text, { soloSinPermiso: true });
     if (dinero) {
       this.renderJarvisLog(this.jarvisRespuestaLocal(text, dinero, { vista: 'mod-finanzas' }));
+      this.leerJarvis(dinero);
       return;
     }
     this._jarvisDeshacer = []; // lo que se puede deshacer es solo lo de este turno
@@ -356,6 +362,7 @@ defineAppMethods({
       this.saveState?.();
       if (this.currentView) this.render();
       this.renderJarvisLog(this.jarvisRespuestaLocal(text, accionModulo));
+      this.leerJarvis(accionModulo);
       return;
     }
     const proyecto = this.jarvisProyecto();
@@ -377,6 +384,7 @@ defineAppMethods({
     }
     if (this.currentView) this.render();
     this.renderJarvisLog(html`<div class="text-[12px] text-emerald-300">✓ ${aviso}</div>${this.jarvisPieTurno()}`);
+    this.leerJarvis(aviso);
   },
 
   // Respuesta sin IA en el panel: lo que dijo la persona y lo que hizo Nexus, con «Ver en …» y Deshacer
@@ -391,6 +399,7 @@ defineAppMethods({
   //   «¿cuánto gasté esta semana?», «¿cuánto llevo en comida este mes?»     → respuesta con datos de Finanzas
   //   «hice ejercicio», «marca el hábito meditar», «leer hecho ayer»          → Hábitos
   //   «haz una lista de viaje»                                               → lista nueva en Notas
+  //   «haz una lista de compras con pan, leche y huevos»                     → lista con esas casillas
   jarvisAccionLocal(text) {
     const t = String(text || '').trim();
     if (!t) return null;
@@ -400,6 +409,17 @@ defineAppMethods({
     if (gasto) return gasto;
     const habito = this.jarvisHabitoLocal(t);
     if (habito) return habito;
+    // «haz una lista de compras con pan, leche y huevos» / «crea la lista viaje: cargador, pasaporte»
+    const conCosas = t.replace(/[.。!]+$/, '').match(/^(?:haz(?:me)?|crea(?:r|me)?|cr[eé]ame|abre|empieza|nueva)\s+(?:una\s+|la\s+)?(?:nueva\s+)?lista\s+(?:(?:de\s+las|de\s+los|de\s+la|del|de|para)\s+)?([^:,]{1,60}?)(?:\s*:\s*|\s+con\s+)(.{1,400})$/iu);
+    if (conCosas) {
+      const nombre = conCosas[1].trim();
+      const titulo = nombre.charAt(0).toUpperCase() + nombre.slice(1);
+      const elementos = conCosas[2].split(/\s*,\s*|\s+y\s+|\s*;\s*/u).map(x => x.trim()).filter(Boolean).slice(0, 30);
+      if (elementos.length) {
+        const r = this.runJarvisTool({ id: 'local', name: 'anadir_a_lista', input: { lista: titulo, elementos } });
+        if (!r.is_error) return `${r.content} Está en Notas.`;
+      }
+    }
     const lista = t.replace(/[.。!]+$/, '').match(/^(?:haz(?:me)?|crea(?:r|me)?|cr[eé]ame|abre|empieza|nueva)\s+(?:una\s+)?(?:nueva\s+)?lista\s+(?:(?:de\s+las|de\s+los|de\s+la|del|de|para)\s+)?([^:,]{1,80})$/iu);
     if (lista) {
       const nombre = lista[1].trim();
@@ -1484,8 +1504,14 @@ defineAppMethods({
 
   // ---------- Voz de salida ----------
   toggleJarvisVoice() {
-    jarvisWrite(JARVIS.VOICE_KEY, !jarvisRead(JARVIS.VOICE_KEY, false));
+    const on = !jarvisRead(JARVIS.VOICE_KEY, false);
+    jarvisWrite(JARVIS.VOICE_KEY, on);
     this.updateJarvisVoiceButton();
+    // Que se note al tocarlo: antes solo cambiaba el icono y parecía que no hacía nada
+    if (!on) { this.callarJarvis(); this.showToast('🔈 Ya no leo las respuestas en voz alta'); return; }
+    const puede = typeof NexusVoz !== 'undefined' && NexusVoz.puedeLeer();
+    this.showToast(puede ? '🔊 Leeré las respuestas en voz alta' : '🔈 Este dispositivo no puede leer en voz alta');
+    if (puede) this.leerJarvis('Leeré las respuestas en voz alta.');
   },
 
   updateJarvisVoiceButton() {
@@ -1494,18 +1520,24 @@ defineAppMethods({
     const on = jarvisRead(JARVIS.VOICE_KEY, false);
     btn.textContent = on ? '🔊' : '🔈';
     btn.setAttribute('aria-pressed', String(on));
+    btn.title = on ? 'Leyendo respuestas en voz alta (toca para callar)' : 'Leer respuestas en voz alta';
   },
 
   speakJarvis(content) {
-    if (!jarvisRead(JARVIS.VOICE_KEY, false) || !('speechSynthesis' in window)) return;
-    const text = (content || []).filter(b => b.type === 'text').map(b => b.text).join(' ').trim();
-    if (!text) return;
-    try {
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text.slice(0, 600));
-      u.lang = 'es-ES';
-      window.speechSynthesis.speak(u);
-    } catch (e) {}
+    this.leerJarvis((content || []).filter(b => b.type === 'text').map(b => b.text).join(' '));
+  },
+
+  // Lee en voz alta si 🔊 está encendido: con el motor de Android en la app, si no con el del navegador.
+  // También las respuestas sin IA (antes solo leía las de la IA y en modo local parecía roto).
+  leerJarvis(texto) {
+    if (!jarvisRead(JARVIS.VOICE_KEY, false) || typeof NexusVoz === 'undefined') return;
+    const limpio = String(texto || '').replace(/\p{Extended_Pictographic}|\uFE0F/gu, '').replace(/\s+/g, ' ').trim();
+    if (limpio) NexusVoz.hablar(limpio, this.idiomaDictado?.() || 'es-ES');
+  },
+
+  callarJarvis() {
+    if (typeof NexusVoz !== 'undefined') NexusVoz.callar();
+    else try { window.speechSynthesis?.cancel(); } catch (e) {}
   },
 
   // ---------- Resumen de la mañana (local, sin IA, funciona offline) ----------

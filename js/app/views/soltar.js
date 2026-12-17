@@ -45,7 +45,7 @@ defineAppMethods({
 
               <div class="orb-ring-outer relative w-full h-full rounded-full p-2 bg-slate-900/60 border border-slate-800 shadow-2xl flex items-center justify-center pointer-events-none">
                 <div class="orb-ring-inner relative w-full h-full rounded-full p-1 bg-slate-950/90 flex items-center justify-center overflow-hidden">
-                  <div id="nexus-core-wrapper" class="relative z-10 w-full h-full flex items-center justify-center select-none cursor-pointer rounded-full overflow-hidden pointer-events-auto" data-on-click="${accion('handleOrbClick', '$event')}" title="Mantén pulsado para hablar. Un toque suelta lo que hayas escrito." role="button" aria-label="Orbe: mantén pulsado para hablar">
+                  <div id="nexus-core-wrapper" class="relative z-10 w-full h-full flex items-center justify-center select-none cursor-pointer rounded-full overflow-hidden pointer-events-auto" style="touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;" data-on-click="${accion('handleOrbClick', '$event')}" title="Mantén pulsado para hablar. Un toque suelta lo que hayas escrito." role="button" aria-label="Orbe: mantén pulsado para hablar">
                     <canvas id="pensadero-glsl-canvas" class="w-full h-full block rounded-full select-none"></canvas>
                   </div>
                 </div>
@@ -191,13 +191,17 @@ defineAppMethods({
     let pressTimer = null;
     let isHoldingVoice = false;
     let activeTranscript = '';
+    let orbError = '';
+    let terminarPendiente = null; // dictado anterior aún esperando sus últimas palabras
 
     const speechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 
     const onDown = (e) => {
       if (e.button !== undefined && e.button !== 0) return;
+      if (terminarPendiente) terminarPendiente();
       isHoldingVoice = false;
       activeTranscript = '';
+      orbError = '';
       this._suppressOrbClick = false;
       // El dedo puede salir del círculo sin cortar el dictado
       try { if (e.pointerId !== undefined) wrapper.setPointerCapture(e.pointerId); } catch (err) { /* sin captura */ }
@@ -244,6 +248,10 @@ defineAppMethods({
 
             this._orbHoldRecognition.onerror = (err) => {
               console.warn('Orb speech hold error:', err);
+              orbError = err?.error || 'error';
+              const hudText = document.getElementById('orb-recording-transcript');
+              const aviso = typeof NexusVoz !== 'undefined' ? NexusVoz.mensajeError(orbError) : '';
+              if (hudText && aviso && orbError !== 'no-speech') hudText.textContent = aviso;
             };
 
             this._orbHoldRecognition.start();
@@ -271,18 +279,32 @@ defineAppMethods({
         isHoldingVoice = false;
         this.showOrbVoiceRecordingHUD(false);
 
-        if (this._orbHoldRecognition) {
-          try { this._orbHoldRecognition.stop(); } catch(err){}
-          this._orbHoldRecognition = null;
-        }
+        let terminado = false;
+        const terminar = () => {
+          if (terminado) return;
+          terminado = true;
+          terminarPendiente = null;
+          if (activeTranscript && activeTranscript.trim()) {
+            // Procesar el pensamiento o comando hablado con Nexus IA
+            this.processOrbVoiceInput(activeTranscript.trim());
+          } else {
+            // Sin voz (o sin permiso de micrófono): de vuelta al campo de siempre, sin categorías escondidas
+            const aviso = orbError && orbError !== 'no-speech' && typeof NexusVoz !== 'undefined' ? NexusVoz.mensajeError(orbError) : '';
+            this.showToast(aviso || '🎙️ No te oí. ¿Lo escribes?');
+            document.getElementById('soltar-input')?.focus();
+          }
+        };
 
-        if (activeTranscript && activeTranscript.trim()) {
-          // Procesar el pensamiento o comando hablado con Nexus IA
-          this.processOrbVoiceInput(activeTranscript.trim());
+        const rec = this._orbHoldRecognition;
+        this._orbHoldRecognition = null;
+        terminarPendiente = terminar;
+        if (rec) {
+          // Las últimas palabras llegan después de soltar: se espera al final del dictado (máx. 2 s)
+          rec.onend = terminar;
+          setTimeout(terminar, 2000);
+          try { rec.stop(); } catch(err) { terminar(); }
         } else {
-          // Sin voz (o sin permiso de micrófono): de vuelta al campo de siempre, sin categorías escondidas
-          this.showToast('🎙️ No te oí. ¿Lo escribes?');
-          document.getElementById('soltar-input')?.focus();
+          terminar();
         }
 
         if (e.preventDefault) e.preventDefault();
@@ -293,6 +315,8 @@ defineAppMethods({
     wrapper.addEventListener('pointerdown', onDown);
     wrapper.addEventListener('pointerup', onUp);
     wrapper.addEventListener('pointercancel', onUp);
+    // Mantener pulsado en Android abría el menú de copiar/compartir y cortaba el dictado
+    wrapper.addEventListener('contextmenu', e => e.preventDefault());
   },
 
   // HUD de grabación sobre el orbe
@@ -676,6 +700,8 @@ defineAppMethods({
 
       rec.onerror = (e) => {
         console.warn("Speech dispatch error:", e);
+        const aviso = typeof NexusVoz !== 'undefined' ? NexusVoz.mensajeError(e?.error) : '';
+        if (aviso) this.showToast(aviso);
       };
 
       rec.start();

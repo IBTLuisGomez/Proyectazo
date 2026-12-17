@@ -350,6 +350,19 @@ def test_ia_exige_sesion_y_cors_con_lista_blanca(api):
     assert status == 200 and "provider" in body
 
 
+def test_ia_por_la_ruta_de_la_web(api):
+    # La web llama a /nexus/api/nexus/* (NEXUS_API_BASE) y nginx y el escritorio la pasan tal cual: antes daba 404
+    assert api.call("POST", "/nexus/api/nexus/jarvis", {"messages": []}, token=None)[0] == 401
+    api.login()
+    status, body, _ = api.call("POST", "/nexus/api/nexus/jarvis", {"messages": [{"role": "user", "content": "hola"}]})
+    assert status == 200 and "provider" in body
+    for ruta, datos in (("/nexus/api/nexus/thought", {"text": "comprar pan"}),
+                        ("/nexus/api/nexus/deconstruct", {"goal": "ordenar el cuarto"}),
+                        ("/nexus/api/nexus/reactivate", {"projectName": "Tesis"})):
+        assert api.call("POST", ruta, datos)[0] == 200, ruta
+    assert api.call("GET", "/nexus/api/nexus/mail/status")[0] == 200
+
+
 def test_importa_export_de_postgres(tmp_path, monkeypatch):
     monkeypatch.setattr(auth_mod, "BCRYPT_COST", 4)
     spring_hash = bcrypt.hashpw(b"clave-antigua", bcrypt.gensalt(4, prefix=b"2a")).decode()
