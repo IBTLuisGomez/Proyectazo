@@ -1129,7 +1129,6 @@ defineAppMethods({
     const catMeta = SMOKE_PALETTE[item.category] || SMOKE_PALETTE.humo_general;
     const id = item.id;
     const btn = 'min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1 shrink-0 transition active:scale-95';
-    const menuBtn = 'w-full min-h-[44px] text-left px-3 py-2 rounded-lg text-xs font-medium hover:bg-slate-500/15 flex items-center gap-2';
 
     // Acción principal: la que corresponde a ese color
     const primaryByCategory = {
@@ -1156,11 +1155,6 @@ defineAppMethods({
       ? `<button data-on-click="${accion('executeDispatchThought', id, suggested.id, 'buzon')}" class="${btn} bg-cyan-600 hover:bg-cyan-500 text-white" title="Mandar al Buzón de ${this.escapeHtml(suggested.name)}">🚀 <span class="max-w-[110px] truncate">A ${this.escapeHtml(suggested.name)}</span></button>`
       : `<button data-on-click="${accion('quickDispatchThoughtToProject', id)}" class="${btn} bg-cyan-600 hover:bg-cyan-500 text-white" title="Mandar a un proyecto o convertir en proyecto" aria-label="Mandar a un proyecto o convertir en proyecto">🚀 Proyecto</button>`;
 
-    // Extras del color que no son la acción principal
-    const extras = [];
-    if (item.category === 'humo_rojo') extras.push(`<button data-on-click="${accion('syncRedSmokeToGoogle', id, this.uriArg(item.content))}" class="${menuBtn}">📅 Agendar</button>`);
-    if (item.category === 'humo_tarea') extras.push(`<button data-on-click="${accion('openScheduleEmailModal', id, item.content)}" class="${menuBtn}">⏰ Programar recordatorio</button>`);
-    const notasVisibles = NotasCore.visibles(this.state.notas || []);
 
     return `
       <div class="p-4 rounded-2xl theme-card border ${item.category === 'humo_rojo' && !item.isResolved ? 'border-rose-500/60 bg-rose-950/10' : 'theme-border'} shadow-sm transition">
@@ -1189,7 +1183,24 @@ defineAppMethods({
 
           <details class="relative ml-auto thought-more">
             <summary class="${btn} theme-card-subtle border theme-border cursor-pointer list-none" title="Más opciones" aria-label="Más opciones">⋯</summary>
-            <div class="thought-more-panel absolute right-0 z-30 mt-1 w-64 p-1.5 rounded-xl theme-card border theme-border shadow-2xl space-y-0.5" style="max-height:min(70vh,28rem);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;">
+            <div data-menu-pensamiento="${this.escapeHtml(id)}" class="thought-more-panel absolute right-0 z-30 mt-1 w-64 p-1.5 rounded-xl theme-card border theme-border shadow-2xl space-y-0.5" style="max-height:min(70vh,28rem);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;"></div>
+          </details>
+        </div>
+      </div>
+    `;
+  },
+
+  // Menú ⋯ de un pensamiento. Se pinta al abrirlo (no en cada tarjeta): lleva la lista de todas las notas y
+  // de las tareas, y repetida en cada tarjeta hacía Soltar lentísimo (y el teclado con retraso) con muchos datos.
+  htmlMenuPensamiento(item) {
+    const id = item.id;
+    const menuBtn = 'w-full min-h-[44px] text-left px-3 py-2 rounded-lg text-xs font-medium hover:bg-slate-500/15 flex items-center gap-2';
+    // Extras del color que no son la acción principal
+    const extras = [];
+    if (item.category === 'humo_rojo') extras.push(`<button data-on-click="${accion('syncRedSmokeToGoogle', id, this.uriArg(item.content))}" class="${menuBtn}">📅 Agendar</button>`);
+    if (item.category === 'humo_tarea') extras.push(`<button data-on-click="${accion('openScheduleEmailModal', id, item.content)}" class="${menuBtn}">⏰ Programar recordatorio</button>`);
+    const notasVisibles = NotasCore.visibles(this.state.notas || []);
+    return `
               <p class="px-3 pt-1.5 text-[11px] font-bold uppercase tracking-wide theme-text-muted">Convertir en</p>
               <button data-on-click="${accion('quickDispatchThoughtToProject', id)}" class="${menuBtn}">✅ Tarea de un proyecto…</button>
               ${this.moduloActivo('agenda') ? `<button data-on-click="${accion('pensamientoAAgenda', id)}" class="${menuBtn}">🗓️ Bloque en la Agenda</button>` : ''}
@@ -1221,11 +1232,17 @@ defineAppMethods({
                   <button data-on-click="${accion('sendThoughtToBaul', id)}" class="${menuBtn}">🔒 Mover al Baúl</button>
                 </div>
               </details>
-            </div>
-          </details>
-        </div>
-      </div>
     `;
+  },
+
+  // Rellena el menú ⋯ de una tarjeta al abrirlo
+  rellenarMenuPensamiento(details) {
+    const panel = details.querySelector(':scope > .thought-more-panel');
+    if (!panel || panel.dataset.lleno) return;
+    const item = this.getPensaderoItem(panel.getAttribute('data-menu-pensamiento'));
+    if (!item) return;
+    panel.innerHTML = this.htmlMenuPensamiento(item);
+    panel.dataset.lleno = '1';
   },
 
   // Pensamiento -> nota o lista nueva, o añadido a una que ya existe. Sale del Pensadero (con Deshacer).
@@ -1478,6 +1495,7 @@ defineAppMethods({
       const d = e.target;
       if (!(d instanceof HTMLElement)) return;
       if (d.classList.contains('thought-more') && d.hasAttribute('open')) {
+        this.rellenarMenuPensamiento(d);
         document.querySelectorAll('details.thought-more[open]').forEach(o => { if (o !== d) o.removeAttribute('open'); });
         colocar(d);
       } else if (d.classList.contains('thought-more-sub') && d.hasAttribute('open')) {
