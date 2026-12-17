@@ -48,11 +48,17 @@ class MainActivity : AppCompatActivity() {
 
     // Micrófono: se pide la primera vez que la página lo necesita (orbe para hablar), no al abrir la app
     private var pendingPermissionRequest: PermissionRequest? = null
+    // Dictado nativo (VozNativa) esperando el permiso
+    private var trasPermisoMicrofono: ((Boolean) -> Unit)? = null
     private val pedirMicrofono = registerForActivityResult(ActivityResultContracts.RequestPermission()) { concedido ->
         val request = pendingPermissionRequest
         pendingPermissionRequest = null
         if (concedido) request?.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) else request?.deny()
+        val nativo = trasPermisoMicrofono
+        trasPermisoMicrofono = null
+        nativo?.invoke(concedido)
     }
+    private var voz: VozNativa? = null
 
     // Elegir archivos desde la página (importar .ics en Agenda, imágenes al lienzo…)
     private var fileCallback: ValueCallback<Array<Uri>>? = null
@@ -201,10 +207,16 @@ class MainActivity : AppCompatActivity() {
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
 
         // Native JavaScript bridge
+        val vozNativa = VozNativa(this, webView, tienePermiso = { hasAudioPermission() }, pedirMicrofono = { alTerminar ->
+            trasPermisoMicrofono?.invoke(false)
+            trasPermisoMicrofono = alTerminar
+            pedirMicrofono.launch(Manifest.permission.RECORD_AUDIO)
+        })
+        voz = vozNativa
         webView.addJavascriptInterface(
             NexusNativeBridge(this, permitido = { paginaPropia }, alCambiarServidor = {
                 runOnUiThread { showServerConfigDialog(getServerUrl(), DialogoServidor.CAMBIAR) }
-            }),
+            }, voz = vozNativa),
             "NexusNative"
         )
 
@@ -446,6 +458,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         serverDialog?.dismiss()
+        voz?.destruir()
         webView.destroy()
         super.onDestroy()
     }

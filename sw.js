@@ -65,6 +65,7 @@ const ASSETS_TO_CACHE = [
   './js/app/features/bienestar.js',
   './js/app/ui/acciones.js',
   './js/app/ui/html.js',
+  './js/voz-nativa.js',
   './assets/nexus_n.jpg',
   './assets/nexus_n_banner.jpg',
   './assets/nexus_core.jpg',

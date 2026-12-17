@@ -28,6 +28,9 @@ from .store import BadRequest, NotFound, Store
 MAX_BODY = 2 * 1024 * 1024
 NEXUS_PREFIXES = ("/api/nexus/", "/nexus/")
 PUBLIC_NEXUS = {"/api/nexus/health", "/nexus/health", "/health", ""}
+# La web pide la IA en /nexus/api/nexus/* (NEXUS_API_BASE en js/app.js). nginx y la app de escritorio
+# mandan esa ruta tal cual, pero nexus_service solo conoce /api/nexus/*: sin quitar «/nexus» daba 404.
+NEXUS_WEB_PREFIX = "/nexus/api/nexus/"
 WIPE_CONFIRMATION = "BORRAR-TODO"  # cabecera X-Confirm-Wipe obligatoria para el borrado total
 DEFAULT_ORIGINS = "http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173,http://localhost:3000"
 
@@ -792,6 +795,9 @@ class AppHandler(nexus_service.NexusRequestHandler):
     def _dispatch(self, method):
         parts = urlsplit(self.path)
         path = parts.path.rstrip("/") if parts.path != "/" else ""
+        if (path + "/").startswith(NEXUS_WEB_PREFIX):
+            path = path[len("/nexus"):]
+            self.path = path + (f"?{parts.query}" if parts.query else "")
         if self._is_nexus(path):
             # IA y Jarvis: ahora exigen sesión también sin nginx (antes el puerto 8002 quedaba abierto)
             user = None if path in PUBLIC_NEXUS or method == "OPTIONS" else self.ctx.auth.resolve(self.bearer())
