@@ -169,7 +169,7 @@ defineAppMethods({
     }
     if (!notas.length && bloc && !this.notasBusqueda && !etiqueta) {
       grid.innerHTML = html`<div class="text-center py-10 space-y-3">
-        <p class="text-sm text-slate-400">El bloc «${bloc}» está vacío. Crea una nota arriba o trae las que ya tienes.</p>
+        <p class="text-sm text-slate-400">El bloc «${bloc}» está vacío. Crea una nota arriba o trae las que ya tienes. Para quitarlo, «✎ Renombrar» y déjalo en blanco.</p>
         ${archivo ? '' : html`<button type="button" data-on-click="${accion('alternarTraerAlBloc')}"
           class="min-h-[44px] px-4 rounded-2xl theme-card border text-sm font-semibold hover:border-cyan-500 transition">＋ Traer notas</button>`}</div>`;
       return;
@@ -580,8 +580,12 @@ defineAppMethods({
     const accionPie = (metodo, texto) => html`<button type="button" data-on-click="${accion(metodo, id)}"
       class="min-h-[40px] px-3 rounded-xl text-xs font-semibold opacity-80 hover:opacity-100 hover:bg-slate-500/20 transition">${texto}</button>`;
 
+    // vh primero y dvh después: un WebView de Android antiguo sin dvh se queda con vh en vez de sin alto
+    // (sin alto, la nota grande salía cortada por la mitad)
+    const altoCompleto = ';height:100vh;height:100dvh;max-height:100vh;max-height:100dvh';
+    const altoNormal = ';max-height:92vh;max-height:92dvh';
     overlay.innerHTML = html`
-      <div style="${this.estiloNota(nota)}" class="${completa ? 'w-full h-[100dvh] max-h-[100dvh] rounded-none' : 'w-full sm:max-w-lg max-h-[92dvh] rounded-t-3xl sm:rounded-3xl'} flex flex-col theme-card border shadow-2xl ${this.claseNota(nota)}">
+      <div style="${this.estiloNota(nota)}${completa ? altoCompleto : altoNormal}" class="${completa ? 'w-full rounded-none' : 'w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl'} flex flex-col theme-card border shadow-2xl ${this.claseNota(nota)}">
         <div class="flex items-center gap-2 px-4 pt-4">
           <input id="nota-editor-titulo" type="text" value="${nota.title || ''}" maxlength="300" placeholder="Título" autocomplete="off"
             data-on-input="${accion('setNotaTitulo', id, '$value')}" data-on-enter="${accion('enfocarNuevoItemNota')}"
@@ -602,7 +606,8 @@ defineAppMethods({
           ${conTexto ? html`
             <textarea id="nota-editor-texto" rows="${conCasillas ? 3 : 8}" maxlength="${NotasCore.MAX_TEXTO}" placeholder="Escribe una nota…"
               data-on-input="${accion('setNotaTexto', id, '$value')}"
-              class="nota-texto w-full ${conCasillas ? 'shrink-0' : 'flex-1 min-h-[13rem]'} bg-transparent text-sm leading-relaxed outline-none resize-none">${nota.text || ''}</textarea>` : ''}
+              ${conCasillas ? raw('data-autoalto="1"') : ''}
+              class="nota-texto w-full ${conCasillas ? 'shrink-0 overflow-hidden' : 'flex-1 min-h-[13rem]'} bg-transparent text-sm leading-relaxed outline-none resize-none">${nota.text || ''}</textarea>` : ''}
           ${conCasillas ? html`
             <div id="nota-pendientes">${pendientes.map(item => fila(item, pendientes.length > 1))}</div>
             <div class="flex items-center gap-2.5 py-1">
@@ -665,6 +670,19 @@ defineAppMethods({
           </div>
         </div>
       </div>`;
+    this.ajustarAltoTextoNota();
+  },
+
+  // Nota mixta (texto y casillas): el texto crece con lo escrito y se desplaza toda la nota, en vez de
+  // quedarse en 3 líneas con su propia barra (en pantalla completa se veía solo un trozo y el resto vacío)
+  ajustarAltoTextoNota() {
+    const ta = document.getElementById('nota-editor-texto');
+    if (!(ta instanceof HTMLTextAreaElement) || ta.dataset.autoalto !== '1') return;
+    const caja = ta.parentElement;
+    const scroll = caja ? caja.scrollTop : 0;
+    ta.style.height = 'auto';
+    ta.style.height = `${Math.max(ta.scrollHeight, 72)}px`;
+    if (caja) caja.scrollTop = scroll;
   },
 
   // Pantalla completa del editor y vuelta al tamaño normal (también con Atrás o Escape)
@@ -713,6 +731,7 @@ defineAppMethods({
     if (!nota) return;
     nota.text = String(texto || '').slice(0, NotasCore.MAX_TEXTO);
     this.notaCambiada(nota, { meta: true, alEscribir: true });
+    this.ajustarAltoTextoNota();
   },
 
   setNotaProyecto(id, projectId) {
@@ -1503,8 +1522,20 @@ defineAppMethods({
   // ---------------- Blocs (cuadernos de notas) ----------------
   // Una nota está en un bloc como mucho. «Todas» las enseña todas; tocar un bloc enseña solo las suyas
   // y lo que se crea ahí va a ese bloc. Un bloc existe mientras tenga notas (el recién creado, hasta salir).
+  // Un bloc recién creado y aún vacío se recuerda en este equipo (ajustes) hasta que tenga notas;
+  // así no desaparece al cambiar de pantalla o recargar. Con notas, viaja con ellas a los demás equipos.
   blocsDisponibles() {
-    if (!(this._blocsNuevos instanceof Set)) this._blocsNuevos = new Set();
+    if (!(this._blocsNuevos instanceof Set)) {
+      const guardados = Array.isArray(this.state.settings?.blocsVacios) ? this.state.settings.blocsVacios : [];
+      this._blocsNuevos = new Set(guardados.map(b => NotasCore.limpiarBloc(b)).filter(Boolean));
+    }
+    const conNotas = new Set(NotasCore.blocs(this.listaNotas()));
+    const vacios = [...this._blocsNuevos].filter(b => !conNotas.has(b)).slice(0, 50);
+    const antes = Array.isArray(this.state.settings?.blocsVacios) ? this.state.settings.blocsVacios : [];
+    if (this.state.settings && vacios.join('\n') !== antes.join('\n')) {
+      this.state.settings.blocsVacios = vacios;
+      this.saveState();
+    }
     return [...new Set([...NotasCore.blocs(this.listaNotas()), ...this._blocsNuevos])].sort((a, b) => a.localeCompare(b));
   },
 
