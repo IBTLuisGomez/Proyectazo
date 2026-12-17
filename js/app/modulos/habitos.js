@@ -438,15 +438,22 @@ const fechaCorta = clave => {
     const formulario = () => {
       const veces = (borrador && borrador.perWeek) || 0;
       const horasForm = borrador ? HabitosCore.horas(borrador) : [];
-      const conOpciones = !!(borrador && (horasForm.length || veces || (borrador.days || []).length));
+      const conOpciones = !!(borrador && (veces || (borrador.days || []).length || borrador.med));
       return html`
         <form id="habito-form" data-on-submit="${accion('crearHabito', '$event')}" class="p-3.5 rounded-2xl theme-card-subtle border theme-border space-y-3">
           <div class="flex gap-2">
             <input id="habito-emoji" type="text" value="${borrador ? borrador.emoji : '🌱'}" aria-label="Emoji" class="w-14 px-2 py-2 rounded-xl bg-transparent border theme-border text-center text-sm outline-none focus:border-emerald-500" />
             <input id="habito-nombre" type="text" maxlength="80" required value="${borrador ? borrador.name : ''}" placeholder="Nuevo hábito" aria-label="Nombre del hábito" class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-transparent border theme-border text-sm outline-none focus:border-emerald-500" />
           </div>
-          <details class="space-y-3" ${conOpciones ? raw('open') : ''}>
-            <summary class="text-xs theme-text-muted cursor-pointer select-none min-h-[32px] flex items-center">Días, veces por semana y aviso</summary>
+            <fieldset class="space-y-1.5 text-xs">
+              <legend class="mb-1 font-semibold">🔔 Avisarme a las <span class="font-normal theme-text-muted">(con «+ Otra hora», varias veces al día)</span></legend>
+              <div id="habito-horas" class="flex flex-wrap gap-2">
+                ${(horasForm.length ? horasForm : ['']).map(hora => this.filaHoraHabito(hora))}
+              </div>
+              <button type="button" id="habito-mas-hora" data-on-click="${accion('agregarHoraHabito')}" class="min-h-[40px] px-3 rounded-xl border border-dashed theme-border text-xs hover:border-emerald-500/60" ${horasForm.length >= HabitosCore.MAX_HORAS ? raw('hidden') : ''}>+ Otra hora</button>
+            </fieldset>
+          <details class="group space-y-3" ${conOpciones ? raw('open') : ''}>
+            <summary class="text-xs theme-text-muted cursor-pointer select-none min-h-[40px] flex items-center gap-1.5 hover:text-emerald-400"><span aria-hidden="true" class="inline-block transition-transform group-open:rotate-90">▸</span> Días, veces por semana, medicación</summary>
             <label class="flex items-center gap-2 text-xs mt-2">¿Cuándo?
               <select id="habito-veces" data-on-change="${accion('vecesHabitoCambiadas', '$value')}" class="px-2 py-1.5 rounded-xl bg-transparent border theme-border text-sm">
                 <option value="0" ${veces ? '' : raw('selected')}>Días fijos</option>
@@ -457,13 +464,6 @@ const fechaCorta = clave => {
               ${[1, 2, 3, 4, 5, 6, 0].map(d => dia(d, HabitosCore.LETRAS[d]))}
               <span class="text-[11px] theme-text-muted ml-1">Días fijos sin marcar: todos</span>
             </div>
-            <fieldset class="space-y-1.5 text-xs">
-              <legend class="mb-1">🔔 Avisarme a las</legend>
-              <div id="habito-horas" class="flex flex-wrap gap-2">
-                ${(horasForm.length ? horasForm : ['']).map(hora => this.filaHoraHabito(hora))}
-              </div>
-              <button type="button" id="habito-mas-hora" data-on-click="${accion('agregarHoraHabito')}" class="min-h-[40px] px-3 rounded-xl border border-dashed theme-border text-xs hover:border-emerald-500/60" ${horasForm.length >= HabitosCore.MAX_HORAS ? raw('hidden') : ''}>+ Otra hora</button>
-            </fieldset>
             <div class="flex flex-col gap-1 text-xs">
               <label class="flex items-center gap-2 cursor-pointer min-h-[32px]">
                 <input id="habito-med" type="checkbox" data-on-change="${accion('medicacionMarcada', '$checked')}" ${borrador && borrador.med ? raw('checked') : ''} class="w-5 h-5 accent-emerald-500" /> 💊 Es medicación
