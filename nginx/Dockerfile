@@ -1,5 +1,5 @@
 # Build Stage: compila Tailwind a partir de las clases usadas en index.html
-FROM node:22-alpine AS css
+FROM node:25-alpine AS css
 WORKDIR /build
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
