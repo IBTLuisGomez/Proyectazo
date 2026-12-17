@@ -628,6 +628,9 @@ defineAppMethods({
       const transcript = e.results[0][0].transcript;
       // Se añade al final también en los campos de una línea: si escribiste la mitad, no se pierde
       input.value = input.value ? (input.value.replace(/\s+$/, '') + ' ' + transcript) : transcript;
+      // Como si se hubiera escrito: el borrador se guarda y el botón de enviar lo ve
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.focus();
     };
 
     rec.onend = () => {
@@ -635,12 +638,21 @@ defineAppMethods({
       input.classList.remove('ring-2', 'ring-purple-500');
     };
 
-    rec.onerror = () => {
+    rec.onerror = (e) => {
       input.placeholder = origPlaceholder;
       input.classList.remove('ring-2', 'ring-purple-500');
+      // Antes se quedaba en silencio: en el móvil parecía que el 🎙️ no hacía nada
+      const aviso = typeof NexusVoz !== 'undefined' ? NexusVoz.mensajeError(e?.error) : '';
+      if (aviso) this.showToast(aviso);
     };
 
-    rec.start();
+    try {
+      rec.start();
+    } catch (e) {
+      input.placeholder = origPlaceholder;
+      input.classList.remove('ring-2', 'ring-purple-500');
+      this.showToast('🎙️ No se pudo empezar a dictar. Prueba otra vez o escríbelo.');
+    }
   },
 
   syncRedSmokeToGoogle(id, encodedText) {

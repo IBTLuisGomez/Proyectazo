@@ -34,7 +34,8 @@ import java.util.Locale
 class NexusNativeBridge(
     private val context: Context,
     private val permitido: () -> Boolean = { true },
-    private val alCambiarServidor: () -> Unit = {}
+    private val alCambiarServidor: () -> Unit = {},
+    private val voz: VozNativa? = null
 ) {
 
     companion object {
@@ -141,6 +142,35 @@ class NexusNativeBridge(
 
     @JavascriptInterface
     fun isNativeApp(): Boolean = true
+
+    // Voz: dictado y lectura con Android (ver VozNativa). La web lo usa desde js/voz-nativa.js
+    @JavascriptInterface
+    fun dictadoDisponible(): Boolean = permitido() && voz?.disponible() == true
+
+    @JavascriptInterface
+    fun dictarEmpezar(idioma: String, parciales: Boolean) {
+        if (permitido()) voz?.empezar(idioma.take(20), parciales)
+    }
+
+    @JavascriptInterface
+    fun dictarParar() {
+        if (permitido()) voz?.parar()
+    }
+
+    @JavascriptInterface
+    fun dictarCancelar() {
+        if (permitido()) voz?.cancelar()
+    }
+
+    @JavascriptInterface
+    fun hablar(texto: String, idioma: String) {
+        if (permitido()) voz?.hablar(texto, idioma.take(20))
+    }
+
+    @JavascriptInterface
+    fun callar() {
+        voz?.callar()
+    }
 
     /** Ajustes → Este dispositivo → «Cambiar servidor». */
     @JavascriptInterface
