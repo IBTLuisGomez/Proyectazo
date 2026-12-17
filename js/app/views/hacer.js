@@ -192,7 +192,7 @@ defineAppMethods({
 
     const plegable = (titulo, lista, abierto = false) => lista.length ? `
       <details class="rounded-2xl border theme-border theme-card-subtle p-3 text-xs" ${abierto ? 'open' : ''}>
-        <summary class="font-bold theme-text-muted cursor-pointer select-none min-h-[40px] flex items-center">${titulo} (${lista.length})</summary>
+        <summary class="desplegable font-bold theme-text-muted cursor-pointer select-none min-h-[40px] flex items-center">${titulo} (${lista.length})</summary>
         <div class="space-y-2 mt-3 pt-2 border-t theme-border">${lista.map(t => this.renderHacerCard(t, false)).join('')}</div>
       </details>` : '';
 

@@ -452,8 +452,8 @@ const fechaCorta = clave => {
               </div>
               <button type="button" id="habito-mas-hora" data-on-click="${accion('agregarHoraHabito')}" class="min-h-[40px] px-3 rounded-xl border border-dashed theme-border text-xs hover:border-emerald-500/60" ${horasForm.length >= HabitosCore.MAX_HORAS ? raw('hidden') : ''}>+ Otra hora</button>
             </fieldset>
-          <details class="group space-y-3" ${conOpciones ? raw('open') : ''}>
-            <summary class="text-xs theme-text-muted cursor-pointer select-none min-h-[40px] flex items-center gap-1.5 hover:text-emerald-400"><span aria-hidden="true" class="inline-block transition-transform group-open:rotate-90">▸</span> Días, veces por semana, medicación</summary>
+          <details class="space-y-3" ${conOpciones ? raw('open') : ''}>
+            <summary class="desplegable text-xs theme-text-muted cursor-pointer select-none min-h-[40px] flex items-center gap-1.5 hover:text-emerald-400">Días, veces por semana, medicación</summary>
             <label class="flex items-center gap-2 text-xs mt-2">¿Cuándo?
               <select id="habito-veces" data-on-change="${accion('vecesHabitoCambiadas', '$value')}" class="px-2 py-1.5 rounded-xl bg-transparent border theme-border text-sm">
                 <option value="0" ${veces ? '' : raw('selected')}>Días fijos</option>
@@ -553,7 +553,7 @@ const fechaCorta = clave => {
         ${deHoy.length ? html`<div class="space-y-2.5">${deHoy.map(tarjeta)}</div>` : ''}
         ${otros.length ? html`
           <details class="space-y-2.5" ${editando && otros.some(h => h.id === editando.id) ? raw('open') : ''}>
-            <summary class="text-xs theme-text-muted cursor-pointer select-none min-h-[32px] flex items-center">Hoy no toca o en pausa (${otros.length})</summary>
+            <summary class="desplegable text-xs theme-text-muted cursor-pointer select-none min-h-[32px] flex items-center">Hoy no toca o en pausa (${otros.length})</summary>
             <div class="space-y-2.5 mt-2">${otros.map(tarjeta)}</div>
           </details>` : ''}
         ${nuevo ? formulario() : editando ? '' : html`

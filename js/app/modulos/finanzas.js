@@ -1106,7 +1106,7 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
     const campo = 'min-h-[44px] px-2 rounded-xl bg-transparent border theme-border';
     const listaFijos = html`
       <details id="fin-fijos" class="p-3.5 rounded-2xl theme-card-subtle border theme-border text-sm" ${this._finFijosAbierto ? raw('open') : ''}>
-        <summary class="cursor-pointer font-semibold min-h-[44px] flex items-center" data-on-click="${accion('alternarFijosFinanzas')}">🔁 Pagos fijos y suscripciones${fijos.length ? ` (${fijos.length})` : ''}</summary>
+        <summary class="desplegable cursor-pointer font-semibold min-h-[44px] flex items-center" data-on-click="${accion('alternarFijosFinanzas')}">🔁 Pagos fijos y suscripciones${fijos.length ? ` (${fijos.length})` : ''}</summary>
         ${resumenFijos.cuantos ? html`<p class="text-xs mt-1"><span class="font-semibold">${dinero(resumenFijos.mensual)} al mes</span> <span class="theme-text-muted">· ${dinero(resumenFijos.anual)} al año en ${String(resumenFijos.cuantos)} pago${resumenFijos.cuantos === 1 ? '' : 's'}</span></p>`
           : html`<p class="text-xs theme-text-muted mt-1">Renta, internet, Netflix, el gimnasio: apúntalos una vez y te avisa antes de cada cobro.</p>`}
         ${fijos.length ? html`<div class="space-y-1.5 mt-2">${fijos.map(filaFijo)}</div>` : ''}
@@ -1158,7 +1158,7 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
     const escala = n => (analisis.maximo ? Math.round((n / analisis.maximo) * 100) : 0);
     const bloqueAnalisis = analisis.filas.length ? html`
       <details class="p-3.5 rounded-2xl theme-card-subtle border theme-border text-sm" ${this._finAnalisisAbierto ? raw('open') : ''}>
-        <summary class="cursor-pointer font-semibold min-h-[44px] flex items-center" data-on-click="${accion('alternarAnalisisFinanzas')}">📊 Ingresos y gastos (6 meses)</summary>
+        <summary class="desplegable cursor-pointer font-semibold min-h-[44px] flex items-center" data-on-click="${accion('alternarAnalisisFinanzas')}">📊 Ingresos y gastos (6 meses)</summary>
         <div class="space-y-2 mt-2">${analisis.filas.map(f => html`
           <div class="grid grid-cols-[2.5rem_1fr_auto] items-center gap-2 text-xs">
             <span class="theme-text-muted first-letter:uppercase">${f.nombre}${f.actual ? '*' : ''}</span>
@@ -1199,7 +1199,7 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
             <p class="text-xl font-display font-bold mt-0.5">${dinero(t.mes)}</p>
             ${t.mes ? html`<p class="text-xs theme-text-muted">${dinero(t.mediaDia)} al día</p>` : ''}
             ${barraTope}
-            ${masDelMes.length ? html`<details class="text-xs theme-text-muted mt-1"><summary class="cursor-pointer min-h-[44px] flex items-center">Más</summary>${masDelMes.map(l => html`<p class="mt-0.5">${l}</p>`)}</details>` : ''}
+            ${masDelMes.length ? html`<details class="text-xs theme-text-muted mt-1"><summary class="desplegable cursor-pointer min-h-[44px] flex items-center">Más</summary>${masDelMes.map(l => html`<p class="mt-0.5">${l}</p>`)}</details>` : ''}
           </div>
         </div>
         ${gastos.length ? html`
@@ -1219,7 +1219,7 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
         ${listaFijos}
         ${bloqueAnalisis}
         <details class="p-3.5 rounded-2xl theme-card-subtle border theme-border text-sm">
-          <summary class="cursor-pointer font-semibold min-h-[44px] flex items-center">⚙️ Ajustes de Finanzas</summary>
+          <summary class="desplegable cursor-pointer font-semibold min-h-[44px] flex items-center">⚙️ Ajustes de Finanzas</summary>
           <div class="space-y-3 mt-3">
             <label class="flex items-center justify-between gap-3">
               <span>Moneda</span>
