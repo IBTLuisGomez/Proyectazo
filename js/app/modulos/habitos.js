@@ -565,6 +565,8 @@ const fechaCorta = clave => {
 
   // «Avisos programados» solo si este dispositivo los recibe de verdad (permiso + suscripción hecha aquí)
   avisosPushActivos() {
+    const nativo = this.estadoAvisosNativos ? this.estadoAvisosNativos() : null;
+    if (nativo) return !!nativo.permiso;
     try {
       const permiso = typeof Notification === 'undefined' || Notification.permission === 'granted';
       return permiso && localStorage.getItem('nexus_push_enabled') === 'true';

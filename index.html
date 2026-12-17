@@ -1441,6 +1441,7 @@
               <button type="button" data-on-click='["testBackgroundPush"]' class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold transition text-xs" title="Mandarme un aviso de prueba con la app cerrada" aria-label="Mandarme un aviso de prueba con la app cerrada">🧪 Probar</button>
             </div>
             <p id="push-status" class="text-[11px] theme-text-muted" role="status" aria-live="polite"></p>
+            <button type="button" id="push-exactas-btn" data-on-click='["abrirAjustesAlarmasNativas"]' class="hidden w-full py-2 rounded-xl border theme-border text-xs font-semibold">⏰ Avisos a la hora exacta (Alarmas y recordatorios)</button>
             <details id="push-proximos-box">
               <summary class="cursor-pointer font-semibold" data-on-click='["cargarProximosAvisos"]'>🗓️ Próximos avisos</summary>
               <ul id="push-proximos" class="mt-2 space-y-1.5" aria-live="polite"></ul>
@@ -2398,6 +2399,7 @@
   <script src="js/app/modulos/finanzas.js"></script>
   <script src="js/app/modulos/agenda.js"></script>
   <script src="js/app/modulos/favoritos.js"></script>
+  <script src="js/app/features/avisos-nativos.js"></script>
   <script src="js/app/features/buscar.js"></script>
   <script src="js/app/features/bienestar.js"></script>
   <!-- Delegación de eventos: atributos data-on-* en lugar de onclick inline -->

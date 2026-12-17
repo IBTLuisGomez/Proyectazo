@@ -35,7 +35,8 @@ class NexusNativeBridge(
     private val context: Context,
     private val permitido: () -> Boolean = { true },
     private val alCambiarServidor: () -> Unit = {},
-    private val voz: VozNativa? = null
+    private val voz: VozNativa? = null,
+    private val pedirNotificaciones: () -> Unit = {}
 ) {
 
     companion object {
@@ -172,6 +173,47 @@ class NexusNativeBridge(
         voz?.callar()
     }
 
+    // ---------------- Avisos en la app (AvisosNativos; la web en js/app/features/avisos-nativos.js) ----------------
+
+    /** Todos los avisos de los próximos días: [{id, title, body, at, vista}]. Sustituye a los anteriores. */
+    @JavascriptInterface
+    fun reemplazarAvisos(json: String) {
+        if (permitido()) AvisosNativos.reemplazar(context, json)
+    }
+
+    /** {"permiso": notificaciones permitidas, "exactas": alarmas a la hora exacta, "pendientes": n} */
+    @JavascriptInterface
+    fun estadoAvisos(): String = org.json.JSONObject()
+        .put("permiso", AvisosNativos.notificacionesPermitidas(context))
+        .put("exactas", AvisosNativos.exactasPermitidas(context))
+        .put("pendientes", AvisosNativos.cuantos(context))
+        .toString()
+
+    /** Pide el permiso de notificaciones (Android 13+) o abre sus ajustes si se negó. */
+    @JavascriptInterface
+    fun pedirPermisoAvisos() {
+        if (permitido()) main.post { pedirNotificaciones() }
+    }
+
+    /** Ajustes del sistema para «Alarmas y recordatorios» (avisos a la hora exacta). */
+    @JavascriptInterface
+    fun abrirAjustesAlarmas() {
+        if (!permitido() || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        main.post {
+            try {
+                context.startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                    android.net.Uri.parse("package:" + context.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (e: Exception) { avisar("Abre Ajustes → Apps → Nexus → Alarmas y recordatorios") }
+        }
+    }
+
+    /** Un aviso ahora mismo, para comprobar que llegan. */
+    @JavascriptInterface
+    fun probarAviso() {
+        if (!permitido()) return
+        AvisosNativos.mostrar(context, AvisosNativos.Aviso("prueba", "🔔 Nexus", "Los avisos llegan a este teléfono.", System.currentTimeMillis(), "ahora"))
+    }
+
     /** Ajustes → Este dispositivo → «Cambiar servidor». */
     @JavascriptInterface
     fun cambiarServidor() {
@@ -216,6 +258,8 @@ class NexusNativeBridge(
     fun setSession(apiBase: String, token: String) {
         if (!permitido()) return
         val changed = NotasStore.token(context) != token.trim() || NotasStore.apiBase(context) != apiBase.trim().trimEnd('/')
+        // Sin sesión (o con otra cuenta) no se queda ningún aviso de la anterior
+        if (changed) AvisosNativos.borrarTodo(context)
         NotasStore.setSession(context, apiBase, token)
         if (changed && token.isNotBlank()) NotasSync.enqueue(context)
     }

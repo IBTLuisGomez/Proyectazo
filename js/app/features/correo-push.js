@@ -276,6 +276,11 @@ defineAppMethods({
 
   // Al arrancar: el botón dice la verdad sobre este dispositivo
   async revisarEstadoPush() {
+    // App de Android: los avisos los da el propio teléfono (js/app/features/avisos-nativos.js)
+    if (this.pintarEstadoAvisosNativos && this.pintarEstadoAvisosNativos()) {
+      this.programarAvisosNativos(true);
+      return;
+    }
     try {
       const registration = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
       const subscription = registration && registration.pushManager ? await registration.pushManager.getSubscription() : null;
@@ -319,6 +324,13 @@ defineAppMethods({
   },
 
   async enableBackgroundPush() {
+    if (this.avisosNativosDisponibles && this.avisosNativosDisponibles()) {
+      const estado = this.estadoAvisosNativos();
+      if (estado && !estado.permiso) this.pedirPermisoAvisosNativos();
+      else if (estado && !estado.exactas) this.abrirAjustesAlarmasNativas();
+      this.pintarEstadoAvisosNativos();
+      return;
+    }
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
       this.setPushStatus('Este navegador no puede avisar con la app cerrada. Prueba instalando la app.');
       return;
@@ -368,6 +380,13 @@ defineAppMethods({
   },
 
   async testBackgroundPush() {
+    if (this.avisosNativosDisponibles && this.avisosNativosDisponibles()) {
+      const estado = this.estadoAvisosNativos();
+      if (estado && !estado.permiso) { this.pedirPermisoAvisosNativos(); return; }
+      try { window.NexusNative.probarAviso(); } catch (e) {}
+      this.setPushStatus('Aviso de prueba enviado a este teléfono.');
+      return;
+    }
     try {
       const res = await fetch(`${this.API_BASE}/push/test`, { method: 'POST' });
       const data = await res.json().catch(() => ({}));
@@ -429,6 +448,7 @@ defineAppMethods({
   },
 
   async quitarAvisos(taskIds) {
+    if (this.quitarAvisosNativos) this.quitarAvisosNativos(taskIds);
     const res = await fetch(`${this.API_BASE}/push/reminders/cancel`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ taskIds })
     });
@@ -436,6 +456,7 @@ defineAppMethods({
   },
 
   async scheduleBackgroundPush(taskId, title, scheduledTime) {
+    if (this.anotarAvisoNativo) this.anotarAvisoNativo(taskId, title, new Date(scheduledTime).getTime());
     const res = await fetch(`${this.API_BASE}/push/reminders`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

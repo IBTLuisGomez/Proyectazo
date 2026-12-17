@@ -713,6 +713,7 @@ class NexusHiveBrainApp {
       }
       this.updateBadges();
       this.programarResellado();
+      if (this.programarAvisosNativos) this.programarAvisosNativos(); // app de Android (avisos-nativos.js)
     } catch (e) {
       console.error("Error al guardar estado:", e);
     }
