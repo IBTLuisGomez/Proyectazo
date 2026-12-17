@@ -808,6 +808,15 @@ test('sin IA: «haz una lista de viaje» crea la lista en Notas con «Ver en Not
   assert.match(app.vistos.at(-1), /Ver en Notas/);
 });
 
+test('sin IA: «haz una lista de compras con pan, leche y huevos» crea la lista con sus casillas', () => {
+  const app = appLocal([]);
+  app.runJarvisLocal('haz una lista de compras con pan, leche y huevos');
+  assert.equal(app.state.notas[0].title, 'Compras');
+  assert.deepEqual(app.state.notas[0].items.map(i => i.text), ['pan', 'leche', 'huevos']);
+  app.runJarvisLocal('crea una lista viaje: cargador; pasaporte');
+  assert.deepEqual(app.state.notas.find(n => n.title === 'Viaje').items.map(i => i.text), ['cargador', 'pasaporte']);
+});
+
 test('cuanto_gaste responde por periodo y respeta el permiso', () => {
   const app = appConModulos(['finanzas']);
   app.docs.expenses.push({ ...FinanzasCore.crear({ amount: 25, note: 'café' }), createdAt: new Date(Date.now() - 1000).toISOString() });

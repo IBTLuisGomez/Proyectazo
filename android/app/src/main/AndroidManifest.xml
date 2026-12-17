@@ -7,6 +7,16 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- Android 11+: sin esto la app no ve el servicio de dictado ni el de lectura en voz alta (VozNativa) -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <supports-screens
         android:smallScreens="true"
         android:normalScreens="true"
