@@ -31,12 +31,12 @@
 - Una frase con varias cosas («pagué 420 de gas y recordar comprar filtros mañana 10am») se separa en tarjetas (gasto, aviso, cita, tarea) que se confirman con Enter y se deshacen de una vez.
 
 ### 6. Despacho Directo a Proyectos sin Bloqueos
-- Botón **"🚀 Mandar a Proyecto"** en cada pensamiento o desde la consola Jarvis: canaliza la idea como tarea al Buzón o Próximo Paso del proyecto activo (`FocusFlow OS`, `CytoHelix`, `CytoCore`) mediante una notificación toast interactiva sin alertas bloqueantes.
+- Botón **"🚀 Mandar a Proyecto"** en cada pensamiento o desde la consola Jarvis: canaliza la idea como tarea a **Entrada** o **Siguiente** del proyecto activo mediante una notificación toast interactiva sin alertas bloqueantes.
 
 ### 7. Listas de pendientes y notas (tipo Google Keep)
 - En **Repasar → 📝 Listas**: listas con casillas y notas de texto, con color, fijar, archivar y búsqueda.
 - Sin red y sincronizadas entre dispositivos (mezcla pendiente a pendiente, sin pisar cambios).
-- **Widgets en Android**: *Lista de pendientes* (marcar sin abrir la app) y *Añadir pendiente*. Ver [guía móvil](docs/GUIA_USUARIO_MOVIL.md).
+- **Widgets en Android**: *Lista de pendientes*, *Añadir pendiente*, *Soltar un pensamiento*, *Ahora* (`✓ Hecho`), *Hábitos de hoy*, *Lo próximo* y acceso rápido (*Soltar en Nexus*). Ver [guía móvil](docs/GUIA_USUARIO_MOVIL.md).
 
 ### 8. Foco acompañado y rutinas
 - Al pie de **Ahora**: check-ins durante el foco, aviso a los 90 minutos, cierre del día en un minuto y revisión semanal guiada.
@@ -47,7 +47,7 @@
 - **Módulos** que se encienden en Ajustes: 🌱 Hábitos (racha flexible), 🫂 Personas (cumpleaños y cada cuánto hablar) y 💸 Finanzas rápidas («café 65»). Ver [docs/PRODUCTO.md](docs/PRODUCTO.md).
 
 ### 10. Operación
-- Copia de seguridad diaria de la base de datos, secretos cifrados en reposo (`NEXUS_SECRET_KEY`) y registro de errores del navegador. Detalle en [docs/GUIA_PENDIENTES.md](docs/GUIA_PENDIENTES.md), punto 6.
+- Copia de seguridad diaria de la base de datos, secretos cifrados en reposo (`NEXUS_SECRET_KEY`) y registro de errores del navegador. Detalle en [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md) y [docs/GUIA_PENDIENTES.md](docs/GUIA_PENDIENTES.md).
 - Estado del plan y lo que falta: [docs/PROPUESTA_MEJORA.md](docs/PROPUESTA_MEJORA.md), sección 7.
 
 ---
@@ -68,11 +68,15 @@ Proyectazo/
 │   ├── app.py                 # Rutas HTTP, autenticación y CORS
 │   ├── store.py               # Proyectos, tareas, pensadero y sincronización (límite WIP)
 │   ├── auth.py / push.py      # Sesiones (BCrypt) y avisos Web Push
+│   ├── backup.py / secretbox.py # Respaldos cifrados y cifrado de secretos en reposo
+│   ├── google_cal.py / calendario.py / eventos.py # Google Calendar OAuth, feeds iCal y eventos
 │   └── importar_postgres.py   # Migración desde la versión anterior (ver docs/MIGRACION.md)
 ├── nexus_service.py, jarvis.py # IA: clasificación, desglose y asistente Jarvis
 ├── js/notas-core.js           # Listas y notas: modelo y mezcla entre dispositivos (vista en js/app/views/notas.js)
-├── js/modulos-core.js         # Registro de módulos opcionales; cada módulo en js/app/modulos/ (hábitos, personas, finanzas)
-└── android/                   # App Android (WebView) y widgets de listas (app/src/main/java/com/nexus/orb/notas/)
+├── js/captura-universal.js    # Captura universal (Ctrl+K) y separación multi-ítem
+├── js/modulos-core.js         # Registro de módulos opcionales (js/app/modulos/: hábitos, personas, finanzas, agenda, favoritos)
+├── desktop/                   # App de escritorio Electron y servidor local (127.0.0.1:47321)
+└── android/                   # App Android (WebView) y widgets/tiles (app/src/main/java/com/nexus/orb/notas/)
 ```
 
 ---
@@ -85,7 +89,7 @@ docker compose up -d --build
 ```
 - **App web y PWA**: [http://localhost:8080](http://localhost:8080) (o el `PORT` de tu `.env`); en la red local `http://192.168.x.x:8080`
 - La API y la IA quedan detrás de nginx (`/api` y `/nexus`). Datos en el volumen `nexus_data` (SQLite).
-- **HTTPS** (necesario para push y micrófono en el móvil): `COMPOSE_PROFILES=https` y `NEXUS_DOMAIN=...` en `.env` añaden Caddy con certificado automático. Pasos en [docs/GUIA_PENDIENTES.md](docs/GUIA_PENDIENTES.md), punto 2.2.
+- **HTTPS** (necesario para push y micrófono en el móvil): `COMPOSE_PROFILES=https` y `NEXUS_DOMAIN=...` en `.env` añaden Caddy con certificado automático, o usa Apache como proxy inverso según [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md). Pasos adicionales en [docs/GUIA_PENDIENTES.md](docs/GUIA_PENDIENTES.md) y [docs/GUIA_GOOGLE.md](docs/GUIA_GOOGLE.md).
 - ¿Vienes de la versión con Postgres? Sigue [docs/MIGRACION.md](docs/MIGRACION.md).
 
 Sin Docker: `pip install -r server/requirements.txt` y `python -m server` (API + IA en el puerto 8081).
@@ -115,7 +119,7 @@ La imagen de nginx lo recompila sola en `docker compose build`.
 python -m pytest -q tests          # backend único (API, sync, push, migración), IA y Jarvis
 node --test tests/js/*.test.mjs    # captura, categorías, Jarvis, listas, energía, módulos y carga de la app completa
 ```
-GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) ejecuta ambos, compila el CSS, valida la sintaxis de todo `js/` y construye las imágenes Docker.
+Ambos se ejecutan en local antes de subir cambios o desplegar en el droplet.
 
 ### Actualización en Caliente del Frontend
 ```powershell
