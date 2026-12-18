@@ -50,6 +50,28 @@ class MainActivity : AppCompatActivity() {
     private var pendingPermissionRequest: PermissionRequest? = null
     // Dictado nativo (VozNativa) esperando el permiso
     private var trasPermisoMicrofono: ((Boolean) -> Unit)? = null
+    // Avisos (AvisosNativos): al responder, la web vuelve a mirar el estado
+    private val pedirNotificacionesLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        if (pageReady) webView.evaluateJavascript("if(typeof app!=='undefined'&&app&&app.revisarEstadoPush)app.revisarEstadoPush();", null)
+    }
+
+    private fun pedirPermisoNotificaciones() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
+            !getSharedPreferences("nexus_avisos", MODE_PRIVATE).getBoolean("permiso_pedido", false)) {
+            // Android solo deja preguntar un par de veces; después, a los ajustes de la app
+            getSharedPreferences("nexus_avisos", MODE_PRIVATE).edit().putBoolean("permiso_pedido", true).apply()
+            pedirNotificacionesLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        if (!AvisosNativos.notificacionesPermitidas(this)) {
+            try {
+                startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName))
+            } catch (e: Exception) { /* sin pantalla de ajustes */ }
+        }
+    }
+
     private val pedirMicrofono = registerForActivityResult(ActivityResultContracts.RequestPermission()) { concedido ->
         val request = pendingPermissionRequest
         pendingPermissionRequest = null
@@ -82,8 +104,8 @@ class MainActivity : AppCompatActivity() {
         const val VISTA_HABITOS = "mod-habitos"
         const val VISTA_AGENDA = "mod-agenda"
 
-        // Solo estas vistas fijas pueden abrirse desde un widget: nada más del intent llega al JavaScript
-        private val VISTAS_WIDGET = setOf(VISTA_AHORA, VISTA_HABITOS, VISTA_AGENDA)
+        // Solo estas vistas fijas pueden abrirse desde un widget o un aviso: nada más del intent llega al JavaScript
+        private val VISTAS_WIDGET = setOf(VISTA_AHORA, VISTA_HABITOS, VISTA_AGENDA) + AvisosNativos.VISTAS
 
         fun vistaDeWidget(intent: Intent?): String? = intent?.getStringExtra(EXTRA_OPEN_VIEW)?.takeIf { it in VISTAS_WIDGET }
 
@@ -166,6 +188,8 @@ class MainActivity : AppCompatActivity() {
         // Recoger lo marcado o añadido en los widgets mientras la app estaba en segundo plano
         if (pageReady) {
             webView.evaluateJavascript("if(typeof app!=='undefined'&&app&&app.recogerCambiosDelWidget)app.recogerCambiosDelWidget();", null)
+            // Al volver (p. ej. de dar permiso de alarmas), el estado de los avisos al día
+            webView.evaluateJavascript("if(typeof app!=='undefined'&&app&&app.revisarEstadoPush)app.revisarEstadoPush();", null)
         }
     }
 
@@ -216,7 +240,7 @@ class MainActivity : AppCompatActivity() {
         webView.addJavascriptInterface(
             NexusNativeBridge(this, permitido = { paginaPropia }, alCambiarServidor = {
                 runOnUiThread { showServerConfigDialog(getServerUrl(), DialogoServidor.CAMBIAR) }
-            }, voz = vozNativa),
+            }, voz = vozNativa, pedirNotificaciones = { pedirPermisoNotificaciones() }),
             "NexusNative"
         )
 

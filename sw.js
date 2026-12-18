@@ -61,6 +61,7 @@ const ASSETS_TO_CACHE = [
   './js/app/modulos/finanzas.js',
   './js/app/modulos/agenda.js',
   './js/app/modulos/favoritos.js',
+  './js/app/features/avisos-nativos.js',
   './js/app/features/buscar.js',
   './js/app/features/bienestar.js',
   './js/app/ui/acciones.js',

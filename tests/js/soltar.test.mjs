@@ -123,6 +123,8 @@ test('la tarjeta no mete sin escapar el boceto ni los ids de notas', () => {
   const card = a.renderPensaderoCard({ id: 'p1', content: 'x', category: 'humo_general', createdAt: new Date().toISOString(), drawingData: 'x" onerror="alert(1)' }, 0);
   assert.ok(!card.includes('onerror="alert'), 'boceto no válido: no se pinta');
   assert.ok(!card.includes('<img src=x'), 'id de nota escapado');
+  const menu = a.htmlMenuPensamiento({ id: 'p1', content: 'x', category: 'humo_general' });
+  assert.ok(menu.includes('anadirPensamientoANotaElegida') && !menu.includes('<img src=x'), 'el menú lleva las notas, escapadas');
   assert.ok(a.esImagenSegura('data:image/png;base64,iVBORw0KGgo='));
   assert.ok(!a.esImagenSegura('javascript:alert(1)'));
 });
@@ -133,4 +135,13 @@ test('la vista de Soltar no muestra contador ni restos del gadget o del pulso', 
   a.renderViewSoltar(c);
   assert.ok(!/pensamientos<\/span>/.test(c.innerHTML) && !c.innerHTML.includes('openOrbeQuickGadget') && !c.innerHTML.includes('Pulso'));
   assert.ok(c.innerHTML.includes('Mantén pulsado el orbe para hablar'), 'pista de voz para quien empieza');
+});
+
+test('cada tarjeta de Soltar no lleva dentro las notas ni las tareas: el menu ⋯ se pinta al abrirlo', () => {
+  const notas = Array.from({ length: 50 }, (_, i) => ({ id: 'n' + i, kind: 'lista', title: 'Lista ' + i, items: [] }));
+  const a = app({ notas });
+  const card = a.renderPensaderoCard({ id: 'p1', content: 'x', category: 'humo_general', createdAt: new Date().toISOString() }, 0);
+  assert.ok(!card.includes('Lista 7') && !card.includes('anadirPensamientoANotaElegida'), 'sin la lista de notas en la tarjeta');
+  assert.ok(card.includes('data-menu-pensamiento="p1"'), 'el panel sabe de qué pensamiento es');
+  assert.ok(a.htmlMenuPensamiento({ id: 'p1', content: 'x', category: 'humo_general' }).includes('Lista 7'));
 });

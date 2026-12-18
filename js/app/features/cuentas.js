@@ -194,6 +194,9 @@ defineAppMethods({
       }
     } catch (e) {}
     localStorage.removeItem('nexus_push_enabled');
+    // App de Android: fuera los avisos de esta cuenta guardados en el teléfono
+    try { if (window.NexusNative && window.NexusNative.reemplazarAvisos) window.NexusNative.reemplazarAvisos('[]'); } catch (e) {}
+    this._avisosNativosFirma = undefined;
   },
 
   async logout() {
