@@ -865,8 +865,11 @@ defineAppMethods({
     this.publicarLienzo();
   },
 
-  deleteFreeformStickyNote(id) {
+  async deleteFreeformStickyNote(id) {
     if (!this.state.freeformNotes) return;
+    // Un post-it con texto no tiene papelera: se pide confirmación; vacío se quita sin preguntar
+    const nota = this.state.freeformNotes.find(n => n.id === id);
+    if (nota && String(nota.text || '').trim() && !(await this.confirmar({ titulo: '¿Borrar este post-it?', mensaje: 'Su texto no se podrá recuperar.', aceptar: 'Borrar', peligro: true }))) return;
     this.state.freeformNotes = this.state.freeformNotes.filter(n => n.id !== id);
     this.saveState();
     this.renderFreeformNotes();

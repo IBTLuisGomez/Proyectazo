@@ -365,3 +365,25 @@ test('color libre: «#rrggbb» vale además de los colores con nombre', () => {
   assert.equal(NotasCore.hexDe('cielo'), '#06b6d4');
   assert.equal(NotasCore.hexDe('ninguno', '#000000'), '#000000');
 });
+
+test('editor: la nota mixta crece con su texto y la pantalla completa tiene alto aunque falte dvh', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const fuente = await readFile(new URL('../../js/app/views/notas.js', import.meta.url), 'utf8');
+  // Con casillas, el texto no se queda en 3 líneas con barra propia (se veía solo un trozo de la nota grande)
+  assert.match(fuente, /conCasillas \? raw\('data-autoalto="1"'\)/);
+  assert.match(fuente, /ajustarAltoTextoNota\(\) \{/);
+  // vh antes que dvh: el WebView que no entiende dvh se queda con vh, no sin alto
+  assert.match(fuente, /height:100vh;height:100dvh/);
+  // Los blocs vacíos se recuerdan en el equipo y no pasan a otra cuenta al vaciar el equipo
+  assert.match(fuente, /settings\.blocsVacios = vacios/);
+  const app = await readFile(new URL('../../js/app.js', import.meta.url), 'utf8');
+  assert.match(app, /delete settings\.blocsVacios/);
+});
+
+test('borrar notas pide confirmación (y vaciar la papelera, borrar ya y el post-it con texto)', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const notas = await readFile(new URL('../../js/app/views/notas.js', import.meta.url), 'utf8');
+  for (const titulo of ['¿Borrar esta nota?', '¿Borrar para siempre?', '¿Vaciar la papelera?']) assert.ok(notas.includes(titulo), titulo);
+  const lienzo = await readFile(new URL('../../js/app/views/lienzo.js', import.meta.url), 'utf8');
+  assert.ok(lienzo.includes('¿Borrar este post-it?'));
+});

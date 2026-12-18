@@ -664,7 +664,7 @@ class NexusHiveBrainApp {
   vaciarEsteEquipo(wipedAt) {
     const settings = this.state.settings;
     this.state = this.getSeedData();
-    if (settings) this.state.settings = settings;
+    if (settings) { delete settings.blocsVacios; this.state.settings = settings; } // nombres de blocs = datos, no ajustes
     this.state.wipeSeen = wipedAt || null;
     this.state.lastSyncAt = Date.now();
     this.state.lastFullSyncAt = Date.now();
