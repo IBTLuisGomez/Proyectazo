@@ -208,6 +208,17 @@ test('ficha de hábitos: marcar ayer desde el mapa, pausar y reanudar, formulari
   assert.match(String(panel.innerHTML), /Hoy no toca o en pausa \(1\)/);
   a.toasts.at(-1).cb();
   assert.equal(a.modVivos('habits')[0].pause, undefined, 'Deshacer quita la pausa');
+  let hoja = '';
+  a.abrirHoja = (id, c) => { hoja = String(c); };
+  a.elegirPausaHabito(h.id);
+  for (const t of ['3 días', '1 semana', '2 semanas', 'type="date"']) assert.ok(hoja.includes(t), t);
+  const en3 = HabitosCore.claveDia(Date.now() + 2 * 864e5);
+  assert.ok(hoja.includes(en3));
+  a.pausarHabito(h.id, ''); a.pausarHabito(h.id, '0002-01-01');
+  assert.equal(a.modVivos('habits')[0].pause, undefined, 'fecha vacía o a medio escribir: nada');
+  a.pausarHabito(h.id, en3);
+  assert.equal(a.modVivos('habits')[0].pause.to, en3);
+  a.toasts.at(-1).cb();
   a.editarHabito(h.id);
   a.renderViewHabitos(panel);
   assert.match(String(panel.innerHTML), /Quitar hábito/);

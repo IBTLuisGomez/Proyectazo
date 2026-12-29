@@ -480,7 +480,7 @@ const fechaCorta = clave => {
             ${editando ? html`
               ${HabitosCore.pausadoHoy(editando, ahora)
                 ? html`<button type="button" data-on-click="${accion('reanudarHabito', editando.id)}" class="min-h-[44px] px-4 rounded-xl border theme-border text-sm">▶️ Reanudar</button>`
-                : html`<button type="button" data-on-click="${accion('pausarHabito', editando.id)}" class="min-h-[44px] px-4 rounded-xl border theme-border text-sm" title="No se sugiere, no avisa y no rompe la racha">⏸️ Pausar una semana</button>`}
+                : html`<button type="button" data-on-click="${accion('elegirPausaHabito', editando.id)}" class="min-h-[44px] px-4 rounded-xl border theme-border text-sm" title="No se sugiere, no avisa y no rompe la racha">⏸️ Pausar</button>`}
               <button type="button" data-on-click="${accion('borrarHabito', editando.id)}" class="min-h-[44px] px-4 rounded-xl text-sm text-rose-400 hover:bg-rose-500/10 ml-auto">Quitar hábito</button>` : ''}
           </div>
         </form>`;
@@ -735,10 +735,38 @@ const fechaCorta = clave => {
     this.showToast(`✓ ${nuevo.name}${cuando}${racha > 1 ? ` · racha de ${racha} ${HabitosCore.unidadRacha(nuevo, racha)}` : ''}`, () => this.marcarHabitoDia(id, clave, false), 'Deshacer');
   },
 
-  pausarHabito(id) {
+  // Hoja «¿Hasta cuándo?»: un toque para lo habitual o una fecha
+  elegirPausaHabito(id) {
     const habito = this.modVivos('habits').find(h => h.id === id);
     if (!habito) return;
-    const nuevo = HabitosCore.pausar(habito);
+    const hasta = dias => { const d = new Date(); d.setDate(d.getDate() + dias - 1); return HabitosCore.claveDia(d.getTime()); };
+    const opcion = (dias, texto) => html`<button type="button" data-on-click="${accion('pausarHabito', id, hasta(dias))}"
+      class="w-full min-h-[48px] px-4 rounded-xl theme-card-subtle border theme-border text-sm font-semibold text-left">${texto} <span class="font-normal theme-text-muted">· hasta el ${fechaCorta(hasta(dias))}</span></button>`;
+    this.abrirHoja('pausar-habito', html`
+      <div class="px-5 pt-5">
+        <h2 class="font-display font-bold text-lg">¿Cuánto tiempo?</h2>
+        <p class="text-xs theme-text-muted mt-1 break-words">«${habito.name}» no se sugiere ni avisa, y la racha te espera.</p>
+      </div>
+      <div class="px-5 py-4 space-y-2">
+        ${opcion(3, '3 días')}${opcion(7, '1 semana')}${opcion(14, '2 semanas')}
+        <label class="block text-xs font-semibold theme-text-muted pt-1">Hasta otra fecha (incluida)
+          <input type="date" min="${hasta(1)}" data-on-change="${accion('pausarHabito', id, '$value')}"
+            class="mt-1 w-full min-h-[44px] px-3 rounded-xl theme-card-subtle border theme-border text-sm" />
+        </label>
+      </div>
+      <div class="px-5 pb-5 flex justify-end">
+        <button type="button" data-on-click="${accion('cerrarHoja', 'pausar-habito')}" class="min-h-[44px] px-4 text-sm theme-text-muted">Cancelar</button>
+      </div>`, 'Pausar hábito');
+  },
+
+  // `hasta`: 'AAAA-MM-DD', último día en pausa. Sin fecha, una semana.
+  pausarHabito(id, hasta) {
+    // Una fecha a medio escribir o vacía no pausa nada
+    if (hasta !== undefined && !(String(hasta) >= HabitosCore.claveDia(Date.now()))) return;
+    const habito = this.modVivos('habits').find(h => h.id === id);
+    if (!habito) return;
+    const nuevo = HabitosCore.pausar(habito, hasta);
+    this.cerrarHoja?.('pausar-habito');
     this._habitoEditando = null;
     this.modGuardar('habits', nuevo);
     this.programarAvisosHabitos();

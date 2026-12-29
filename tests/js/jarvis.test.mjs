@@ -367,6 +367,10 @@ test('Fases 63-68: mover tareas, resolver pensamientos, energía, crear hábitos
   assert.match(run(app, 'crear_habito', { nombre: 'Leer', hora: '21:00' }).content, /Hábito añadido: Leer \(aviso a las 21:00\)/);
   assert.match(run(app, 'crear_habito', { nombre: 'leer', hora: null }).content, /ya existe/);
   assert.equal(app.docs.habits.length, 1);
+  assert.equal(run(app, 'crear_habito', { nombre: 'Pastilla', hora: null, medicacion: true }).is_error, true, 'la medicación necesita hora');
+  assert.match(run(app, 'crear_habito', { nombre: 'Pastilla', hora: '09:00', medicacion: true }).content, /no muestra el nombre/);
+  const med = app.docs.habits.find(h => h.name === 'Pastilla');
+  assert.ok(med.med && med.discreet);
 
   assert.match(run(app, 'anadir_persona', { nombre: 'Luis', cada_dias: 14 }).content, /Luis, cada 14 días/);
   assert.match(run(app, 'anadir_persona', { nombre: 'luis', cada_dias: null }).content, /ya está/);
@@ -853,4 +857,17 @@ test('ronda 2: medicación sin nombre, búsqueda en un solo sentido con dudas y 
   assert.equal(tareas[0].title, 'Leer paper');
   assert.equal(tareas[0].dueAt, null);
   assert.equal(app.state.pensadero[0].isResolved, false);
+});
+
+test('si Nexus falla, lo dicho se guarda en Soltar con un toque y una sola vez', () => {
+  const app = fakeApp();
+  let pintado = '';
+  app.renderJarvisLog = x => { pintado = String(x || ''); };
+  app._jarvisSinGuardar = 'llamar al <banco>';
+  app.soltarLoDicho();
+  assert.equal(app.calls.filter(c => c[0] === 'captureThought').length, 1);
+  assert.equal(app.calls.find(c => c[0] === 'captureThought')[1], 'llamar al <banco>');
+  assert.match(pintado, /Guardado en Soltar: llamar al &lt;banco/);
+  app.soltarLoDicho();
+  assert.equal(app.calls.filter(c => c[0] === 'captureThought').length, 1);
 });

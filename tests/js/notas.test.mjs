@@ -387,3 +387,13 @@ test('borrar notas pide confirmación (y vaciar la papelera, borrar ya y el post
   const lienzo = await readFile(new URL('../../js/app/views/lienzo.js', import.meta.url), 'utf8');
   assert.ok(lienzo.includes('¿Borrar este post-it?'));
 });
+
+test('enlaces en el texto: se separan sin comerse la puntuación y solo http(s)', () => {
+  const urls = t => NotasCore.trozosConEnlaces(t).filter(x => x.url).map(x => x.url);
+  const t = 'Mira https://ejemplo.com/a?b=1&c=2, (https://es.wikipedia.org/wiki/Foco_(óptica)) y www.uno.es.';
+  assert.deepEqual(urls(t), ['https://ejemplo.com/a?b=1&c=2', 'https://es.wikipedia.org/wiki/Foco_(%C3%B3ptica)', 'https://www.uno.es/']);
+  assert.equal(NotasCore.trozosConEnlaces(t).map(x => x.texto).join(''), t, 'no se pierde texto');
+  assert.deepEqual(urls('javascript:alert(1) data:text/html,x ftp://a.b https:// http://x'), []);
+  assert.deepEqual(urls('https://a.com/"onclick="x'), ['https://a.com/'], 'las comillas cortan');
+  assert.deepEqual(NotasCore.trozosConEnlaces(''), []);
+});
