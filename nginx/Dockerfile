@@ -9,7 +9,7 @@ COPY index.html ./
 COPY js/ ./js/
 RUN mkdir -p assets && npm run build:css
 
-FROM nginx:1.31.10-alpine
+FROM nginx:1.31.11-alpine
 
 COPY nginx/nginx.conf /etc/nginx/nginx.conf
 COPY nginx/seguridad.conf /etc/nginx/seguridad.conf
