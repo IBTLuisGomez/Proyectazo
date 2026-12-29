@@ -2,6 +2,6 @@
 pydantic==2.14.4
 python-dotenv==1.2.4
 google-genai==3.9.0
-anthropic==2.20.0
+anthropic==2.23.0
 bcrypt==5.1.0
 pywebpush==2.5.0
