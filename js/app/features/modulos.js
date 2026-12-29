@@ -57,6 +57,7 @@ defineAppMethods({
     if (!data || !data.modulos || typeof data.modulos !== 'object') return;
     this.state.modulos = ModulosCore.mezclarEstado(this.state.modulos, data.modulos);
     this.unirCierresRemotos();
+    if (typeof this.pintarSilencio === 'function') this.pintarSilencio(); // js/app/features/correo-push.js
     if (typeof this.vaciarAvisosPendientes === 'function') this.vaciarAvisosPendientes(); // avisos puestos sin red
     // Gastos fijos: si llegó uno nuevo de otro dispositivo, se apunta lo que toque (mismo id, sin duplicar)
     if (this.moduloActivo('finanzas') && this.aplicarGastosFijos) this.aplicarGastosFijos();
@@ -100,6 +101,12 @@ defineAppMethods({
   aplicarMarcaDelWidget(op) {
     const habito = this.modVivos('habits').find(h => h.id === op.habitId);
     if (!habito || !/^\d{4}-\d{2}-\d{2}$/.test(String(op.day || ''))) return false;
+    if (op.hora) { // «Hecho» en el aviso de una toma (varias horas al día)
+      const nuevo = HabitosCore.marcarToma(habito, op.day, op.hora, op.done !== false, String(op.at || new Date().toISOString()));
+      if (nuevo === habito || HabitosCore.tomaHecha(habito, op.day, op.hora)) return false;
+      this.modGuardar('habits', nuevo);
+      return true;
+    }
     const actual = habito.marks && habito.marks[op.day];
     const at = String(op.at || new Date().toISOString());
     // Gana la marca más reciente, como al mezclar entre dispositivos

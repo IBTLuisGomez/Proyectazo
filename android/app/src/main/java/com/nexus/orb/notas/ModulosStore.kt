@@ -178,6 +178,8 @@ object ModulosStore {
 
     private val CLAVE = Regex("^\\d{4}-\\d{2}-\\d{2}$")
 
+    private val HORA = Regex("^\\d{2}:\\d{2}$")
+
     private fun esClave(v: String): Boolean = CLAVE.matches(v)
 
     private fun toca(h: JSONObject, dia: LocalDate): Boolean {
@@ -255,11 +257,14 @@ object ModulosStore {
         val clave = op.optString("day")
         val at = op.optString("at")
         if (!esClave(clave)) return
+        // Una toma concreta (varias horas al día) lleva su hora en la clave, como HabitosCore.claveToma
+        val hora = op.optString("hora")
+        val toma = if (HORA.matches(hora)) "$clave@$hora" else clave
         val marks = doc.optJSONObject("marks") ?: JSONObject().also { doc.put("marks", it) }
-        val actual = marks.optJSONObject(clave)
+        val actual = marks.optJSONObject(toma)
         // Fechas ISO en UTC con el mismo formato: se comparan como texto (gana la más reciente)
         if (actual != null && actual.optString("at") > at) return
-        marks.put(clave, JSONObject().put("done", op.optBoolean("done")).put("at", at))
+        marks.put(toma, JSONObject().put("done", op.optBoolean("done")).put("at", at))
     }
 
     private fun buscar(array: JSONArray, id: String): JSONObject? {

@@ -128,7 +128,7 @@ defineAppMethods({
       this.updateTimerDisplay();
       if (this.currentView === 'ahora') this.render();
       const msg = '☕ Descanso terminado. ¿Otro bloque?';
-      this.sendSystemNotification('☕ Descanso terminado', { body: msg, tag: 'nexus-sprint' }).catch(() => {});
+      this.sendSystemNotification('☕ Descanso terminado', { body: msg, tag: 'foco:bloque' }).catch(() => {});
       this.showToast(msg, () => this.startPauseTimer(), 'Empezar');
       return;
     }
@@ -142,7 +142,7 @@ defineAppMethods({
 
     const msg = `🎉 Bloque completado: ${minutes} min de foco.`;
     // Notificación del sistema: avisa aunque la pestaña esté en segundo plano
-    this.sendSystemNotification('⏱️ Bloque de foco completado', { body: msg, tag: 'nexus-sprint' }).catch(() => {});
+    this.sendSystemNotification('⏱️ Bloque de foco completado', { body: msg, tag: 'foco:bloque' }).catch(() => {});
     this.abrirBloqueTerminado(msg);
   },
 
@@ -197,6 +197,37 @@ defineAppMethods({
         projectId: t.projectId || null, at: Date.now()
       }));
     } catch (e) {}
+    this.avisarFinDeBloque();
+  },
+
+  // El fin del bloque (o del descanso) también avisa con la app cerrada. En el navegador lo manda el servidor;
+  // en la app de Android, el teléfono (calcularAvisosNativos). Pausar, «Listo» o cambiar la duración lo quita o lo mueve.
+  finDeBloque(ahora = Date.now()) {
+    const t = this.timer;
+    if (!t || !t.isRunning || !(t.endAt > ahora)) return null;
+    return t.modo === 'descanso'
+      ? { taskId: 'foco:bloque', title: 'Descanso terminado', body: '¿Otro bloque? Si no, también está bien.', sendAt: t.endAt }
+      : { taskId: 'foco:bloque', title: 'Bloque de foco terminado', body: 'Haz una pausa corta antes de seguir.', sendAt: t.endAt };
+  },
+
+  avisarFinDeBloque() {
+    const aviso = this.finDeBloque();
+    const firma = aviso ? `${aviso.sendAt}` : '';
+    if (firma === (this._avisoBloque || '')) return;
+    this._avisoBloque = firma;
+    if (typeof this.avisosNativosDisponibles === 'function' && this.avisosNativosDisponibles()) {
+      this.programarAvisosNativos(true);
+      return;
+    }
+    if (!this.backendAvailable || localStorage.getItem('nexus_push_enabled') !== 'true') return;
+    // De uno en uno y en orden: pausar justo después de empezar no puede llegar antes que el alta
+    this._colaBloque = (this._colaBloque || Promise.resolve()).then(() => (aviso
+      ? fetch(`${this.API_BASE}/push/reminders`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(aviso)
+      })
+      : fetch(`${this.API_BASE}/push/reminders/cancel`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ taskIds: ['foco:bloque'] })
+      }))).catch(() => {});
   },
 
   // Al abrir la app: un bloque en marcha sigue donde iba; si terminó con la app cerrada, se guarda su foco.
@@ -227,6 +258,7 @@ defineAppMethods({
       this._rotularTemporizador('Pausar');
       this._arrancarIntervalo();
       this.updateTimerDisplay();
+      this._avisoBloque = String(endAt); // ya se programó al empezar
       return 'sigue';
     }
     // Terminó mientras la app estaba cerrada

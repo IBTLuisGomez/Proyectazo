@@ -77,3 +77,47 @@ test('avisos sueltos: los de «Programar recordatorio» se guardan; los de una t
   const ids = appFalsa(state).calcularAvisosNativos(AHORA).map(a => a.id);
   assert.deepEqual(ids, ['manual1'], 'la tarea hecha en otro dispositivo ya no avisa aquí');
 });
+
+test('silencio nocturno: espera al final, salvo medicación, agenda y foco; el hábito de ayer se descarta', () => {
+  const a = (id, h, m = 0, d = 17) => ({ id, title: 'x', at: new Date(2026, 11, d, h, m).getTime() });
+  const ajustes = { silencio: true, desde: '22:00', hasta: '08:00' };
+  const lista = [a('t1', 23), a('t2', 21, 59), a('evento:e:0', 23), a('foco:bloque', 23), a('habito:med:2026-12-17:0', 23), a('habito:h:2026-12-17:0', 23), a('habito:h:2026-12-18:0', 7, 0, 18)];
+  const r = new Map(Core.silenciar(lista, ajustes, id => id === 'med').map(x => [x.id, x.at]));
+  const ocho = new Date(2026, 11, 18, 8).getTime();
+  assert.equal(r.get('t1'), ocho);
+  assert.equal(r.get('t2'), lista[1].at);
+  for (const i of [2, 3, 4]) assert.equal(r.get(lista[i].id), lista[i].at);
+  assert.ok(!r.has('habito:h:2026-12-17:0'));
+  assert.equal(r.get('habito:h:2026-12-18:0'), ocho);
+  assert.deepEqual(Core.silenciar(lista, { ...ajustes, silencio: false }), lista);
+  assert.equal(Core.finSilencio(new Date(2026, 11, 17, 14).getTime(), '13:00', '15:00'), new Date(2026, 11, 17, 15).getTime());
+});
+
+test('cada aviso dice a qué se refiere, para «Hecho» y «+15 min»', () => {
+  almacen.clear();
+  const state = {
+    projects: [{ id: 'p1', tasks: [{ id: 't1', title: 'Pagar', column: 'proximo', dueAt: new Date(AHORA + H).toISOString() },
+      { id: 't2', title: 'Ana', column: 'esperando', followUpAt: new Date(AHORA + H).toISOString() }] }],
+    pensadero: [{ id: 'z1', content: 'Llamar', dueAt: new Date(AHORA + H).toISOString() }], notas: [],
+    modulos: { habits: [HabitosCore.crear({ id: 'h1', name: 'Agua', times: ['09:00', '14:00'] })] }
+  };
+  const app = appFalsa(state, ['habitos']);
+  app.finDeBloque = () => ({ taskId: 'foco:bloque', title: 'Fin', sendAt: AHORA + H });
+  const r = new Map(app.calcularAvisosNativos(AHORA).map(a => [a.id, a]));
+  assert.deepEqual(r.get('t1').accion, { tipo: 'tarea', projectId: 'p1', taskId: 't1' });
+  assert.equal(r.get('t2:seguir').accion.soloPosponer, true);
+  assert.deepEqual(r.get('z1').accion, { tipo: 'pensamiento', id: 'z1' });
+  assert.deepEqual(r.get('habito:h1:2026-12-17:0900-0').accion, { tipo: 'habito', habitId: 'h1', day: '2026-12-17', hora: '09:00' });
+  assert.equal(r.get('foco:bloque').accion, undefined);
+  assert.equal(r.get('foco:bloque').vista, 'ahora');
+});
+
+test('un «+15 min» de algo ya hecho se quita del teléfono', () => {
+  let quitados = null;
+  globalThis.window = { NexusNative: { quitarPospuestos: j => { quitados = JSON.parse(j); } } };
+  const state = { projects: [{ id: 'p1', tasks: [{ id: 't1', column: 'victorias' }, { id: 't2', column: 'proximo' }] }], pensadero: [], modulos: { habits: [] } };
+  appFalsa(state).quitarPospuestosHechos({ pospuestos: [
+    { id: 't1', accion: { tipo: 'tarea', taskId: 't1' } }, { id: 't2', accion: { tipo: 'tarea', taskId: 't2' } }, { id: 'x', accion: null }] });
+  assert.deepEqual(quitados, ['t1']);
+  delete globalThis.window;
+});

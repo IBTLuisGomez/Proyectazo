@@ -86,6 +86,10 @@ const ProyectosCore = (() => {
     return copia;
   }
 
+  // Id de la copia cuando la tarea se terminó fuera de la app (aviso, widget). Sale de la tarea y de la fecha,
+  // igual que en el servidor (server/store.py, tarea_repetida): hacerlo en los dos sitios no deja dos copias.
+  const idRepetida = (id, dueAt) => `${String(id).replace(/-r-\d{8}$/, '')}-r-${new Date(dueAt).toISOString().slice(0, 10).replace(/-/g, '')}`;
+
   // Enlace de la tarea: solo http(s), sin espacios ni comillas (acaba en un <a href>)
   function enlaceSeguro(valor) {
     const v = String(valor || '').trim();
@@ -312,7 +316,7 @@ const ProyectosCore = (() => {
 
   return {
     pasoATarea, copiaComoPlantilla, vencePronto, filtroRapido,
-    REPETICIONES, PLANTILLAS, plantilla, siguienteFecha, repetir, enlaceSeguro, dominio, tocaPreguntar, seguimientoEnDias, ordenar, mover,
+    REPETICIONES, PLANTILLAS, plantilla, siguienteFecha, repetir, idRepetida, enlaceSeguro, dominio, tocaPreguntar, seguimientoEnDias, ordenar, mover,
     limpiarLimite, diasHastaLimite, textoLimite, clavesAviso, avisosTarea, cambiosAvisos
   };
 })();

@@ -1010,6 +1010,10 @@ class NexusHiveBrainApp {
       navigator.serviceWorker.register('./sw.js').catch(err => {
         console.log('SW registration (normal en file://):', err);
       });
+      // «Hecho» o «+15 min» en una notificación con la app abierta: traer el cambio ya
+      navigator.serviceWorker.addEventListener('message', e => {
+        if (e.data && e.data.tipo === 'aviso-resuelto') this.syncWithBackend(false);
+      });
     }
 
     window.addEventListener('popstate', (e) => {

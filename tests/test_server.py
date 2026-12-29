@@ -226,7 +226,7 @@ def test_sync_gana_lo_mas_nuevo_y_conserva_campos(api):
     assert api.call("POST", "/api/sync", {"wipe": True})[0] == 428  # sin confirmación no se borra nada
     assert api.call("GET", "/api/sync")[1]["projects"]
     status, data, _ = api.call("POST", "/api/sync", {"wipe": True}, headers={"X-Confirm-Wipe": "BORRAR-TODO"})
-    vacio = {"habits": [], "people": [], "expenses": [], "energy": [], "events": [], "lienzo": [], "finance": [], "favorites": [], "cierres": []}
+    vacio = {"habits": [], "people": [], "expenses": [], "energy": [], "events": [], "lienzo": [], "finance": [], "favorites": [], "cierres": [], "avisos": []}
     assert data.pop("wipedAt")
     assert data == {"projects": [], "inbox": [], "pensadero": [], "notas": [], "modulos": vacio,
                     "deleted": {"projects": [], "tasks": [], "pensadero": []}}
@@ -555,7 +555,7 @@ def test_modulos_ignora_lo_no_valido_y_separa_cuentas(api):
     basura = {"secretos": [{"id": "x", "updatedAt": T1}], "people": ["texto", {"sin": "id"}, {"id": "p1", "name": "Ana", "ownerId": 99, "_interno": 1}],
               "expenses": [{"id": "g1", "amount": 65, "note": "x", "extra": "x" * 50000}]}
     data = api.call("POST", "/api/sync", {"modulos": basura})[1]["modulos"]
-    assert set(data) == {"habits", "people", "expenses", "energy", "events", "lienzo", "finance", "favorites", "cierres"}
+    assert set(data) == {"habits", "people", "expenses", "energy", "events", "lienzo", "finance", "favorites", "cierres", "avisos"}
     assert data["expenses"] == [], "un documento enorme no se guarda"
     assert len(data["people"]) == 1 and "ownerId" not in data["people"][0] and "_interno" not in data["people"][0]
     assert data["people"][0]["updatedAt"], "sin fecha se le pone la del servidor"
@@ -588,7 +588,7 @@ def test_avisos_de_habitos_se_sustituyen_y_no_salen_si_ya_esta_hecho(api):
 
     # Vencido pero confirmado desde otro dispositivo: no se envía
     enviados = []
-    api.ctx.push.send_to_user = lambda uid, title, body, url=None, tag=None: enviados.append((title, url))
+    api.ctx.push.send_to_user = lambda uid, title, body, url=None, tag=None, **_: enviados.append((title, url))
     mark = {"2026-11-29": {"done": True, "at": "2026-11-29T09:00:00Z"}}
     api.call("POST", url, {"prefix": "habito:", "reminders": [aviso(0, now_ms - 1000)]})
     api.ctx.push.dispatch_due()
@@ -1163,7 +1163,7 @@ def test_avisos_de_pagos_no_salen_si_ya_se_pago_o_se_quito(api):
     at = int(time.time() * 1000) - 1000
     aviso = lambda tid: {"taskId": tid, "title": "Mañana toca pagar Luz", "body": "$450", "sendAt": at}  # noqa: E731
     enviados = []
-    api.ctx.push.send_to_user = lambda uid, title, body, url=None, tag=None: enviados.append((title, url))
+    api.ctx.push.send_to_user = lambda uid, title, body, url=None, tag=None, **_: enviados.append((title, url))
     luz = {"id": "luz", "tipo": "fijo", "note": "Luz", "amount": 450, "dia": 10, "auto": False, "avisoDias": 1, "updatedAt": T}
     api.call("POST", "/api/sync", {"modulos": {"finance": [luz]}})
     assert api.call("POST", url, {"prefix": "pago:", "reminders": [aviso("pago:luz:2026-12")]})[0] == 200
@@ -1235,7 +1235,7 @@ def test_notas_mixtas_orden_aviso_y_enlaces(api):
 
     # Avisos con prefijo «nota:»: no se envían si la nota cambió de hora, se archivó o se borró
     enviados = []
-    api.ctx.push.send_to_user = lambda uid, title, body, url=None, tag=None: enviados.append((title, url))
+    api.ctx.push.send_to_user = lambda uid, title, body, url=None, tag=None, **_: enviados.append((title, url))
     url = "/api/push/reminders/replace"
     ms = int(datetime(2026, 12, 20, 9, tzinfo=timezone.utc).timestamp() * 1000)
     ahora_ms = int(time.time() * 1000)

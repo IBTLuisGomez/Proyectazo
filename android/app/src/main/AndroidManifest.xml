@@ -62,6 +62,9 @@
             android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|smallestScreenSize|uiMode"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Botones «Hecho» y «+15 min» de los avisos -->
+        <receiver android:name=".AvisoAccionReceiver" android:exported="false" />
+
         <!-- Avisos: la alarma del próximo y volver a armarla tras reiniciar o cambiar la hora -->
         <receiver
             android:name=".AvisoReceiver"

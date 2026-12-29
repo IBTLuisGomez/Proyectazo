@@ -1442,6 +1442,19 @@
             </div>
             <p id="push-status" class="text-[11px] theme-text-muted" role="status" aria-live="polite"></p>
             <button type="button" id="push-exactas-btn" data-on-click='["abrirAjustesAlarmasNativas"]' class="hidden w-full py-2 rounded-xl border theme-border text-xs font-semibold">⏰ Avisos a la hora exacta (Alarmas y recordatorios)</button>
+            <label class="flex items-center gap-2 min-h-[44px] cursor-pointer">
+              <input type="checkbox" id="silencio-on" data-on-change='["setSilencio", "silencio", "$checked"]' class="w-5 h-5 rounded">
+              <span class="font-semibold">🌙 Silencio nocturno</span>
+            </label>
+            <div id="silencio-horas" class="hidden space-y-1.5">
+              <div class="flex items-center gap-2">
+                <label for="silencio-desde">De</label>
+                <input type="time" id="silencio-desde" data-on-change='["setSilencio", "desde", "$value"]' class="min-h-[44px] px-2 rounded-xl bg-transparent border theme-border text-sm">
+                <label for="silencio-hasta">a</label>
+                <input type="time" id="silencio-hasta" data-on-change='["setSilencio", "hasta", "$value"]' class="min-h-[44px] px-2 rounded-xl bg-transparent border theme-border text-sm">
+              </div>
+              <p class="text-xs theme-text-muted">Los avisos esperan a que termine. Siguen sonando la medicación, la agenda y el fin del foco. Un hábito con hora dentro del silencio puede quedarse sin aviso ese día.</p>
+            </div>
             <details id="push-proximos-box">
               <summary class="cursor-pointer font-semibold" data-on-click='["cargarProximosAvisos"]'>🗓️ Próximos avisos</summary>
               <ul id="push-proximos" class="mt-2 space-y-1.5" aria-live="polite"></ul>

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nexus-orb-v3.52';
+const CACHE_NAME = 'nexus-orb-v3.53';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -138,8 +138,41 @@ self.addEventListener('fetch', event => {
 
 // Soporte de Notificaciones del Sistema (PC y Móvil)
 // Al tocar un aviso se abre la vista que indica (p. ej. ./index.html#ahora), también si la app ya estaba abierta
+// «Hecho» y «+15 min»: se resuelven aquí, sin abrir la app. La clave vino cifrada en el propio aviso (server/push.py)
+async function resolverAviso(notificacion, boton) {
+  const { id, clave } = notificacion.data.accion;
+  try {
+    const res = await fetch(new URL('./api/push/accion', self.registration.scope), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, clave, accion: boton, tz: Intl.DateTimeFormat().resolvedOptions().timeZone })
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    // Con la app abierta en otra ventana, que se vea ya
+    const ventanas = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+    ventanas.forEach(v => v.postMessage({ tipo: 'aviso-resuelto' }));
+  } catch (e) {
+    // No se pierde: el aviso vuelve, sin sonar, y dice qué pasó
+    await self.registration.showNotification(notificacion.title, {
+      body: 'No se pudo guardar. Prueba otra vez con conexión o toca para abrir Nexus.',
+      icon: './assets/logo_icon_sin_bk.png', badge: './favicon.svg', tag: notificacion.tag || undefined, silent: true,
+      data: notificacion.data, actions: botonesDe(notificacion.data)
+    });
+  }
+}
+
+const BOTONES = { hecho: '✓ Hecho', mas15: '+15 min' };
+function botonesDe(data) {
+  const lista = data && data.accion && Array.isArray(data.accion.botones) ? data.accion.botones : [];
+  return lista.filter(b => BOTONES[b]).map(b => ({ action: b, title: BOTONES[b] }));
+}
+
 self.addEventListener('notificationclick', event => {
   event.notification.close();
+  if (BOTONES[event.action] && event.notification.data && event.notification.data.accion) {
+    event.waitUntil(resolverAviso(event.notification, event.action));
+    return;
+  }
   const targetUrl = (event.notification.data && event.notification.data.url) ? event.notification.data.url : './index.html';
   let destino = null;
   try {
@@ -178,7 +211,8 @@ self.addEventListener('push', event => {
           icon: './assets/logo_icon_sin_bk.png',
           badge: './favicon.svg',
           tag: data.tag || undefined, // el mismo aviso no se apila dos veces
-          data: data.data || { url: './index.html' }
+          data: data.data || { url: './index.html' },
+          actions: botonesDe(data.data)
         })
       );
     } catch (e) {

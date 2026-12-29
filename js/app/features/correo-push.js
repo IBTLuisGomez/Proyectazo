@@ -276,6 +276,7 @@ defineAppMethods({
 
   // Al arrancar: el botón dice la verdad sobre este dispositivo
   async revisarEstadoPush() {
+    this.pintarSilencio();
     // App de Android: los avisos los da el propio teléfono (js/app/features/avisos-nativos.js)
     if (this.pintarEstadoAvisosNativos && this.pintarEstadoAvisosNativos()) {
       this.programarAvisosNativos(true);
@@ -288,6 +289,37 @@ defineAppMethods({
     } catch (e) { /* sin service worker: el botón queda como «Avisarme» */ }
   },
 
+  // ---------------- Silencio nocturno ----------------
+  // Un documento de la cuenta (colección «avisos»): vale para todos los dispositivos. Apagado mientras no se elija.
+  ajustesAvisos() {
+    const d = this.modVivos('avisos').find(x => x.id === 'ajustes') || {};
+    const hora = (v, defecto) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || '')) ? v : defecto);
+    return { silencio: d.silencio === true, desde: hora(d.desde, '22:00'), hasta: hora(d.hasta, '08:00'), tz: d.tz || null };
+  },
+
+  setSilencio(clave, valor) {
+    const a = this.ajustesAvisos();
+    if (clave === 'silencio') a.silencio = valor === true || valor === 'true';
+    else if ((clave === 'desde' || clave === 'hasta') && /^\d{2}:\d{2}$/.test(String(valor || ''))) a[clave] = valor;
+    // El servidor necesita saber qué hora es para la persona
+    a.tz = Intl.DateTimeFormat().resolvedOptions().timeZone || a.tz;
+    this.modGuardar('avisos', { id: 'ajustes', ...a });
+    this.pintarSilencio();
+    if (this.backendAvailable) this.syncWithBackend(false);
+  },
+
+  pintarSilencio() {
+    const casilla = document.getElementById('silencio-on');
+    if (!casilla) return;
+    const a = this.ajustesAvisos();
+    casilla.checked = a.silencio;
+    document.getElementById('silencio-horas')?.classList.toggle('hidden', !a.silencio);
+    for (const k of ['desde', 'hasta']) {
+      const el = document.getElementById(`silencio-${k}`);
+      if (el && document.activeElement !== el) el.value = a[k];
+    }
+  },
+
   // Lista «Próximos avisos» en Ajustes: qué va a sonar y quitarlo con un toque
   async cargarProximosAvisos() {
     const ul = document.getElementById('push-proximos');
@@ -298,7 +330,7 @@ defineAppMethods({
       if (!res.ok) throw new Error(String(res.status));
       const avisos = await res.json();
       // Los de hábitos y agenda se recalculan solos: aquí solo los que pusiste a mano o con fecha
-      const propios = avisos.filter(a => !/^(habito|evento|persona):/.test(a.taskId || ''));
+      const propios = avisos.filter(a => !/^(habito|evento|persona|foco):/.test(a.taskId || ''));
       if (!propios.length) {
         ul.innerHTML = '<li class="theme-text-muted">No tienes avisos programados.</li>';
         return;

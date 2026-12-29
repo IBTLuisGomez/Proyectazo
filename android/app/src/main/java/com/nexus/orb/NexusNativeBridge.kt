@@ -187,7 +187,16 @@ class NexusNativeBridge(
         .put("permiso", AvisosNativos.notificacionesPermitidas(context))
         .put("exactas", AvisosNativos.exactasPermitidas(context))
         .put("pendientes", AvisosNativos.cuantos(context))
+        .put("pospuestos", AvisosNativos.pospuestos(context))
         .toString()
+
+    /** «+15 min» de algo que ya se hizo en la app o en otro dispositivo (lista JSON de ids). */
+    @JavascriptInterface
+    fun quitarPospuestos(idsJson: String) {
+        if (!permitido()) return
+        val ids = try { JSONArray(idsJson).let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } } catch (e: Exception) { emptySet() }
+        if (ids.isNotEmpty()) AvisosNativos.quitarPospuestos(context, ids)
+    }
 
     /** Pide el permiso de notificaciones (Android 13+) o abre sus ajustes si se negó. */
     @JavascriptInterface
