@@ -3,6 +3,9 @@
 - Lee el calendario principal de la cuenta (solo lectura: `calendar.events.readonly`).
 - Escribe solo en un calendario secundario «Nexus» que crea la propia app (`calendar.app.created`): los
   bloques de foco y lo que se apunta en la Agenda de Nexus. Nunca toca los eventos del usuario.
+- Trae a Soltar las tareas nuevas de la lista principal de Google Tasks (solo lectura: `tasks.readonly`),
+  que es donde guarda Gemini lo que se le dicta («agrega a mis tareas…»). Solo las creadas o cambiadas
+  después de conectar, para no llenar Soltar con lo antiguo.
 - El permiso (refresh token) se guarda por cuenta, cifrado con NEXUS_SECRET_KEY, en la tabla settings.
   El cliente nunca ve tokens ni habla con Google.
 
@@ -25,8 +28,11 @@ AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 API = "https://www.googleapis.com/calendar/v3"
+TASKS_API = "https://tasks.googleapis.com/tasks/v1"
 SCOPES = ("https://www.googleapis.com/auth/calendar.events.readonly",
-          "https://www.googleapis.com/auth/calendar.app.created")
+          "https://www.googleapis.com/auth/calendar.app.created",
+          "https://www.googleapis.com/auth/tasks.readonly")  # lo que se dicta a Gemini cae en Google Tasks
+TAREAS_MAX = 100  # por pasada
 STATE_TTL_S = 10 * 60
 DIAS_LECTURA = 90   # como el .ics (AgendaCore.VENTANA)
 MAX_EVENTOS = 300   # como AgendaCore
@@ -194,8 +200,9 @@ class GoogleCalendar:
             raise GoogleError("Google no aceptó la conexión. Prueba otra vez.")
         concedidos = set(str(tok.get("scope") or "").split())
         if not set(SCOPES) <= concedidos:
-            raise GoogleError("Hace falta marcar las dos casillas de permisos en Google.")
+            raise GoogleError("Hace falta marcar todas las casillas de permisos en Google.")
         self._set(user_id, "refresh", tok["refresh_token"], secreto=True)
+        self._set(user_id, "tareas_desde", _iso(datetime.now(timezone.utc)))
         with self._lock:
             self._accesos[user_id] = (tok.get("access_token"), self.reloj() + int(tok.get("expires_in") or 0) - 60)
         return redirect[: -len("/api/google/callback")]
@@ -230,8 +237,8 @@ class GoogleCalendar:
             self._accesos[user_id] = (tok["access_token"], self.reloj() + int(tok.get("expires_in") or 0) - 60)
         return tok["access_token"]
 
-    def _api(self, user_id, method, path, data=None, query=None):
-        url = API + path + ("?" + urllib.parse.urlencode(query) if query else "")
+    def _api(self, user_id, method, path, data=None, query=None, base=API):
+        url = base + path + ("?" + urllib.parse.urlencode(query) if query else "")
         status, body = self.http(method, url, data, {"Authorization": f"Bearer {self._token(user_id)}"})
         if status == 401:
             with self._lock:
@@ -340,3 +347,70 @@ class GoogleCalendar:
         return (previo.get("summary") or "") != cuerpo["summary"] or (previo.get("location") or "") != cuerpo["location"] \
             or norm(previo.get("start")) != norm(cuerpo["start"]) or norm(previo.get("end")) != norm(cuerpo["end"]) \
             or (previo.get("transparency") or "opaque") != cuerpo["transparency"]
+
+    # ---------------- Google Tasks → Soltar ----------------
+    def tareas_nuevas(self, user_id):
+        """Tareas pendientes de la lista principal creadas o cambiadas desde que se conectó, en formato
+        Pensadero ({id, content, source}). El id sale de la tarea: añadirlas dos veces no duplica."""
+        desde = self._get(user_id, "tareas_desde")
+        if not desde:
+            return []
+        status, body = self._api(user_id, "GET", "/lists/@default/tasks", query={
+            "showCompleted": "false", "showHidden": "false", "maxResults": str(TAREAS_MAX), "updatedMin": desde}, base=TASKS_API)
+        if status == 403:
+            raise GoogleError("Falta el permiso de Google Tasks. Vuelve a conectar Google.", reconectar=False)
+        if status != 200:
+            raise GoogleError("No pude leer Google Tasks. Se intentará más tarde.")
+        out = []
+        for t in body.get("items") or []:
+            titulo = str(t.get("title") or "").strip()
+            if not t.get("id") or not titulo or t.get("status") == "completed" or t.get("deleted"):
+                continue
+            texto = titulo
+            notas = str(t.get("notes") or "").strip()
+            if notas:
+                texto += "\n" + notas
+            dia = str(t.get("due") or "")[:10]  # Google Tasks solo guarda el día, sin hora
+            if len(dia) == 10:
+                texto += f" (para el {dia[8:10]}/{dia[5:7]})"
+            out.append({"id": "gt" + hashlib.sha1(str(t["id"]).encode()).hexdigest()[:16], "content": texto[:2000],
+                        "source": "google_tasks"})
+        return out
+
+    def usuarios_conectados(self):
+        return [int(r["key"].rsplit(".", 1)[1]) for r in self.db.query("SELECT key FROM settings WHERE key LIKE 'google.refresh.%'")]
+
+    def importar_tareas(self, user_id, store):
+        """Añade a Soltar las tareas nuevas de Google Tasks. Devuelve cuántas eran nuevas de verdad."""
+        nuevas = 0
+        for item in self.tareas_nuevas(user_id):
+            antes = store._item_row("pensadero", item["id"])
+            if antes is not None:
+                continue
+            try:
+                store.add_pensadero(user_id, item)
+            except Exception:  # la otra pasada (app abierta y servidor a la vez) la añadió justo antes
+                continue
+            nuevas += antes is None and store._item_row("pensadero", item["id"]) is not None
+        return nuevas
+
+    def start_scheduler(self, store, interval_s=300, initial_delay_s=60, log=print):
+        """Cada 5 min trae las tareas de Google de cada cuenta conectada, aunque la app esté cerrada."""
+        stop = threading.Event()
+
+        def loop():
+            if stop.wait(initial_delay_s):
+                return
+            while True:
+                for uid in self.usuarios_conectados():
+                    try:
+                        self.importar_tareas(uid, store)
+                    except GoogleError:
+                        pass  # se reintenta en la próxima pasada
+                    except Exception as e:
+                        log(f"[Google] Error trayendo tareas de la cuenta {uid}: {type(e).__name__}")
+                if stop.wait(interval_s):
+                    return
+
+        threading.Thread(target=loop, name="google-tasks", daemon=True).start()
+        return stop

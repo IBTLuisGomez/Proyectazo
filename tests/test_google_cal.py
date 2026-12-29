@@ -28,6 +28,8 @@ class FakeGoogle:
         self.llamadas = []
         self.nexus = {}       # eventos del calendario «Nexus»
         self.principal = []
+        self.tareas = []
+        self.tareas_query = None
         self.refresh_ok = True
         self.scope = SCOPE
 
@@ -40,6 +42,9 @@ class FakeGoogle:
             return (200, {"access_token": "at2", "expires_in": 3600}) if self.refresh_ok else (400, {"error": "invalid_grant"})
         if url == google_cal.REVOKE_URL:
             return 200, {}
+        if url.startswith(google_cal.TASKS_API):
+            self.tareas_query = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
+            return 200, {"items": self.tareas}
         path = urllib.parse.urlsplit(url).path.replace("/calendar/v3", "")
         if path == "/calendars/primary/events":
             return 200, {"items": self.principal}
@@ -106,13 +111,39 @@ def test_sin_configuracion_o_sin_https_no_conecta(tmp_path, g):
 
 def test_permisos_incompletos_o_denegados(g):
     g.fake.scope = google_cal.SCOPES[0]
-    with pytest.raises(GoogleError, match="dos casillas"):
+    with pytest.raises(GoogleError, match="todas las casillas"):
         conectar(g)
     assert not g.conectado(1)
     url = g.url_conectar(1, "https://nexus.example.com")
     state = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))["state"]
     with pytest.raises(GoogleError, match="permiso"):
         g.callback(state, "", "access_denied")
+
+
+def test_tareas_de_google_llegan_a_soltar_una_vez(tmp_path, g):
+    from server.store import Store
+    store = Store(g.db)
+    assert g.tareas_nuevas(1) == []  # sin conectar
+    conectar(g)
+    assert g.usuarios_conectados() == [1]
+    g.fake.tareas = [
+        {"id": "t1", "title": "Comprar pan", "status": "needsAction", "due": "2026-12-30T00:00:00.000Z"},
+        {"id": "t2", "title": "Llamar a Marta", "notes": "por lo del viernes", "status": "needsAction"},
+        {"id": "t3", "title": "Hecha", "status": "completed"},
+        {"id": "t4", "title": "  ", "status": "needsAction"},
+    ]
+    assert g.importar_tareas(1, store) == 2
+    assert g.fake.tareas_query["updatedMin"] == g.db.get_setting("google.tareas_desde.1"), "solo lo nuevo desde que se conectó"
+    assert g.fake.tareas_query["showCompleted"] == "false"
+    textos = sorted(p["content"] for p in store.list_pensadero(1))
+    assert textos == ["Comprar pan (para el 30/12)", "Llamar a Marta\npor lo del viernes"]
+    assert all(p["source"] == "google_tasks" for p in store.list_pensadero(1))
+    assert g.importar_tareas(1, store) == 0, "no se duplica"
+    # Borrada en Nexus: no vuelve
+    item = next(p for p in store.list_pensadero(1) if p["content"].startswith("Comprar"))
+    store.delete_pensadero(1, item["id"])
+    assert g.importar_tareas(1, store) == 0
+    assert len(store.list_pensadero(1)) == 1
 
 
 def test_leer_el_principal(g):
@@ -193,7 +224,10 @@ def test_rutas_google(api, monkeypatch):
     except urllib.error.HTTPError as e:
         assert e.code == 302 and e.headers["Location"].endswith("#google=error")
     assert api.call("GET", "/api/google/estado")[1]["conectado"]
-    assert api.call("POST", "/api/google/leer")[1]["eventos"] == []
+    fake.tareas = [{"id": "t9", "title": "Dictado a Gemini", "status": "needsAction"}]
+    leido = api.call("POST", "/api/google/leer")[1]
+    assert leido["eventos"] == [] and leido["tareas"] == 1
+    assert any(p["content"] == "Dictado a Gemini" for p in api.call("GET", "/api/sync")[1]["pensadero"])
     assert api.call("POST", "/api/google/espejo", {"eventos": "x"})[0] == 400
     ev = {"id": "e1", "title": "Foco", "start": "2030-01-01T10:00:00.000Z", "end": "2030-01-01T11:00:00.000Z"}
     monkeypatch.setattr(google_cal, "DIAS_LECTURA", 9999)

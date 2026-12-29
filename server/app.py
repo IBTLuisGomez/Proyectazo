@@ -625,7 +625,12 @@ def google_callback(h, query, **_):
 def google_leer(h, user, **_):
     if not h.ctx.google.conectado(user["id"]):
         return 204, None
-    return 200, h.ctx.google.leer(user["id"])
+    leido = h.ctx.google.leer(user["id"])
+    try:
+        leido["tareas"] = h.ctx.google.importar_tareas(user["id"], h.ctx.store)  # lo dictado a Gemini, a Soltar
+    except GoogleError:
+        leido["tareas"] = 0  # el calendario sí llegó: las tareas se reintentan en la próxima pasada
+    return 200, leido
 
 
 @route("POST", "/api/google/espejo")
@@ -922,6 +927,8 @@ def main():
     ctx = create_context_from_env()
     if ctx.push.enabled:
         ctx.push.start_scheduler()
+    if ctx.google.disponible:
+        ctx.google.start_scheduler(ctx.store)
     backups = backups_from_env(ctx.db)
     backups.start_scheduler()
     print(f"[Nexus] Copias de seguridad: {'diarias en ' + backups.directory if backups.enabled else 'desactivadas'}")
