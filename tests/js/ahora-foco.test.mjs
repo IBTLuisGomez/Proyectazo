@@ -17,7 +17,9 @@ const intervalos = [];
 const setInterval = fn => { intervalos.push(fn); return intervalos.length; };
 const clearInterval = () => {};
 const methods = {};
-for (const r of ['views/ahora-hoy', 'features/temporizador']) {
+// NexusAhora vive en ahora-hoy.js y la usan los demás (en el navegador es global)
+globalThis.NexusAhora = { EFFORT_MINUTES: { XS: 5, S: 15, M: 45, L: 90 } };
+for (const r of ['views/ahora-hoy', 'features/temporizador', 'features/modos-foco']) {
   const src = readFileSync(new URL(`../../js/app/${r}.js`, import.meta.url), 'utf8');
   new Function('defineAppMethods', 'html', 'raw', 'accion', 'PasosCore', 'document', 'localStorage', 'setInterval', 'clearInterval', 'setTimeout', 'window', 'navigator', src)(
     m => Object.assign(methods, m), html, raw, accion, PasosCore, document, localStorage, setInterval, clearInterval, () => 0, {}, {});
@@ -162,7 +164,7 @@ test('la vista Hoy escapa nombre, objetivo y pensamientos', () => {
   assert.ok(!/\$\{item\.content\}/.test(src));
 });
 
-test('el bloque guarda su proyecto: Zen, otra pantalla o recargar no lo cambian', () => {
+test('el bloque guarda su proyecto: otra pantalla o recargar no lo cambian', () => {
   const a = app({ projects: [{ id: 'p', name: 'P', status: 'activo', tasks: [{ id: 't', title: 'T', column: 'enfoco' }] }] });
   a._ahoraProjectId = 'p';
   a.startPauseTimer();
@@ -171,8 +173,6 @@ test('el bloque guarda su proyecto: Zen, otra pantalla o recargar no lo cambian'
   a.selectedKanbanProjectId = 'otro';
   assert.equal(a.getFocusProjectId(), 'p', 'los minutos van al proyecto del bloque');
   assert.equal(JSON.parse(store.get('nexus_temporizador')).projectId, 'p');
-  const src = readFileSync(new URL('../../js/app.js', import.meta.url), 'utf8');
-  assert.match(src, /closeZenMode\(\) \{[\s\S]{0,300}this\.zenProjectId = null/, 'cerrar Zen suelta su proyecto');
 });
 
 test('durante el foco la tarea queda fija y «Otra» elige por id sin volver atrás', () => {
@@ -194,7 +194,7 @@ test('cerrar sesión para el bloque y suelta la tarea; la fecha de «Cambiar tar
   const a = app({ projects: [{ id: 'p', name: 'P', status: 'activo', tasks: [{ id: 't', title: 'T', column: 'enfoco', dueAt: '2030-01-05T10:00:00' }] }] });
   a.formatDue = () => '5 ene';
   a.startPauseTimer();
-  a._ahoraTask = { id: 't', title: 'T' }; a.zenProjectId = 'p';
+  a._ahoraTask = { id: 't', title: 'T' };
   a.pararFocoAlCerrarSesion();
   assert.equal(a.timer.isRunning, false);
   assert.equal(a.getFocusProjectId(), null);
@@ -203,4 +203,92 @@ test('cerrar sesión para el bloque y suelta la tarea; la fecha de «Cambiar tar
   a.abrirElegirTareaAhora();
   assert.match(a.hojas['elegir-tarea-ahora'], /📅 5 ene/);
   assert.ok(!a.hojas['elegir-tarea-ahora'].includes('📅 hoy'));
+});
+
+// ---------------- Un solo camino para el foco ----------------
+const dosProyectos = () => ({ projects: [
+  { id: 'a', name: 'A', status: 'en_ejecucion', tasks: [{ id: 'a1', title: 'A uno', column: 'enfoco', effort: 'XS' }] },
+  { id: 'b', name: 'B', status: 'activo', nextAction: 'Llamar <al> banco', logs: [{ achievement: 'Envié el <formulario>' }],
+    tasks: [{ id: 'b1', title: 'B uno', column: 'proximo', effort: 'L' }, { id: 'b2', title: 'B dos', column: 'proximo' }] },
+  { id: 'c', name: 'C', status: 'activo', nextAction: 'Primer paso de C', tasks: [] }] });
+function conNavegacion(estado) {
+  const a = app(estado);
+  a.currentView = 'hoy';
+  a.navigate = v => { a.currentView = v; };
+  return a;
+}
+
+test('«Recordar dónde me quedé» abre Ahora con la tarea de ese proyecto y lo último que se logró', () => {
+  const a = conNavegacion(dosProyectos());
+  a.recordarDondeQuede('b');
+  assert.equal(a.currentView, 'ahora');
+  assert.equal(a.propuestaAhora().task.id, 'b1');
+  assert.equal(a.timer.isRunning, false, 'recordar no pone el reloj en marcha');
+  const c = { innerHTML: '' };
+  a.renderViewAhora(c);
+  assert.match(c.innerHTML, /Envié el &lt;formulario>|Envié el &lt;formulario&gt;/);
+  assert.match(c.innerHTML, /Dejaste anotado/);
+  assert.ok(!c.innerHTML.includes('<formulario>') && !c.innerHTML.includes('<al>'));
+  a.abrirEnAhora('a');
+  a.renderViewAhora(c);
+  assert.ok(!c.innerHTML.includes('Dejaste anotado'), 'solo sale cuando se pide');
+});
+
+test('un proyecto sin tareas abre Ahora con su siguiente paso, y «Listo» lo suelta', () => {
+  const a = conNavegacion(dosProyectos());
+  a.abrirEnAhora('c');
+  assert.equal(a.propuestaAhora().project.id, 'c');
+  assert.equal(a.propuestaAhora().task.title, 'Primer paso de C');
+  a.elegirTareaAhora(0);
+  assert.equal(a.propuestaAhora().project.id, 'c');
+  a.pulsarListoAhora('c', 'task-temp');
+  assert.equal(a.propuestaAhora().project.id, 'a');
+  a.abrirEnAhora('no-existe');
+  assert.equal(a.propuestaAhora().project.id, 'a');
+});
+
+test('Proyectos sugiere lo mismo que Ahora y empieza con el tiempo de la tarea', () => {
+  const a = conNavegacion(dosProyectos());
+  Object.assign(a, { daysSince: () => 0, getFreshness: () => ({ label: '' }), getMonthlyHeatmapHistory: () => [], getFocusMinutes: () => 0,
+    renderProyectosModo: () => '', renderDueTodayCard: () => '', renderStalledProjectsCard: () => '', renderQuickReviewPrompt: () => '',
+    renderProjectCard: () => '', renderProjectCardStitch: () => '', activeFilterEnergy: 'all' });
+  const c = { innerHTML: '' };
+  a.renderViewHoy(c);
+  assert.match(c.innerHTML, /A uno/);
+  assert.match(c.innerHTML, /Empezar · 5 min/);
+  a.nextAhoraCandidate();
+  a.renderViewHoy(c);
+  assert.match(c.innerHTML, /B uno/);
+  assert.match(c.innerHTML, /Empezar · 45 min/, 'una tarea de 90 min empieza por un bloque de 45');
+  a.empezarSugerencia('b', 'b2');
+  assert.equal(a.currentView, 'ahora');
+  assert.equal(a.propuestaAhora().task.id, 'b2');
+  assert.ok(a.timer.isRunning);
+  assert.equal(a.timer.durationMinutes, 15);
+  assert.equal(a.timer.projectId, 'b');
+  a.empezarSugerencia('b', 'b2');
+  assert.ok(a.timer.isRunning, 'volver a pulsar no pausa');
+});
+
+test('el reloj toma el tiempo de la tarea sin pisar lo que elegiste ni un bloque empezado', () => {
+  const a = app();
+  const corta = { id: 'x', effort: 'XS' }, normal = { id: 'y', effort: 'S' };
+  a.ajustarTiempoATarea(corta);
+  assert.equal(a.timer.secondsLeft, 300);
+  a._ahoraTask = corta;
+  a.setTimerDuration(25);
+  a.ajustarTiempoATarea(corta);
+  assert.equal(a.timer.durationMinutes, 25, 'tu elección vale para esa tarea');
+  assert.equal(a.minutosDelBloque(corta), 25);
+  a.ajustarTiempoATarea(normal);
+  assert.equal(a.timer.durationMinutes, 15, 'otra tarea, su tiempo');
+  a.timer.secondsLeft = 400;
+  a.ajustarTiempoATarea(corta);
+  assert.equal(a.timer.secondsLeft, 400, 'un bloque a medias no cambia');
+});
+
+test('ya no quedan las pantallas aparte de Zen ni de Despegue', () => {
+  const lee = r => readFileSync(new URL(`../../${r}`, import.meta.url), 'utf8');
+  assert.ok(!/zen-overlay|despegue-/.test(lee('index.html')));
+  assert.ok(!/openZenMode|closeZenMode|openDespegue/.test(lee('js/app.js') + lee('js/app/views/hacer.js') + lee('js/app/features/ia-nexus.js')));
 });

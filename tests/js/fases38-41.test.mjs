@@ -34,7 +34,7 @@ function app(state = {}) {
     saveState() {}, render() {}, showToast(m) { this.toasts.push(m); }, guardarNotas() {},
     abrirHoja(id, c) { this.hojas.push(String(c)); }, cerrarHoja() {},
     escapeHtml: s => String(s), uriArg: s => s, getEnergyToday: () => 'media', ordenarPorEnergia: x => x,
-    renderEstimacion: () => '', renderCabida: () => '', renderMedidorEnergia: () => '', renderCandidatoModulos: () => '', renderRutinasBar: () => '', renderQuickReviewPrompt: () => '', hechoDeHoy: () => ({ minutos: 0, hechas: [] })
+    ajustarTiempoATarea() {}, renderEstimacion: () => '', renderCabida: () => '', renderMedidorEnergia: () => '', renderCandidatoModulos: () => '', renderRutinasBar: () => '', renderQuickReviewPrompt: () => '', hechoDeHoy: () => ({ minutos: 0, hechas: [] })
   });
 }
 // Lo que se ve sin desplegar nada

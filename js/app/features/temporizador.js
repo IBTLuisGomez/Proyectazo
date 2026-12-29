@@ -16,6 +16,7 @@ defineAppMethods({
   // Elegir una duración siempre es un bloque de foco, aunque viniera de un descanso.
   setTimerDuration(minutes) {
     const min = Math.max(1, Math.min(180, Number(minutes) || 25));
+    this._duracionElegida = { taskId: this._ahoraTask ? this._ahoraTask.id : null };
     if (this.timer.modo === 'descanso') {
       this.timer.modo = 'foco';
       if (this.timer.isRunning) this.timer.segmentStart = Date.now();
@@ -28,9 +29,38 @@ defineAppMethods({
     if (this.currentView === 'ahora' && !this.timer.isRunning) this.render();
   },
 
-  // Textos de los botones del temporizador fuera de «Ahora» (cabecera y Zen antiguo)
+  // El bloque dura lo que la tarea: 5, 15 o, como mucho, 45 min (más largo, mejor en varios bloques)
+  minutosDeTarea(tarea) {
+    return Math.min(45, NexusAhora.EFFORT_MINUTES[tarea && tarea.effort] || 15);
+  },
+
+  // Lo que durará el bloque si se empieza ahora: lo que eligió la persona para esa tarea o el tiempo de la tarea
+  minutosDelBloque(tarea) {
+    const e = this._duracionElegida;
+    return e && tarea && e.taskId === tarea.id ? this.timer.durationMinutes : this.minutosDeTarea(tarea);
+  },
+
+  // Antes de empezar, el reloj propone el tiempo de la tarea. No toca un bloque empezado, un descanso
+  // ni la duración que la persona eligió para esa tarea.
+  ajustarTiempoATarea(tarea) {
+    const t = this.timer;
+    if (t.isRunning || t.modo === 'descanso' || t.focusedMs > 0 || t.secondsLeft !== t.durationMinutes * 60) return;
+    const id = tarea && tarea.id ? tarea.id : 'task-temp';
+    if (this._duracionElegida) {
+      if (!this._duracionElegida.taskId) this._duracionElegida.taskId = id;
+      if (this._duracionElegida.taskId === id) return;
+      this._duracionElegida = null;
+    }
+    const min = this.minutosDeTarea(tarea);
+    if (t.durationMinutes === min) return;
+    t.durationMinutes = min;
+    t.secondsLeft = min * 60;
+    this.updateTimerDisplay();
+  },
+
+  // Textos de los botones del temporizador fuera de «Ahora» (la barra de la cabecera)
   _rotularTemporizador(texto) {
-    ['timer-toggle-btn', 'zen-timer-btn', 'zen-view-toggle-label'].forEach(id => {
+    ['timer-toggle-btn', 'zen-view-toggle-label'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.textContent = texto;
     });
@@ -113,10 +143,8 @@ defineAppMethods({
     const timeStr = `${m}:${s}`;
     const headerEl = document.getElementById('header-timer-display');
     const barEl = document.getElementById('bar-timer-countdown');
-    const zenEl = document.getElementById('zen-timer-display');
     if (headerEl) headerEl.textContent = timeStr;
     if (barEl) barEl.textContent = timeStr;
-    if (zenEl) zenEl.textContent = timeStr;
     this.updateZenViewProgress();
   },
 
@@ -287,7 +315,7 @@ defineAppMethods({
     this._volverAFoco();
     if (typeof this.stopBrownNoise === 'function') this.stopBrownNoise();
     this._foco = null; this._ahoraTask = null; this._focoTarea = null;
-    this.zenProjectId = null; this._ahoraProjectId = null; this.ahoraOffset = 0;
+    this._ahoraProjectId = null; this.ahoraOffset = 0; this._ahoraRecordar = null; this._duracionElegida = null;
     this.ahoraTareaElegida = null; this._ahoraSaltadas = null;
     try { localStorage.removeItem('nexus_temporizador'); } catch (e) {}
     this._rotularTemporizador('Iniciar');
@@ -309,7 +337,7 @@ defineAppMethods({
   },
 
   proyectoActualDeFoco() {
-    return this.zenProjectId || (this.currentView === 'ahora' && this._ahoraProjectId) || this.selectedKanbanProjectId || null;
+    return (this.currentView === 'ahora' && this._ahoraProjectId) || this.selectedKanbanProjectId || null;
   },
 
   recordFocusSession(minutes) {

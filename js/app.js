@@ -946,7 +946,6 @@ class NexusHiveBrainApp {
         this.logout();
       }
       if (e.key === 'Escape') {
-        this.closeZenMode();
         this.closeAllModals();
         document.querySelectorAll('details.thought-more[open]').forEach(d => d.removeAttribute('open'));
       }
@@ -1017,10 +1016,9 @@ class NexusHiveBrainApp {
     }
 
     window.addEventListener('popstate', (e) => {
-      // If any modal or zen mode is open, close it first
+      // If any modal is open, close it first
       const openModal = document.querySelector('.fixed.inset-0:not(.hidden)');
       if (openModal && openModal.id !== 'confetti-canvas') {
-        this.closeZenMode();
         this.closeAllModals();
         return;
       }
@@ -2085,60 +2083,10 @@ class NexusHiveBrainApp {
   updateNoiseUI(playing) {
     const stateText = playing ? 'ON 🟢' : 'OFF';
     const barBtn = document.getElementById('bar-noise-state');
-    const zenBtn = document.getElementById('zen-noise-state');
     if (barBtn) {
       barBtn.textContent = stateText;
       barBtn.className = playing ? 'font-bold text-emerald-400' : 'font-bold text-slate-400';
     }
-    if (zenBtn) {
-      zenBtn.textContent = stateText;
-      zenBtn.className = playing ? 'font-bold text-emerald-400' : 'font-bold text-slate-400';
-    }
-    // Animated Frequency Wave bars in Stitch Zen view
-    const waveBars = document.getElementById('zen-wave-bars');
-    if (waveBars) {
-      waveBars.querySelectorAll('span').forEach(sp => {
-        if (playing) {
-          sp.classList.add('animate-pulse');
-          sp.classList.remove('opacity-30');
-        } else {
-          sp.classList.remove('animate-pulse');
-          sp.classList.add('opacity-30');
-        }
-      });
-    }
-  }
-
-  // --- MODO ZEN / HIPERFOCO ---
-  openZenMode(project, taskTitle) {
-    this.zenProjectId = project?.id || null;
-    const overlay = document.getElementById('zen-overlay');
-    document.getElementById('zen-project-tag').textContent = `${project.emoji || '🎯'} ${project.name}`;
-    document.getElementById('zen-task-title').textContent = taskTitle || project.nextAction || 'Enfoque en tarea';
-    overlay.classList.add('active');
-
-    // Sincronizar temporizador
-    this.updateTimerDisplay();
-    if (!this.timer.isRunning) {
-      this.startPauseTimer();
-    }
-  }
-
-  closeZenMode() {
-    const overlay = document.getElementById('zen-overlay');
-    if (overlay) overlay.classList.remove('active');
-    // Si no, todos los minutos de foco posteriores irían a este proyecto (el bloque ya guarda el suyo)
-    this.zenProjectId = null;
-    if (this.isNoisePlaying) {
-      this.toggleBrownNoise();
-    }
-  }
-
-  completeZenTask() {
-    const projectId = this.zenProjectId || this.getFocusProjectId();
-    this.closeZenMode();
-    this.triggerDopamineReward();
-    if (projectId) this.openCheckout(projectId);
   }
 
   // --- BACKEND SPRING BOOT SYNC ---

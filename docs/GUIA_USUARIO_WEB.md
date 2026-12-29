@@ -88,7 +88,7 @@ Accede desde el menú superior pulsando en **"📋 Kanban"**:
 - **Selector de Proyecto**: Cambia entre proyectos activos con su color maestro e indicador de frescura.
 - **Límite WIP Estricto (Máximo 3 en "⚡ En Foco")**: Si intentas arrastrar una cuarta tarea, el sistema emite una advertencia de saturación para proteger tu foco.
 - **Protocolo de Cierre (Checkout)**: Antes de abandonar tu jornada, abre el Checkout desde la cabecera para registrar qué lograste hoy y dejar definido tu próximo micro-paso de 15 minutos.
-- **Modo Zen Hiperfoco**: Oprime el botón Zen para ocultar toda la interfaz y ver únicamente la tarea en la que estás trabajando con un temporizador de sprint y ruido marrón.
+- **Foco en Ahora**: el botón «🎯 Ahora» de un proyecto abre Ahora con su tarea ya puesta y el tiempo de esa tarea. «🌱 Recordar dónde me quedé» hace lo mismo y añade lo último que lograste.
 
 ---
 

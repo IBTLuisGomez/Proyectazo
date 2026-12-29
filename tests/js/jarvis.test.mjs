@@ -123,7 +123,7 @@ test('el resumen del día escapa nombres y conserva el formato', () => {
   Object.assign(app, {
     dueItems: () => [{ title: 'Pagar <b>luz</b>' }],
     getEnergyToday: () => 'media',
-    ahoraCandidates: p => p.tasks,
+    propuestaAhora: ps => ({ project: ps[0], task: ps[0].tasks[0], pares: ps[0].tasks }),
     daysSince: () => 30
   });
   const out = String(app.buildBriefing());
