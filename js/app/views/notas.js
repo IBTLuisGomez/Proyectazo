@@ -222,7 +222,7 @@ defineAppMethods({
       <label class="relative z-10 flex items-start gap-2.5 py-1 cursor-pointer ${ordenando ? 'pointer-events-none' : ''}">
         <input type="checkbox" id="tc-${nota.id}-${item.id}" ${item.done ? raw('checked') : ''} class="mt-0.5 h-[18px] w-[18px] shrink-0 accent-cyan-500"
           data-on-change="${accion('marcarItemNota', nota.id, item.id, '$checked', 'tarjeta')}">
-        <span class="text-sm leading-snug break-words min-w-0 ${item.done ? 'line-through opacity-60' : ''}">${item.text}${this.iconoRefItem(item)}</span>
+        <span class="text-sm leading-snug break-words min-w-0 ${item.done ? 'line-through opacity-60' : ''}">${this.textoConEnlaces(item.text)}${this.iconoRefItem(item)}</span>
       </label>`);
     const resto = pendientes.length - MAX;
     const titulo = nota.title || (nota.kind === 'lista' ? 'Lista sin título' : '');
@@ -241,7 +241,7 @@ defineAppMethods({
           </h3>
           ${nota.pinned ? html`<span class="text-sm shrink-0" title="Fijada"><span aria-hidden="true">📌</span><span class="sr-only">Fijada</span></span>` : ''}
         </div>
-        ${nota.text ? html`<p class="mt-1 text-sm whitespace-pre-wrap break-words max-h-48 overflow-hidden">${nota.text}</p>` : ''}
+        ${nota.text ? html`<p class="mt-1 text-sm whitespace-pre-wrap break-words max-h-48 overflow-hidden">${this.textoConEnlaces(nota.text)}</p>` : ''}
         ${filas.length ? html`<div class="mt-2">${filas}</div>` : ''}
         ${resto > 0 ? html`<button type="button" data-on-click="${accion('abrirNota', nota.id)}" class="relative z-10 mt-1 min-h-[32px] text-xs text-slate-400 underline underline-offset-2 hover:text-slate-200">y ${resto} más… ver todos</button>` : ''}
         ${hechos.length ? html`<p class="mt-2 text-xs text-slate-400">✓ ${hechos.length} ${hechos.length === 1 ? 'completado' : 'completados'}</p>` : ''}
@@ -250,6 +250,13 @@ defineAppMethods({
         ${NotasCore.blocDe(nota) && !this.notasBloc ? html`<p class="mt-2 text-xs font-semibold text-slate-400 break-words">📒 ${NotasCore.blocDe(nota)}</p>` : ''}
         ${NotasCore.etiquetas(nota).length ? html`<p class="mt-2 text-xs text-slate-400 break-words">${NotasCore.etiquetas(nota).map(e => `#${e}`).join(' ')}</p>` : ''}
       </article>`;
+  },
+
+  // Los enlaces del texto se abren al tocarlos; quedan por encima del botón que cubre la tarjeta
+  textoConEnlaces(texto) {
+    if (this._notasOrdenando === true) return texto; // al ordenar, la tarjeta entera se arrastra
+    return NotasCore.trozosConEnlaces(texto).map(x => (x.url
+      ? html`<a href="${x.url}" target="_blank" rel="noopener noreferrer" class="relative z-10 underline underline-offset-2 text-cyan-400 break-all">${x.texto}</a>` : html`${x.texto}`));
   },
 
   // ---------------- Traer de Keep (Google Takeout) ----------------
@@ -1518,6 +1525,13 @@ defineAppMethods({
           chips.push(chip(`🗓️ ${this.textoFechaNota(ev.start)}`, 'irAEventoDesdeNota', ev.id));
         }
       }
+    }
+    // En el editor el texto se escribe, no se toca: sus enlaces salen aquí arriba
+    const urls = new Map([nota.text, ...NotasCore.itemsVivos(nota).map(i => i.text)]
+      .flatMap(t => NotasCore.trozosConEnlaces(t)).filter(x => x.url).map(x => [x.url, new URL(x.url).hostname.replace(/^www\./, '')]));
+    for (const [url, dominio] of [...urls].slice(0, 4)) {
+      chips.push(html`<a href="${url}" target="_blank" rel="noopener noreferrer" title="${url}"
+        class="min-h-[32px] px-2.5 inline-flex items-center rounded-full text-xs font-semibold border border-slate-500/30 hover:bg-slate-500/20 transition break-all">🔗 ${dominio}</a>`);
     }
     if (!chips.length) return '';
     return html`<div class="flex flex-wrap gap-1 pb-2" aria-label="Enlazado con esta nota">${chips.slice(0, 6)}</div>`;

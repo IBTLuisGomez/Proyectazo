@@ -42,7 +42,7 @@ defineAppMethods({
       // «En casa: lavar ropa» sin proyecto «casa»: se conserva el principio de la frase
       if (parsed.projectName && parsed.projectPrefix) parsed.text = `${parsed.projectPrefix} ${parsed.text}`;
 
-      const repeated = this.registerRepeatedThought(parsed.text);
+      const repeated = this.registerRepeatedThought(parsed.text, { avisar: !opts.silent && !multiple });
       if (repeated) {
         // Repetir algo ya apuntado con una hora nueva programa el aviso igualmente
         if (parsed.dueAt) {
@@ -106,12 +106,16 @@ defineAppMethods({
   },
 
   // Un pensamiento que ya estaba (sin resolver) no se duplica: cuenta las veces que vuelve.
-  registerRepeatedThought(text) {
+  registerRepeatedThought(text, { avisar = false } = {}) {
     const key = CapturaParser.normalize(text);
     const existing = (this.state.pensadero || []).find(p => !p.isResolved && !p.inBaul && CapturaParser.normalize(p.content) === key);
     if (!existing) return null;
     const ageMs = Date.now() - new Date(existing.lastSeenAt || existing.createdAt).getTime();
-    if (ageMs < 10 * 60 * 1000) return existing; // doble envío accidental: se ignora
+    if (ageMs < 10 * 60 * 1000) {
+      // Un doble toque (menos de 3 s) no dice nada: el aviso de «Soltado» sigue a la vista
+      if (avisar && ageMs > 3000) this.showToast(`💭 Ya lo tenías apuntado: «${String(existing.content).slice(0, 40)}»`);
+      return existing;
+    }
     existing.count = (existing.count || 1) + 1;
     existing.lastSeenAt = new Date().toISOString();
     this.state.pensadero = [existing, ...this.state.pensadero.filter(p => p !== existing)];

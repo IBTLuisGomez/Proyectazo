@@ -216,11 +216,12 @@ TOOLS = [
     },
     {
         "name": "crear_habito",
-        "description": "Añade un hábito diario. Solo si el contexto lista hábitos o dice que el módulo está encendido.",
+        "description": "Añade un hábito diario. Si pide que le recuerdes una medicina o pastilla cada día (\"recuérdame la pastilla a las 9\"), usa esta con medicacion=true: su aviso no muestra el nombre. Solo si el contexto lista hábitos o dice que el módulo está encendido.",
         "input_schema": _obj({
             "nombre": {"type": "string"},
             "hora": {"type": ["string", "null"], "description": "HH:MM para el aviso, o null."},
-        }, ["nombre", "hora"]),
+            "medicacion": {"type": "boolean", "description": "true si es una medicina; entonces hace falta la hora."},
+        }, ["nombre", "hora", "medicacion"]),
     },
     {
         "name": "anadir_persona",

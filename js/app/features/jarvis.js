@@ -343,13 +343,34 @@ defineAppMethods({
       }
       this.renderJarvisLog(html`<p class="text-xs text-amber-300">He hecho varias acciones seguidas y me paro aquí. ¿Sigo?</p>${this.jarvisPieTurno()}`);
     } catch (err) {
-      this.renderJarvisLog(html`<p class="text-xs text-rose-300">⚠️ ${err.message || 'Sin conexión con Nexus'}. Lo que escribiste no se ha perdido: está arriba.</p>${this.jarvisPieTurno()}`);
+      this.renderJarvisLog(html`<p class="text-xs text-rose-300">⚠️ ${err.message || 'Sin conexión con Nexus'}. Lo que escribiste está arriba.</p>
+        <button type="button" data-on-click="${accion('soltarLoDicho')}" class="min-h-[44px] px-4 rounded-xl bg-cyan-700/30 border border-cyan-600/40 text-white text-[12px] font-semibold hover:bg-cyan-700/50">💭 Guardarlo en Soltar</button>${this.jarvisPieTurno()}`);
+      this._jarvisSinGuardar = text;
     } finally {
       this._jarvisBusy = false;
       if (sendBtn) sendBtn.disabled = false;
       this.saveState();
       if (this.currentView) this.render();
     }
+  },
+
+  // Nexus falló (sin red, límite): lo dicho se guarda en Soltar con un toque, sin volver a escribirlo
+  soltarLoDicho() {
+    const text = this._jarvisSinGuardar;
+    if (!text) return;
+    this._jarvisSinGuardar = null;
+    const aviso = this.jarvisASoltar(text, 'jarvis');
+    if (this.currentView) this.render();
+    this.renderJarvisLog(html`<div class="text-[12px] text-emerald-300">✓ ${aviso}</div>${this.jarvisPieTurno()}`);
+  },
+
+  // Guarda un texto con el intérprete local y dice dónde quedó. Entiende "para <proyecto>: …", fechas y categorías
+  jarvisASoltar(text, source) {
+    const [r] = this.captureThought(text, { source, voiceRoute: true, silent: true }) || [];
+    if (r && r.kind === 'gasto') this._jarvisIr = { vista: 'mod-finanzas' };
+    return r && r.kind === 'task' ? `Tarea en ${r.projectName}: ${text}`
+      : r && r.kind === 'gasto' ? `Apuntado en Finanzas: ${text}`
+        : `Guardado en Soltar: ${text}`;
   },
 
   // Sin IA: el panel sigue abierto y dice dónde quedó lo dicho (antes se cerraba y parecía un fallo)
@@ -375,12 +396,7 @@ defineAppMethods({
     } else if ((aviso = this.jarvisDictadoLocal(text))) {
       this.saveState?.();
     } else {
-      // Intérprete local existente: entiende "para <proyecto>: …", fechas y categorías sin IA
-      const [r] = this.captureThought(text, { source: 'jarvis-local', voiceRoute: true, silent: true }) || [];
-      aviso = r && r.kind === 'task' ? `Tarea en ${r.projectName}: ${text}`
-        : r && r.kind === 'gasto' ? `Apuntado en Finanzas: ${text}`
-          : `Guardado en Soltar: ${text}`;
-      if (r && r.kind === 'gasto') this._jarvisIr = { vista: 'mod-finanzas' };
+      aviso = this.jarvisASoltar(text, 'jarvis-local');
     }
     if (this.currentView) this.render();
     this.renderJarvisLog(html`<div class="text-[12px] text-emerald-300">✓ ${aviso}</div>${this.jarvisPieTurno()}`);
@@ -1039,10 +1055,13 @@ defineAppMethods({
         case 'crear_habito': {
           if (!this.moduloActivo('habitos')) return fail('El módulo Hábitos está apagado. Se enciende en Repasar → Ajustes → Módulos.');
           if (HabitosCore.buscar(this.modVivos('habits'), input.nombre)?.name.toLowerCase() === str(input.nombre).toLowerCase()) return ok('Ese hábito ya existe.');
-          const habito = HabitosCore.crear({ name: str(input.nombre, 60), time: input.hora || '' });
+          const med = input.medicacion === true;
+          const habito = HabitosCore.crear({ name: str(input.nombre, 60), time: input.hora || '', med, emoji: med ? '💊' : undefined });
           if (!habito) return fail('Falta el nombre.');
+          if (med && !habito.time) return fail('Falta la hora de la medicación. Pregúntala.');
           this.modGuardar('habits', habito);
           if (this.programarAvisosHabitos) this.programarAvisosHabitos();
+          if (med) return ok(`Medicación añadida: ${habito.name}, aviso a las ${habito.time}. El aviso no muestra el nombre.`);
           return ok(`Hábito añadido: ${habito.name}${habito.time ? ` (aviso a las ${habito.time})` : ''}.`);
         }
         case 'anadir_persona': {

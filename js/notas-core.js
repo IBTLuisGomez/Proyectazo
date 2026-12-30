@@ -536,7 +536,27 @@ const NotasCore = (() => {
     return true;
   }
 
+  // Parte un texto en trozos { texto, url? }: solo http(s) y www., sin la puntuación del final de la frase
+  function trozosConEnlaces(texto) {
+    const t = String(texto || '');
+    const out = [];
+    let fin = 0;
+    for (const m of t.matchAll(/(?:https?:\/\/|\bwww\.)[^\s<>"'«»]+/gi)) {
+      let v = m[0].replace(/[.,;:!?…*_]+$/, '');
+      while (/[)\]]$/.test(v) && v.split(v.endsWith(')') ? '(' : '[').length < v.split(v.at(-1)).length) v = v.slice(0, -1).replace(/[.,;:!?…]+$/, '');
+      let url;
+      try { url = new URL(/^www\./i.test(v) ? `https://${v}` : v); } catch (e) { continue; }
+      if (!url.hostname.includes('.') && url.hostname !== 'localhost') continue;
+      if (m.index > fin) out.push({ texto: t.slice(fin, m.index) });
+      out.push({ texto: v, url: url.href });
+      fin = m.index + v.length;
+    }
+    if (fin < t.length) out.push({ texto: t.slice(fin) });
+    return out;
+  }
+
   return {
+    trozosConEnlaces,
     COLORES, COLORES_SELECTOR, colorValido, rgbDe, hexDe, MAX_ITEMS, DIAS_MARCA, DIAS_PAPELERA, podarItems, estaLlena,
     aPapelera, sacarDePapelera, borrarDeVerdad, enPapelera, papelera, diasEnPapelera, vaciarCaducadas,
     moverItem, moverItemUnPuesto, duplicar, marcarBorrado, desmarcarTodo, insertarItemDespues, tiempo, uid, crear, crearItem, mezclar, mezclarListas, itemsVivos, pendientes, hechos,
