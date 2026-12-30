@@ -22,11 +22,6 @@ const COLUMNAS_TAREA = [
 ];
 
 defineAppMethods({
-  // Modo Zen del proyecto (lo usan otras vistas)
-  openZenModeForProject(projectId, taskTitle) {
-    this.openZenMode(this.state.projects.find(p => p.id === projectId), taskTitle);
-  },
-
   // Color de proyecto válido para meterlo en un atributo style (evita inyectar CSS/HTML)
   colorSeguro(color, porDefecto = '#10b981') {
     return typeof color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(color.trim()) ? color.trim() : porDefecto;
@@ -569,7 +564,7 @@ defineAppMethods({
             <summary class="min-h-[40px] px-3 flex items-center rounded-xl theme-card-subtle border theme-border font-semibold text-xs select-none" title="Más herramientas">⋯ Más</summary>
             <div class="absolute right-0 z-30 mt-2 p-2 w-64 rounded-2xl theme-card border theme-border shadow-xl flex flex-col gap-1.5">
               <button data-on-click="${accion('openDeconstructModal', project.id)}" class="w-full text-left min-h-[40px] px-3 rounded-xl theme-card-subtle border theme-border text-xs font-semibold" title="Partir una meta en micro-pasos de 15 minutos">🪄 Partir una meta en pasos</button>
-              ${!quieto ? `<button data-on-click="${accion('openDespegue', project.id)}" class="w-full text-left min-h-[40px] px-3 rounded-xl theme-card-subtle border theme-border text-xs font-semibold">🌱 Recordar dónde me quedé</button>` : ''}
+              ${!quieto ? `<button data-on-click="${accion('recordarDondeQuede', project.id)}" class="w-full text-left min-h-[40px] px-3 rounded-xl theme-card-subtle border theme-border text-xs font-semibold">🌱 Recordar dónde me quedé</button>` : ''}
               <button data-on-click="${accion('toggleIcebox')}" aria-pressed="${!!this.showIcebox}" class="w-full text-left min-h-[40px] px-3 rounded-xl theme-card-subtle border theme-border text-xs font-semibold">❄️ ${this.showIcebox ? 'Ocultar' : 'Ver'} «Más tarde» (${iceboxCount})</button>
               <button data-on-click="${accion('openNexusInContext', project.id)}" class="w-full text-left min-h-[40px] px-3 rounded-xl theme-card-subtle border theme-border text-xs font-semibold">🎙️ Capturar para este proyecto</button>
             </div>
@@ -610,14 +605,6 @@ defineAppMethods({
   toggleIcebox() {
     this.showIcebox = !this.showIcebox;
     this.render();
-  },
-
-  // Lo usan Ahora y otras vistas: abre el modo Zen con una tarea
-  launchZenForTask(projectId, taskId, taskTitle) {
-    this.selectedKanbanProjectId = projectId;
-    const decoded = decodeURIComponent(taskTitle || '');
-    this.currentOneThingTask = { projectId, taskId, title: decoded };
-    this.navigate('zen');
   },
 
   // Tarjeta del tablero. Las acciones se ven siempre en pantallas táctiles (ver .kanban-acciones en tema-claro.css)

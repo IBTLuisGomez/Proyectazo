@@ -1,64 +1,40 @@
 'use strict';
-// Modos de foco: Despegue (restaurar contexto) y Modo Una Sola Cosa.
+// Modos de foco: abrir Ahora con un proyecto y Modo Una Sola Cosa.
 // Métodos de NexusHiveBrainApp (la clase base está en js/app.js).
 
 defineAppMethods({
 
   // ==========================================
-  // CHECKPOINT COGNITIVO: EL DESPEGUE (CONTEXT RESTORATION)
+  // UN SOLO CAMINO PARA EL FOCO: AHORA
   // ==========================================
-  openDespegue(projectId) {
-    const p = this.state.projects.find(x => x.id === projectId);
+  // Abre Ahora con la tarea que toca en ese proyecto (o la indicada). Sin tareas, con su siguiente paso anotado.
+  // recordar: añade una línea con lo último que se logró. empezar: pone el reloj en marcha.
+  abrirEnAhora(projectId, { taskId = null, recordar = false, empezar = false } = {}) {
+    const p = (this.state.projects || []).find(x => x.id === projectId && !x.inBaul);
     if (!p) return;
-
+    const candidatas = this.ordenarPorEnergia(this.ahoraCandidates(p, this.getEnergyToday()));
+    const tarea = candidatas.find(t => t.id === taskId) || candidatas[0] || null;
     this.selectedKanbanProjectId = p.id;
-
-    const emojiEl = document.getElementById('despegue-project-emoji');
-    const nameEl = document.getElementById('despegue-project-name');
-    const objEl = document.getElementById('despegue-project-obj');
-    const lastAchEl = document.getElementById('despegue-last-achievement');
-    const nextStepEl = document.getElementById('despegue-next-step');
-
-    if (emojiEl) emojiEl.textContent = p.emoji || '⚡';
-    if (nameEl) nameEl.textContent = p.name;
-    if (objEl) objEl.textContent = p.objective || 'Sin objetivo registrado.';
-
-    const latestLog = (p.logs && p.logs.length > 0) ? p.logs[0] : null;
-    if (lastAchEl) {
-      lastAchEl.textContent = latestLog ? latestLog.achievement : 'Comenzando una nueva fase de avance tangible sin sobrecarga mental.';
-    }
-
-    if (nextStepEl) {
-      nextStepEl.textContent = p.nextAction || 'Abrir el tablero y elegir una sola micro-tarea de 5 minutos.';
-    }
-
-    const overlay = document.getElementById('despegue-overlay');
-    if (overlay) overlay.classList.remove('hidden');
-  },
-
-  closeDespegue() {
-    const overlay = document.getElementById('despegue-overlay');
-    if (overlay) overlay.classList.add('hidden');
-  },
-
-  acceptDespegueAndStart() {
-    const p = this.state.projects.find(x => x.id === this.selectedKanbanProjectId);
-    this.closeDespegue();
-    if (p) {
-      this.openZenMode(p, p.nextAction);
+    this._ahoraProjectId = p.id;
+    this.ahoraTareaElegida = { projectId: p.id, taskId: tarea ? tarea.id : null };
+    this.ahoraOffset = 0;
+    this._ahoraRecordar = recordar ? p.id : null;
+    this.navigate('ahora');
+    if (empezar && !this.timer.isRunning) {
+      if (this.timer.modo === 'descanso') this._volverAFoco(); // un descanso en pausa no es el bloque que se pide
+      this.ajustarTiempoATarea(tarea);
+      this.startPauseTimer();
     }
   },
 
-  acceptDespegueShowKanban() {
-    this.closeDespegue();
-    this.navigate('kanban');
+  // «Recordar dónde me quedé» del tablero
+  recordarDondeQuede(projectId) {
+    this.abrirEnAhora(projectId, { recordar: true });
   },
 
-  skipDespegueWithoutGuilt() {
-    this.closeDespegue();
-    if (this.selectedKanbanProjectId) {
-      this.skipProjectWithoutGuilt(this.selectedKanbanProjectId);
-    }
+  // Botón de la «Sugerencia del día»: la misma tarea que propone Ahora, con el reloj en marcha
+  empezarSugerencia(projectId, taskId) {
+    this.abrirEnAhora(projectId, { taskId, empezar: true });
   },
 
   // ==========================================

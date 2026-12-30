@@ -436,11 +436,6 @@
     .drag-over { border-color: #10b981 !important; background-color: rgba(16, 185, 129, 0.12) !important; }
     .card-dragging { opacity: 0.35; transform: scale(0.97); }
 
-    /* Modo Zen Fullscreen */
-    #zen-overlay.active {
-      display: flex !important;
-    }
-
     /* Pensadero Esfera y Humo Mágico (Harry Potter) */
     .pensadero-basin {
       position: relative;
@@ -486,7 +481,6 @@
 
     /* Overlays de Filtro y Checkpoint Cognitivo */
     #onething-overlay.active,
-    #despegue-overlay.active,
     #deepwork-modal.active {
       display: flex !important;
     }
@@ -673,49 +667,6 @@
     </div>
   </div>
 
-  <!-- ================= MODO ZEN / HIPERFOCO (PANTALLA LIMPIA) ================= -->
-  <div id="zen-overlay" class="hidden fixed inset-0 z-50 backdrop-blur-xl flex flex-col items-center justify-center p-6 text-center transition-all bg-black/80">
-    <div class="max-w-xl w-full theme-card border rounded-3xl p-8 shadow-2xl relative fade-enter text-left">
-      <div class="flex items-center justify-between mb-6 pb-4 border-b theme-border">
-        <div class="flex items-center gap-2">
-          <span class="text-xs font-mono font-bold uppercase tracking-wider text-emerald-400 bg-emerald-500/20 px-2.5 py-1 rounded-full border border-emerald-500/30">
-            🎯 Modo Zen Hiperfoco
-          </span>
-          <span class="text-xs theme-text-muted">Sin distracciones ni listas</span>
-        </div>
-        <button data-on-click='["closeZenMode"]' class="px-3 py-1 rounded-xl theme-card-subtle theme-text-muted hover:text-white text-xs font-semibold">
-          Salir (Esc) ✕
-        </button>
-      </div>
-
-      <div class="mb-6">
-        <span id="zen-project-tag" class="text-xs font-bold text-emerald-400 block mb-1">Proyecto</span>
-        <h2 id="zen-task-title" class="text-2xl sm:text-3xl font-display font-extrabold leading-snug">
-          Acción en curso...
-        </h2>
-      </div>
-
-      <!-- Temporizador Zen Grande -->
-      <div class="p-6 rounded-2xl theme-card-subtle border theme-border text-center mb-6">
-        <span id="zen-timer-display" class="text-5xl sm:text-6xl font-mono font-extrabold text-emerald-400 block tracking-tight">25:00</span>
-        <div class="flex items-center justify-center gap-3 mt-4">
-          <button data-on-click='["startPauseTimer"]' id="zen-timer-btn" class="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm shadow-lg shadow-emerald-500/25 active:scale-95 transition">
-            Pausar
-          </button>
-          <button data-on-click='["toggleBrownNoise"]' id="zen-noise-btn" class="px-4 py-2.5 rounded-xl theme-card border theme-border text-xs font-semibold flex items-center gap-1.5 hover:brightness-110">
-            <span>🎧</span> Ruido Marrón Focus: <span id="zen-noise-state">OFF</span>
-          </button>
-        </div>
-      </div>
-
-      <div class="flex items-center justify-end gap-3">
-        <button data-on-click='["completeZenTask"]' class="px-6 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs shadow-lg shadow-brand-500/20 active:scale-95 transition">
-          ✓ Marcar Victoria & Cerrar
-        </button>
-      </div>
-    </div>
-  </div>
-
   <!-- ================= MODO "ONE THING" (FILTRO DE RUIDO TOTAL) ================= -->
   <div id="onething-overlay" class="keep-dark hidden fixed inset-0 z-50 bg-[#080c14] flex flex-col items-center justify-center p-6 text-center transition-all">
     <div class="max-w-xl w-full p-8 rounded-3xl bg-slate-900/90 border border-slate-700/60 shadow-2xl relative fade-enter text-left">
@@ -773,69 +724,6 @@
           </button>
           <button data-on-click='["completeOneThing"]' class="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shadow-lg shadow-emerald-500/25 active:scale-95 transition">
             ✓ Hecha (Victoria)
-          </button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- ================= PANTALLA DE DESPEGUE (CONTEXT RESTORATION) ================= -->
-  <div id="despegue-overlay" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
-    <div class="theme-card border rounded-3xl max-w-lg w-full p-7 shadow-2xl relative fade-enter text-left">
-      <div class="flex items-center justify-between mb-4 pb-3 border-b theme-border">
-        <div class="flex items-center gap-2">
-          <span class="text-xs font-mono font-bold uppercase tracking-wider text-emerald-400 bg-emerald-500/20 px-2.5 py-1 rounded-full border border-emerald-500/30">
-            🚀 El Despegue
-          </span>
-          <span class="text-xs theme-text-muted">Restauración de Contexto sin Parálisis</span>
-        </div>
-        <button data-on-click='["closeDespegue"]' class="w-8 h-8 rounded-full theme-card-subtle theme-text-muted hover:text-white flex items-center justify-center text-sm">✕</button>
-      </div>
-
-      <div class="flex items-start gap-3.5 mb-5">
-        <span id="despegue-project-emoji" class="text-3xl p-3 rounded-2xl theme-card-subtle border theme-border">⚡</span>
-        <div>
-          <h2 id="despegue-project-name" class="text-xl sm:text-2xl font-display font-extrabold tracking-tight">Nombre Proyecto</h2>
-          <p id="despegue-project-obj" class="text-xs theme-text-muted mt-0.5">Objetivo del proyecto</p>
-        </div>
-      </div>
-
-      <!-- 1. ¿Qué fue lo último que lograste? -->
-      <div class="p-4 rounded-2xl theme-card-subtle border theme-border mb-3.5">
-        <span class="text-[10px] font-mono uppercase tracking-wider font-bold text-slate-400 block mb-1">
-          🏆 1. ¿Qué fue lo último que lograste?
-        </span>
-        <p id="despegue-last-achievement" class="text-sm font-semibold text-slate-200 leading-relaxed">
-          Cargando último avance...
-        </p>
-      </div>
-
-      <!-- 2. El Hilo de Ariadna (Próximo micro-paso) -->
-      <div class="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 mb-6">
-        <div class="flex items-center justify-between mb-1">
-          <span class="text-[10px] font-mono uppercase tracking-wider font-bold text-emerald-400 flex items-center gap-1.5">
-            <span>🧵</span> 2. El Hilo de Ariadna (Micro-paso Inmediato)
-          </span>
-          <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">≤15 min</span>
-        </div>
-        <p id="despegue-next-step" class="text-base sm:text-lg font-bold text-white leading-snug">
-          Cargando siguiente micro-paso...
-        </p>
-        <p class="text-[11px] text-emerald-300/80 mt-1">Tu yo del pasado te dejó este hilo para arrancar sin pensar ni abrumarte.</p>
-      </div>
-
-      <!-- Acciones de Entrada -->
-      <div class="space-y-2.5">
-        <button data-on-click='["acceptDespegueAndStart"]' class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-display font-extrabold text-sm shadow-xl shadow-emerald-500/25 active:scale-95 transition flex items-center justify-center gap-2">
-          <span>🚀</span> ¡Jalar el Hilo y Empezar en Modo Zen!
-        </button>
-
-        <div class="flex items-center gap-2">
-          <button data-on-click='["acceptDespegueShowKanban"]' class="flex-1 py-2.5 rounded-xl theme-card-subtle border theme-border font-semibold text-xs hover:brightness-110 transition">
-            📋 Desplegar Tablero Completo
-          </button>
-          <button data-on-click='["skipDespegueWithoutGuilt"]' class="px-4 py-2.5 rounded-xl theme-card-subtle border theme-border text-xs font-semibold theme-text-muted hover:text-white transition">
-            ⏳ Saltar sin culpa
           </button>
         </div>
       </div>

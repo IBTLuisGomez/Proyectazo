@@ -19,12 +19,6 @@ defineAppMethods({
       .map(x => x.t);
   },
 
-  // Botón "Zen" del proyecto héroe: busca el proyecto por id y abre el modo Zen
-  abrirZenProyecto(projectId, taskTitle) {
-    const project = (this.state.projects || []).find(p => p.id === projectId);
-    if (project) this.openZenMode(project, taskTitle);
-  },
-
   getEnergyToday() {
     // Primero la sincronizada (js/app/features/energia.js): gana lo último dicho en cualquier dispositivo
     const guardada = this.energiaGuardadaHoy();
@@ -56,8 +50,12 @@ defineAppMethods({
     if (!project) return { project: null, task: null, energy, candidates: [], pares: [] };
     const pares = this.paresAhora(delContexto, project, energy);
     const offset = pares.length ? (this.ahoraOffset || 0) % pares.length : 0;
-    const par = pares[offset] || { project, task: { id: 'task-temp', title: project.nextAction || 'Avanzar en el micro-paso de 15 minutos', notes: '' } };
+    const par = pares[offset] || { project, task: this.pasoSinTarea(project) };
     return { project: par.project, task: par.task, energy, candidates: pares.map(x => x.task), pares };
+  },
+
+  pasoSinTarea(project) {
+    return { id: 'task-temp', title: project.nextAction || 'Avanzar en el micro-paso de 15 minutos', notes: '' };
   },
 
   // Lista ordenada de { project, task } para «Ahora», sin repetir tareas
@@ -72,7 +70,9 @@ defineAppMethods({
     if (elegida) {
       const p = (this.state.projects || []).find(x => x.id === elegida.projectId && !x.inBaul);
       const t = (p?.tasks || []).find(x => x.id === elegida.taskId);
-      if (t && t.column !== 'victorias') meter(p, t);
+      // Proyecto elegido sin tareas pendientes: vale su siguiente paso anotado
+      if (p && !elegida.taskId) meter(p, this.pasoSinTarea(p));
+      else if (t && t.column !== 'victorias') meter(p, t);
       else this.ahoraTareaElegida = null;
     }
     // 1. Lo que vence hoy (o quedó de antes), de cualquier proyecto del contexto
@@ -122,7 +122,7 @@ defineAppMethods({
   elegirTareaAhora(i) {
     // La elegida en la hoja pasa a ser la primera (manda sobre la de «Empezar»)
     const par = ((this.propuestaAhora() || {}).pares || [])[Number(i) || 0];
-    this.ahoraTareaElegida = par && par.task && par.task.id !== 'task-temp' ? { projectId: par.project.id, taskId: par.task.id } : null;
+    this.ahoraTareaElegida = par && par.task ? { projectId: par.project.id, taskId: par.task.id === 'task-temp' ? null : par.task.id } : null;
     this.ahoraOffset = this.ahoraTareaElegida ? 0 : Number(i) || 0;
     this.cerrarHoja('elegir-tarea-ahora');
     this.render();
@@ -182,6 +182,7 @@ defineAppMethods({
   // Anti-parálisis: 2 minutos con la tarea propuesta. Empezar es lo difícil; seguir suele venir solo.
   startTinyStep() {
     this.setTimerDuration(2); // con el temporizador en marcha también reprograma el final
+    this._duracionElegida = null; // son solo para arrancar: el bloque siguiente vuelve al tiempo de la tarea
     if (!this.timer.isRunning) this.startPauseTimer();
     if (this.currentView === 'ahora') this.render();
     this.showToast('🤏 Solo 2 minutos. Si al acabar quieres seguir, sigue; si no, ya has empezado.');
@@ -227,6 +228,7 @@ defineAppMethods({
       this.ahoraTareaElegida = { projectId: activeProject.id, taskId: activeTask.id };
       this.ahoraOffset = 0;
     }
+    this.ajustarTiempoATarea(activeTask);
     const energyBtn = (key, label) => `<button type="button" data-on-click="${accion('setEnergyToday', key)}" aria-pressed="${energy === key}"
       class="min-h-[44px] px-3 rounded-full text-xs font-semibold border transition ${energy === key ? 'bg-cyan-500/15 border-cyan-500/50 text-cyan-200' : 'theme-border theme-text-muted hover:brightness-125'}">${label}</button>`;
     const duracionBtn = min => `<button type="button" data-on-click="${accion('setTimerDuration', min)}" aria-pressed="${this.timer.durationMinutes === min}"
@@ -262,6 +264,7 @@ defineAppMethods({
               ${this.escapeHtml(activeTask.title)}
             </h1>
             ${this.renderEstimacion(activeTask)}
+            ${corriendo ? '' : this.renderDondeQuede(activeProject)}
             ${corriendo ? '' : this.renderCabida(activeTask)}
             ${activeTask.id !== 'task-temp' && (activeTask.steps || []).length ? this.renderPasosResumen(activeProject.id, activeTask, 'hero') : ''}
             ${!corriendo && activeTask.id !== 'task-temp' && !(activeTask.steps || []).length ? `<button type="button" data-on-click="${accion('breakTaskIntoSteps', activeProject.id, activeTask.id)}" class="mt-2 min-h-[36px] text-xs theme-text-muted hover:text-cyan-300 underline">🪜 ¿Se ve grande? Pártela en pasos pequeños</button>` : ''}
@@ -313,7 +316,7 @@ defineAppMethods({
           <div class="flex flex-wrap items-center justify-center gap-2.5 mt-3 px-2">
             <button type="button" data-on-click="${accion('startPauseTimer')}" class="min-h-[48px] flex items-center gap-2 px-7 rounded-full ${corriendo ? 'bg-amber-500 hover:bg-amber-400 text-slate-950' : 'bg-emerald-600 hover:bg-emerald-500 text-white'} font-display font-bold text-sm shadow-md active:scale-95 transition" id="zen-view-toggle-btn">
               <span aria-hidden="true">${corriendo ? '⏸️' : '▶️'}</span>
-              <span id="zen-view-toggle-label">${corriendo ? 'Pausar' : (this.timer.secondsLeft < (this.timer.durationMinutes || 25) * 60 ? 'Continuar' : 'Empezar')}</span>
+              <span id="zen-view-toggle-label">${corriendo ? 'Pausar' : (this.timer.secondsLeft < (this.timer.durationMinutes || 25) * 60 ? 'Continuar' : `Empezar · ${this.timer.durationMinutes || 25} min`)}</span>
             </button>
             ${corriendo && !esDescanso ? `<button type="button" data-on-click="${accion('toggleThoughtDrain')}" class="min-h-[48px] px-4 rounded-full theme-card-subtle border theme-border text-xs font-semibold">💡 Soltar algo</button>` : ''}
           </div>
@@ -497,6 +500,7 @@ defineAppMethods({
     this.cerrarBloqueDeFoco();
     const found = taskId && taskId !== 'task-temp' ? this._tareaPorId(projectId, taskId) : null;
     if (!found) {
+      this.ahoraTareaElegida = null;
       this.completeSprintAndRegisterVictory(projectId, taskId, '');
       return;
     }
@@ -545,6 +549,20 @@ defineAppMethods({
     setTimeout(() => this.openCheckout(projectId), 400);
   },
 
+  // «Recordar dónde me quedé»: lo último que se logró y lo que se dejó anotado, sin salir de Ahora
+  renderDondeQuede(project) {
+    if (!project || this._ahoraRecordar !== project.id) return '';
+    const ultimo = (project.logs || [])[0];
+    const logro = ultimo && ultimo.achievement ? String(ultimo.achievement) : '';
+    const nota = project.nextAction ? String(project.nextAction) : '';
+    if (!logro && !nota) return String(html`<p class="text-xs theme-text-muted mt-2">🌱 Aún no hay nada anotado aquí. Empieza por este paso.</p>`);
+    return String(html`
+      <div class="mt-2 px-3 py-2 rounded-xl theme-card-subtle border theme-border text-xs text-left space-y-1 max-w-md">
+        ${logro ? html`<p>🌱 <strong>Lo último que lograste:</strong> ${logro}</p>` : ''}
+        ${nota ? html`<p>🧵 <strong>Dejaste anotado:</strong> ${nota}</p>` : ''}
+      </div>`);
+  },
+
   // Una línea en positivo bajo la tarea: lo hecho hoy. Si aún no hay nada, no se pinta.
   renderHechoHoy() {
     const h = this.hechoDeHoy();
@@ -580,8 +598,10 @@ defineAppMethods({
     const filteredEjecucion = enEjecucionProjects.filter(filterFn);
     const filteredActivos = activeProjects.filter(filterFn);
 
-    const sortedByColdest = [...enEjecucionProjects, ...activeProjects].sort((a, b) => this.daysSince(b.lastActivity) - this.daysSince(a.lastActivity));
-    const heroProject = sortedByColdest[0] || null;
+    // La misma propuesta que Ahora: una sola respuesta a «¿por dónde empiezo?»
+    const sugerencia = this.propuestaAhora(allProjects);
+    const heroProject = sugerencia && sugerencia.project;
+    const heroTask = sugerencia && sugerencia.task;
 
     // Lo hecho esta semana (últimos 7 días). Solo se cuenta lo hecho: nada de huecos ni rachas que romper.
     const avancesSemana = this.getMonthlyHeatmapHistory(7).reduce((sum, d) => sum + d.count, 0);
@@ -646,7 +666,7 @@ defineAppMethods({
               <span class="text-xs font-mono font-bold uppercase tracking-wider text-emerald-400 bg-emerald-500/20 px-2.5 py-0.5 rounded-full border border-emerald-500/30">
                 Sugerencia del día
               </span>
-              <span class="text-xs theme-text-muted">Sin pensar: arranca por aquí</span>
+              <span class="text-xs theme-text-muted">La misma que en Ahora</span>
             </div>
             <div class="flex items-center gap-2 text-xs font-mono theme-text-muted">
               <span>${this.getFreshness(heroProject).label}</span>
@@ -673,7 +693,7 @@ defineAppMethods({
                 </span>
               </div>
             </div>
-            <p class="text-base sm:text-lg font-semibold leading-relaxed">${this.escapeHtml(heroProject.nextAction || 'Definir siguiente paso')}</p>
+            <p class="text-base sm:text-lg font-semibold leading-relaxed">${this.escapeHtml(heroTask.title)}</p>
 
             ${heroProject.logs && heroProject.logs.length > 0 ? `
               <div class="mt-2.5 pt-2.5 border-t theme-border text-xs theme-text-muted flex items-center gap-2">
@@ -685,18 +705,16 @@ defineAppMethods({
 
           <!-- Botones de Acción Inmediata -->
           <div class="flex flex-wrap items-center gap-2.5">
-            <button data-on-click="${accion('abrirZenProyecto', heroProject.id, heroProject.nextAction)}" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-2 shadow-lg shadow-emerald-500/25 active:scale-95 transition">
-              <span>🎯</span> Modo Zen Hiperfoco
+            <button data-on-click="${accion('empezarSugerencia', heroProject.id, heroTask.id)}" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-2 shadow-lg shadow-emerald-500/25 active:scale-95 transition">
+              <span aria-hidden="true">▶</span> ${this.timer.isRunning ? 'Seguir en Ahora' : this.timer.focusedMs > 0 ? 'Continuar en Ahora' : `Empezar · ${this.minutosDelBloque(heroTask)} min`}
             </button>
             <button data-on-click="${accion('openCheckout', heroProject.id)}" class="px-4 py-2.5 rounded-xl theme-card-subtle border theme-border font-semibold text-xs hover:brightness-110 active:scale-95 transition">
-              ▶ Registrar Avance
+              Registrar avance
             </button>
             <button data-on-click="${accion('openKanbanProject', heroProject.id)}" class="px-4 py-2.5 rounded-xl theme-card-subtle border theme-border theme-text-muted font-semibold text-xs hover:brightness-110 active:scale-95 transition">
-              📋 Ver Kanban
+              📋 Ver tablero
             </button>
-            <button data-on-click="${accion('skipProjectWithoutGuilt', heroProject.id)}" class="ml-auto px-3 py-2 rounded-xl theme-text-muted hover:brightness-125 text-xs transition" title="Pospone el proyecto 3 días sin culpa visual" aria-label="Pospone el proyecto 3 días sin culpa visual">
-              ⏭ Saltar sin culpa
-            </button>
+            ${sugerencia.candidates.length > 1 && !this.timer.isRunning ? `<button data-on-click="${accion('nextAhoraCandidate')}" class="ml-auto min-h-[40px] px-3 rounded-xl theme-text-muted hover:brightness-125 text-xs underline">↻ Otra</button>` : ''}
           </div>
         </div>
       ` : ''}
@@ -971,8 +989,8 @@ defineAppMethods({
           <button data-on-click="${accion('openCheckout', project.id)}" class="flex-1 py-2 px-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-display font-extrabold text-xs shadow-md shadow-emerald-500/20 active:scale-95 transition text-center" title="Registrar avance" aria-label="Registrar avance">
             ▶ Avancé
           </button>
-          <button data-on-click="${accion('launchZenForTask', project.id, '', this.uriArg(project.nextAction || project.name))}" class="py-2 px-2.5 rounded-xl bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 hover:bg-cyan-500/25 font-semibold text-xs transition" title="Llevar a Modo Zen" aria-label="Llevar a Modo Zen">
-            🧘 Zen
+          <button data-on-click="${accion('abrirEnAhora', project.id)}" class="py-2 px-2.5 rounded-xl bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 hover:bg-cyan-500/25 font-semibold text-xs transition" title="Abrir en Ahora" aria-label="Abrir en Ahora">
+            🎯 Ahora
           </button>
           <button data-on-click="${accion('openOneThingMode', project.id)}" class="py-2 px-2 rounded-xl bg-purple-500/20 text-purple-300 border border-purple-500/30 hover:bg-purple-500/30 font-semibold text-xs transition" title="Modo Solo 1 Cosa (Filtro de Ruido)" aria-label="Modo Solo 1 Cosa (Filtro de Ruido)">
             👁️

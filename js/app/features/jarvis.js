@@ -1555,11 +1555,9 @@ defineAppMethods({
     if (semana && semana.focos) parts.push(html`🧭 Tu foco de la semana: ${semana.focos}.`);
     if (due.length) parts.push(html`📅 Para hoy: ${due.slice(0, 3).map(d => d.title).join(' · ')}${due.length > 3 ? ` y ${due.length - 3} más` : ''}.`);
     if (urgent.length) parts.push(html`🔴 ${urgent.length === 1 ? 'Hay 1 cosa urgente' : `Hay ${urgent.length} cosas urgentes`} en Soltar.`);
-    const active = projects.find(p => p.status === 'en_ejecucion') || projects[0];
-    if (active && this.ahoraCandidates) {
-      const next = this.ahoraCandidates(active, this.getEnergyToday())[0];
-      if (next) parts.push(html`🎯 Lo primero podría ser: <em>${next.title}</em> (${active.name}).`);
-    }
+    // La misma propuesta que Ahora
+    const propuesta = this.propuestaAhora ? this.propuestaAhora(projects) : null;
+    if (propuesta && propuesta.pares.length) parts.push(html`🎯 Lo primero podría ser: <em>${propuesta.task.title}</em> (${propuesta.project.name}).`);
     const stalled = projects.filter(p => (p.status === 'en_ejecucion' || p.status === 'activo') && this.daysSince(p.lastActivity) >= 7)
       .sort((a, b) => this.daysSince(b.lastActivity) - this.daysSince(a.lastActivity))[0];
     // Una línea por módulo encendido (hábitos de hoy, cumpleaños…)

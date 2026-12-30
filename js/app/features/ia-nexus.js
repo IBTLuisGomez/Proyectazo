@@ -884,9 +884,11 @@ defineAppMethods({
     this.render();
   },
 
+  // Abre el tablero de ese proyecto, sin pantallas intermedias
   openKanbanProject(projectId) {
     this.selectedKanbanProjectId = projectId;
-    this.openDespegue(projectId);
+    this.hacerMode = 'tablero';
+    this.navigate('hacer');
   },
 
   // Arrastrar y soltar del tablero. Llegan por delegación (data-on-drag*), así que la columna
