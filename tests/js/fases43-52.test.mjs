@@ -349,6 +349,15 @@ test('Agenda: Google Calendar conectado (leer el principal y espejo en «Nexus»
   await a.enviarEspejoGoogle();
   assert.equal(pedidas.length, n, 'sin cambios no se reenvía');
 
+  // Tareas dictadas a Gemini que el servidor ya dejó en Soltar: aviso y sincronización
+  leer = { status: 200, body: { ...leer.body, tareas: 2 } };
+  let sincronizado = false;
+  a.syncWithBackend = async () => { sincronizado = true; };
+  await a.refrescarSuscripcionAgenda(true);
+  await new Promise(r => setTimeout(r, 5));
+  assert.match(a.aviso, /2 tareas de Google en Soltar/);
+  assert.ok(sincronizado);
+
   // Permiso retirado: se avisa y se vuelve a ofrecer conectar
   leer = { status: 409, body: { error: 'Google retiró el permiso. Vuelve a conectar Google.', reconectar: true } };
   await a.refrescarSuscripcionAgenda(true);

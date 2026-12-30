@@ -917,7 +917,7 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
     if (g && g.conectado) return html`
       <div class="text-sm">
         <p>✅ Google Calendar conectado</p>
-        <p class="text-[11px] theme-text-muted mt-1">Aquí ves tu calendario de Google y se actualiza solo. Nexus no cambia tus eventos de Google.</p>
+        <p class="text-[11px] theme-text-muted mt-1">Aquí ves tu calendario de Google y se actualiza solo. Las tareas nuevas de Google Tasks (lo que le dictas a Gemini) llegan a Soltar. Nexus no cambia nada de eso en Google.</p>
         <label class="mt-2 flex items-center justify-between gap-3">
           <span>Poner mis eventos de Nexus en Google
             <span class="block text-[11px] theme-text-muted">En un calendario aparte llamado «Nexus», sin avisos de Google (ya avisa Nexus).</span></span>
@@ -930,7 +930,7 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
     const boton = g && g.disponible ? html`
       <div class="text-sm">
         <button type="button" data-on-click="${accion('conectarGoogle')}" class="min-h-[44px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold">Conectar con Google</button>
-        <p class="text-[11px] theme-text-muted mt-1">Ves tu Google Calendar aquí y tus bloques de foco salen en un calendario «Nexus» de Google.${this.enAppNativa() ? ' Se abre el navegador para dar permiso.' : ''}</p>
+        <p class="text-[11px] theme-text-muted mt-1">Ves tu Google Calendar aquí, tus bloques de foco salen en un calendario «Nexus» de Google y lo que le dictes a Gemini como tarea llega a Soltar.${this.enAppNativa() ? ' Se abre el navegador para dar permiso.' : ''}</p>
       </div>` : '';
     return html`${boton}${this.renderICalAgenda(!!boton)}`;
   },
@@ -1325,7 +1325,11 @@ if (typeof ModulosCore !== 'undefined' && typeof defineAppMethods === 'function'
     }
     this._google = { disponible: true, espejo: true, ...(this._google || {}), conectado: true };
     const hecho = this.aplicarLeido(data, 'Google Calendar');
-    if (forzar) this.showToast(hecho.cambia ? hecho.mensaje : '🗓️ Tu Google Calendar ya estaba al día.');
+    if (data.tareas > 0) {
+      // Lo dictado a Gemini («agrega a mis tareas…») ya está en Soltar en el servidor: traerlo
+      this.showToast(`📥 ${data.tareas === 1 ? 'Una tarea' : `${data.tareas} tareas`} de Google en Soltar.`);
+      if (!this._syncing && typeof this.syncWithBackend === 'function') setTimeout(() => this.syncWithBackend(false), 0);
+    } else if (forzar) this.showToast(hecho.cambia ? hecho.mensaje : '🗓️ Tu Google Calendar ya estaba al día.');
     this._espejoFirma = undefined;
     this.programarEspejoGoogle(0);
     return true;
