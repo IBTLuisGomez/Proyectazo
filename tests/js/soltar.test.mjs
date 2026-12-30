@@ -145,3 +145,11 @@ test('cada tarjeta de Soltar no lleva dentro las notas ni las tareas: el menu â‹
   assert.ok(card.includes('data-menu-pensamiento="p1"'), 'el panel sabe de quÃ© pensamiento es');
   assert.ok(a.htmlMenuPensamiento({ id: 'p1', content: 'x', category: 'humo_general' }).includes('Lista 7'));
 });
+
+test('el campo del orbe toma su color del tema, no uno fijo', () => {
+  const vista = readFileSync(new URL('../../js/app/views/soltar.js', import.meta.url), 'utf8');
+  const campo = /<input[^>]*id="soltar-input"[\s\S]*?\/>/.exec(vista)[0];
+  assert.doesNotMatch(campo, /style=|text-white/);
+  const css = readFileSync(new URL('../../assets/tema-claro.css', import.meta.url), 'utf8');
+  assert.match(css, /#soltar-input \{[^}]*color: var\(--text-main\)/);
+});

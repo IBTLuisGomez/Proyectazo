@@ -80,8 +80,7 @@ defineAppMethods({
           <div class="relative z-20 w-full max-w-xl mx-auto my-2 p-2 rounded-2xl bg-slate-900/95 border border-slate-700/80 shadow-2xl flex items-center gap-2">
             <input type="text" id="soltar-input" placeholder="${this.placeholderSoltar()}" aria-label="Lo que tienes en la cabeza" data-borrador="soltar"
               data-on-enter="${accion('quickSoltar')}" autocomplete="off" enterkeyhint="send"
-              style="color:#f8fafc;caret-color:#22d3ee;-webkit-text-fill-color:#f8fafc;"
-              class="flex-1 min-w-0 min-h-[44px] bg-transparent px-3 py-2 text-sm text-white placeholder-slate-400 focus:outline-none" />
+              class="flex-1 min-w-0 min-h-[44px] bg-transparent px-3 py-2 text-sm focus:outline-none" />
             <button type="button" data-on-click="${accion('dictateField', 'soltar-input')}" class="min-h-[44px] min-w-[44px] text-slate-400 hover:text-cyan-400 transition" title="Dictar por voz" aria-label="Dictar por voz">
               🎙️
             </button>

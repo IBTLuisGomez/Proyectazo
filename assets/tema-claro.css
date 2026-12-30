@@ -115,6 +115,9 @@ option, optgroup { background-color: var(--bg-card); color: var(--text-main); }
   color: var(--text-muted);
   opacity: 0.85;
 }
+/* Campo del orbe (Soltar): no está dentro de una tarjeta, así que sigue al tema por su id */
+#soltar-input { color: var(--text-main); caret-color: var(--primary); }
+#soltar-input::placeholder { color: var(--text-muted); opacity: 1; }
 /* Temas oscuros: contraste.js marca el texto ilegible de las ventanas emergentes */
 html:not(.theme-light) .on-light { color: #0f172a !important; }
 html:not(.theme-light) .on-dark { color: #f8fafc !important; }

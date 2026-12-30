@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nexus-orb-v3.55';
+const CACHE_NAME = 'nexus-orb-v3.56';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
