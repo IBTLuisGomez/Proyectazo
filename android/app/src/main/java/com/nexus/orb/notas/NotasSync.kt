@@ -57,8 +57,14 @@ object NotasSync {
                 "pensamiento" -> request("POST", "$base/pensadero", token,
                     JSONObject().put("id", op.optString("id")).put("content", op.optString("text")))
                 // «✓ Hecho» del widget Ahora: a victorias (404 si la tarea se borró en otro dispositivo)
-                "tarea_hecha" -> request("PUT", "$base/tasks/${enc(op.optString("taskId"))}", token,
-                    JSONObject().put("column", "victorias"))
+                // /hecha también prepara la siguiente si se repite; un servidor anterior no la conoce (404)
+                "tarea_hecha" -> {
+                    val tarea = "$base/tasks/${enc(op.optString("taskId"))}"
+                    request("POST", "$tarea/hecha", token, JSONObject().put("tz", java.util.TimeZone.getDefault().id))
+                        .takeIf { it.first != 404 } ?: request("PUT", tarea, token, JSONObject().put("column", "victorias"))
+                }
+                "pensamiento_hecho" -> request("PUT", "$base/pensadero/${enc(op.optString("id"))}", token,
+                    JSONObject().put("isResolved", true))
                 // Widget de hábitos: el documento entero con la marca; el servidor mezcla las marcas día a día
                 ModulosStore.OP_HABITO -> ModulosStore.docParaEnviar(context, op)?.let { doc ->
                     request("POST", "$base/sync", token,

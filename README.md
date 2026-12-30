@@ -105,6 +105,9 @@ Sin Docker: `pip install -r server/requirements.txt` y `python -m server` (API +
 - En **Ajustes → Notificaciones → Activar avisos con la app cerrada** cada dispositivo se suscribe (requiere HTTPS o `localhost`).
 - Los recordatorios de **Programar recordatorio** se pueden enviar como notificación push, con o sin correo; el backend revisa cada 30 s los que vencen.
 - Las claves VAPID se generan solas y se guardan en la base de datos, o se fijan con `NEXUS_VAPID_PUBLIC_KEY` / `NEXUS_VAPID_PRIVATE_KEY`.
+- La notificación de una tarea, un pensamiento o un hábito trae **✓ Hecho** y **+15 min**: se resuelve sin abrir la app (en Android, desde la APK 1.9.0). «Volver a preguntar» solo trae +15 min.
+- El fin del bloque de foco y del descanso también avisa con la app cerrada.
+- **Silencio nocturno** (Ajustes → Avisos, apagado de serie): los avisos esperan a que termine, salvo la medicación, la agenda y el fin del foco.
 
 ### Estilos (Tailwind compilado)
 Tailwind ya no se carga desde CDN: se compila a `assets/tailwind.css` con la configuración de `tailwind.config.js`.

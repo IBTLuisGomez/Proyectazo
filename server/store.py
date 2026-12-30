@@ -9,9 +9,11 @@ las fechas vuelven con zona (Z) y el id que manda el cliente se respeta.
 """
 import math
 import re
-from datetime import timedelta
+from calendar import monthrange
+from datetime import date, datetime, timedelta, timezone
 
 from .db import dumps, loads, normalize_dates, now, iso, parse_dt, short_id
+from .husos import huso
 
 WIP_LIMIT = 3
 WIP_ERROR = "Límite de foco: ya tienes 3 tareas en foco entre todos tus proyectos."
@@ -350,7 +352,7 @@ def merge_nota(existing, incoming):
 # ---------------- Módulos opcionales (la misma regla que js/modulos-core.js) ----------------
 # Hábitos, personas, gastos y energía del día: documentos JSON por colección. El servidor no
 # interpreta su contenido; solo los guarda por cuenta y los mezcla entre dispositivos.
-MODULO_KINDS = ("habits", "people", "expenses", "energy", "events", "lienzo", "finance", "favorites", "cierres")
+MODULO_KINDS = ("habits", "people", "expenses", "energy", "events", "lienzo", "finance", "favorites", "cierres", "avisos")
 # El Lienzo es un solo documento con el dibujo (JPEG reducido) y los post-it
 LIENZO_DOC_MAX = 900_000
 LIENZO_NOTAS_MAX, LIENZO_NOTA_TEXTO_MAX = 40, 1000
@@ -517,6 +519,58 @@ def clean_cierre(doc):
     return out if out["hecho"] or out["abierto"] or out["manana"] else None
 
 
+_HORA_RE = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
+
+
+def clean_avisos(doc):
+    """Ajustes de avisos de la cuenta: un solo documento con el silencio nocturno (lo lee server/push.py)."""
+    if doc["id"] != "ajustes":
+        return None
+    hora = lambda k, defecto: doc[k] if isinstance(doc.get(k), str) and _HORA_RE.fullmatch(doc[k]) else defecto
+    return {"id": "ajustes", "silencio": doc.get("silencio") is True, "desde": hora("desde", "22:00"),
+            "hasta": hora("hasta", "08:00"), "tz": doc["tz"] if huso(doc.get("tz")) else None,
+            "createdAt": doc.get("createdAt"), "updatedAt": doc["updatedAt"]}
+
+
+# ---------------- Repetir al terminar (la misma regla que js/proyectos-core.js) ----------------
+_REPETIDA_RE = re.compile(r"-r-\d{8}$")
+
+
+def siguiente_fecha(due, repeat, ahora, zona=None):
+    """La próxima fecha futura, a la misma hora local. None si no se repite."""
+    if repeat not in ("diaria", "semanal", "mensual"):
+        return None
+    base = (due or ahora).astimezone(zona or timezone.utc)
+    dia, n = base.date(), 0
+    while True:
+        n += 1
+        if repeat == "mensual":
+            mes = dia.year * 12 + dia.month - 1 + n
+            anio, mes = divmod(mes, 12)
+            nuevo = date(anio, mes + 1, min(dia.day, monthrange(anio, mes + 1)[1]))
+        else:
+            nuevo = dia + timedelta(days=n * (7 if repeat == "semanal" else 1))
+        d = datetime.combine(nuevo, base.timetz())
+        if d > ahora or n >= 400:
+            return d.astimezone(timezone.utc)
+
+
+def tarea_repetida(doc, ahora, zona=None):
+    """La copia para la próxima vez. El id sale del de la tarea: hacerlo en dos equipos no deja dos copias."""
+    due = siguiente_fecha(parse_dt(doc.get("dueAt")) if doc.get("dueAt") else None, doc.get("repeat"), ahora, zona)
+    if due is None:
+        return None
+    copia = {"id": f"{_REPETIDA_RE.sub('', doc['id'])}-r-{due:%Y%m%d}", "title": doc.get("title"), "column": "proximo",
+             "effort": doc.get("effort") or "S", "isBureaucratic": bool(doc.get("isBureaucratic")),
+             "repeat": doc["repeat"], "dueAt": iso(due)}
+    for k in ("notes", "link"):
+        if doc.get(k):
+            copia[k] = doc[k]
+    if doc.get("steps"):
+        copia["steps"] = [{"id": s.get("id"), "text": s.get("text"), "done": False} for s in doc["steps"] if isinstance(s, dict)]
+    return copia
+
+
 def clean_modulo_doc(incoming, kind=None):
     """Valida un documento de módulo. Devuelve None si no se puede guardar."""
     if not isinstance(incoming, dict) or _no_id(incoming.get("id")):
@@ -547,6 +601,8 @@ def clean_modulo_doc(incoming, kind=None):
         doc = clean_cierre(doc)
         if doc is None:
             return None
+    if kind == "avisos":
+        return None if doc.get("deleted") else clean_avisos(doc)
     if kind == "lienzo":
         return clean_lienzo(doc)
     return doc if len(dumps(doc)) <= MODULO_DOC_MAX else None
@@ -895,6 +951,30 @@ class Store:
         sanear_tarea(doc)
         self.db.execute("UPDATE tasks SET doc = ? WHERE id = ?", (dumps(doc), task_id))
         return self._task_out(doc, project_id)
+
+    def complete_task(self, owner, task_id, tz=None):
+        """«Hecho» desde una notificación: a victorias con su fecha y, si se repite, la siguiente ya preparada.
+        Repetirlo no cambia nada. Devuelve la copia de la próxima vez, o None."""
+        project_id, doc = self._require_task(owner, task_id)
+        if doc.get("column") == "victorias":
+            return None
+        ahora = now()
+        copia = tarea_repetida(doc, ahora, huso(tz))
+        self.update_task(owner, task_id, {"column": "victorias", "doneAt": iso(ahora)})
+        if not copia or self._task_row(copia["id"]) or self._is_tombstoned(owner, "task", copia["id"]):
+            return None
+        return self.add_task(owner, project_id, copia)
+
+    def mark_habit(self, owner, habit_id, day, hora=""):
+        """Marca hecho un hábito ese día (o solo esa toma). False si el hábito ya no existe."""
+        row = self.db.one("SELECT doc FROM modulos WHERE owner_id = ? AND kind = 'habits' AND id = ?", (owner, habit_id))
+        doc = loads(row["doc"]) if row else None
+        if not doc or doc.get("deleted"):
+            return False
+        # Con su propio updatedAt: no pisa un cambio de otro equipo, y las marcas se mezclan una a una
+        clave = f"{day}@{hora}" if hora else day
+        self.save_modulos(owner, {"habits": [{**doc, "marks": {clave: {"done": True, "at": iso(now())}}}]})
+        return True
 
     def move_task(self, owner, task_id, column):
         if _blank(column):

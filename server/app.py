@@ -730,6 +730,44 @@ def push_cancel(h, user, id, **_):
     return (204, None) if h.ctx.push.cancel(user["id"], int(id)) else (404, None)
 
 
+def programar_repetida(h, user_id, copia):
+    if copia and copia.get("dueAt"):
+        try:
+            h.ctx.push.schedule(user_id, copia["title"], None, copia["id"], copia["dueAt"])
+        except ValueError:
+            pass
+
+
+@route("POST", "/api/tasks/{id}/hecha")
+def task_done(h, user, id, body, **_):
+    """«Hecho» de los avisos y del widget de Android, con la app cerrada."""
+    copia = h.ctx.store.complete_task(user["id"], id, body.get("tz"))
+    programar_repetida(h, user["id"], copia)
+    return 200, {"ok": True, "siguiente": copia}
+
+
+@route("POST", "/api/push/accion", public=True)
+def push_accion(h, body, **_):
+    """Botones «Hecho» y «+15 min» de la notificación web (sw.js). El service worker no tiene la sesión: vale la
+    clave de ese aviso, que llegó cifrada dentro del propio push."""
+    aviso = h.ctx.push.aviso_de_accion(body.get("id"), body.get("clave"))
+    if not aviso or not aviso["destino"]:
+        return 403, {"error": "Este aviso ya no se puede cambiar desde aquí."}
+    que, user_id, destino = body.get("accion"), aviso["user_id"], aviso["destino"]
+    if que == "mas15":
+        h.ctx.push.posponer(aviso)
+    elif que == "hecho" and destino[0] == "tarea":
+        programar_repetida(h, user_id, h.ctx.store.complete_task(user_id, destino[1], body.get("tz")))
+    elif que == "hecho" and destino[0] == "pensamiento":
+        h.ctx.store.update_pensadero(user_id, destino[1], {"isResolved": True})
+    elif que == "hecho" and destino[0] == "habito":
+        if not h.ctx.store.mark_habit(user_id, *destino[1:]):
+            return 404, {"error": "Ese hábito ya no existe."}
+    else:
+        return 400, {"error": "Acción no válida."}
+    return 200, {"ok": True}
+
+
 # Errores de JavaScript del navegador (js/app/features/errores.js)
 @route("POST", "/api/client-errors")
 def client_errors_add(h, user, body, **_):

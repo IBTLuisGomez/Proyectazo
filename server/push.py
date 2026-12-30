@@ -4,12 +4,15 @@ Las claves VAPID se leen de NEXUS_VAPID_* o de la tabla settings (vapid.public /
 formato que guardaba Spring), así los dispositivos ya suscritos siguen funcionando tras la migración.
 """
 import base64
+import hashlib
+import hmac
 import json
 import os
 import threading
 from datetime import datetime, timedelta, timezone
 
 from .db import iso, now, parse_dt
+from .husos import huso
 from .secretbox import SecretBox
 
 KEY_PUBLIC = "vapid.public"
@@ -20,6 +23,10 @@ HABIT_LATE = timedelta(hours=2)  # un aviso de hábito con más retraso (servido
 PERSON_PREFIX = "persona:"    # cumpleaños del módulo Personas: persona:<id>:<MM-DD>
 NOTE_PREFIX = "nota:"         # recordatorio de una nota o lista: nota:<id>:<ms>
 PAGO_PREFIX = "pago:"         # cobros de Finanzas: pago:<fijo>:<AAAA-MM> o pago:<fijo>:fin
+FOCO_ID = "foco:bloque"       # fin del bloque de foco en marcha (uno por cuenta)
+SNOOZE_PREFIX = "pospuesto:"  # «+15 min» desde la notificación: pospuesto:<id del aviso original>
+SNOOZE = timedelta(minutes=15)
+ACCION_CADUCA = timedelta(hours=24)  # los botones de una notificación más vieja ya no hacen nada
 MAX_REPLACE = 500
 # Servicios de push de los navegadores (H8): el servidor solo hace POST a estos, nunca a una URL cualquiera
 # (eso permitía llamar a máquinas de la red interna). NEXUS_PUSH_HOSTS añade otros, separados por comas.
@@ -42,6 +49,21 @@ def push_host_permitido(endpoint):
         if host == permitido.lstrip(".") or (permitido.startswith(".") and host.endswith(permitido)):
             return True
     return False
+
+
+def fin_silencio(local, desde, hasta):
+    """Si `local` (hora de la persona) cae en el silencio [desde, hasta), cuándo termina. Si no, None."""
+    minutos = lambda v: int(v[:2]) * 60 + int(v[3:])  # noqa: E731 — «HH:MM» ya validado en store.clean_avisos
+    try:
+        a, b = minutos(desde), minutos(hasta)
+    except (TypeError, ValueError):
+        return None
+    ahora = local.hour * 60 + local.minute
+    dentro = a <= ahora < b if a < b else ahora >= a or ahora < b
+    if a == b or not dentro:
+        return None
+    dia = local.date() + timedelta(days=1 if ahora >= b else 0)
+    return datetime(dia.year, dia.month, dia.day, b // 60, b % 60, tzinfo=local.tzinfo)
 
 
 def _b64url(data):
@@ -81,6 +103,12 @@ class WebPushSender:
             raise
 
 
+def original(task_id):
+    """El id del aviso original de uno pospuesto (o el mismo id)."""
+    task_id = task_id or ""
+    return task_id[len(SNOOZE_PREFIX):] if task_id.startswith(SNOOZE_PREFIX) else task_id
+
+
 class Push:
     def __init__(self, db, public_key=None, private_key=None, subject="mailto:admin@localhost", sender=None, log=print,
                  box=None):
@@ -89,6 +117,7 @@ class Push:
         self.enabled = False
         self.public_key = None
         self.sender = sender
+        self._firma = None  # clave de los botones de las notificaciones
         box = box or SecretBox()
         try:
             if not public_key or not private_key:
@@ -107,6 +136,7 @@ class Push:
             if self.sender is None:
                 self.sender = WebPushSender(private_key, subject)
             self.public_key = public_key
+            self._firma = hashlib.sha256(b"nexus-accion-aviso:" + private_key.encode("utf-8")).digest()
             self.enabled = True
         except Exception as e:  # sin cryptography/pywebpush o claves inválidas: la app funciona sin push
             log(f"Web Push desactivado: no se pudieron preparar las claves VAPID ({e})")
@@ -136,13 +166,15 @@ class Push:
     def count(self, user_id):
         return self.db.one("SELECT COUNT(*) AS n FROM push_subscriptions WHERE user_id = ?", (user_id,))["n"]
 
-    def send_to_user(self, user_id, title, body, url="./index.html", tag=None):
+    def send_to_user(self, user_id, title, body, url="./index.html", tag=None, accion=None):
         """Envía a todos los dispositivos del usuario; borra las suscripciones caducadas (404/410)."""
         if not self.enabled:
             return 0
         msg = {"title": title, "body": body or "", "data": {"url": url or "./index.html"}}
         if tag:
             msg["tag"] = str(tag)[:160]  # el mismo aviso no se apila dos veces en la bandeja
+        if accion:  # {id, clave, botones}: lo usa sw.js para «Hecho» y «+15 min» sin abrir la app
+            msg["data"]["accion"] = accion
         payload = json.dumps(msg, ensure_ascii=False)
         delivered = 0
         for sub in self.db.query("SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?", (user_id,)):
@@ -174,8 +206,9 @@ class Push:
         with self.db.transaction() as conn:
             # Un aviso pendiente por tarea: cambiar la fecha lo mueve en vez de duplicarlo
             if task_id:
-                conn.execute("DELETE FROM push_reminders WHERE user_id = ? AND task_id = ? AND sent_at IS NULL",
-                             (user_id, task_id))
+                # (y el «+15 min» que hubiera de ese mismo aviso)
+                conn.execute("DELETE FROM push_reminders WHERE user_id = ? AND task_id IN (?, ?) AND sent_at IS NULL",
+                             (user_id, task_id, SNOOZE_PREFIX + str(task_id)))
             cur = conn.execute("INSERT INTO push_reminders(user_id, title, body, task_id, send_at, created_at) "
                                "VALUES (?, ?, ?, ?, ?, ?)", (user_id, title, body, task_id or None, iso(send_at), iso(now())))
             rid = cur.lastrowid
@@ -325,8 +358,8 @@ class Push:
             if not isinstance(task_id, str) or not task_id or len(task_id) > 160 \
                     or task_id.startswith((HABIT_PREFIX, EVENT_PREFIX, PERSON_PREFIX, PAGO_PREFIX)):
                 continue
-            removed += self.db.execute("DELETE FROM push_reminders WHERE user_id = ? AND task_id = ? AND sent_at IS NULL",
-                                       (user_id, task_id)).rowcount
+            removed += self.db.execute("DELETE FROM push_reminders WHERE user_id = ? AND task_id IN (?, ?) AND sent_at IS NULL",
+                                       (user_id, task_id, SNOOZE_PREFIX + task_id)).rowcount
         return removed
 
     def cancel(self, user_id, reminder_id):
@@ -337,20 +370,110 @@ class Push:
     def dispatch_due(self):
         """Envía los recordatorios vencidos. Se marcan como enviados aunque no haya dispositivos, para no repetir."""
         due = self.db.query("SELECT * FROM push_reminders WHERE sent_at IS NULL AND send_at <= ?", (iso(now()),))
-        for r in due:
+        for fila in due:
+            # Un aviso pospuesto se comprueba como el original (hecho, borrado…)
+            r = {**dict(fila), "task_id": original(fila["task_id"])}
             if self._habit_reminder_stale(r) or self._note_reminder_stale(r) or self._task_reminder_stale(r) \
                     or self._pago_reminder_stale(r):
                 self.db.execute("UPDATE push_reminders SET sent_at = ? WHERE id = ?", (iso(now()), r["id"]))
                 continue
             task_id = r["task_id"] or ""
-            view = "ahora" if task_id.startswith(HABIT_PREFIX) else "mod-personas" if task_id.startswith(PERSON_PREFIX) else "notas" if task_id.startswith(NOTE_PREFIX) \
+            if not (fila["task_id"] or "").startswith(SNOOZE_PREFIX):
+                espera = self._espera_silencio(r)
+                if espera is not None:
+                    if espera is False:
+                        self.db.execute("UPDATE push_reminders SET sent_at = ? WHERE id = ?", (iso(now()), r["id"]))
+                    else:
+                        self.db.execute("UPDATE push_reminders SET send_at = ? WHERE id = ?", (iso(espera), r["id"]))
+                    continue
+            view = "ahora" if task_id.startswith(HABIT_PREFIX) or task_id == FOCO_ID else "mod-personas" if task_id.startswith(PERSON_PREFIX) else "notas" if task_id.startswith(NOTE_PREFIX) \
                 else "mod-finanzas" if task_id.startswith(PAGO_PREFIX) else "hacer"
             body = r["body"] if r["body"] and r["body"].strip() else "Es el momento de tu micro-paso."
             # Los cumpleaños ya llevan su 🎂: sin «⏰» delante
             titulo = r["title"] if task_id.startswith(PERSON_PREFIX) else "⏰ " + r["title"]
-            self.send_to_user(r["user_id"], titulo, body, f"./index.html#{view}", tag=r["task_id"] or None)
+            self.send_to_user(r["user_id"], titulo, body, f"./index.html#{view}", tag=r["task_id"] or None,
+                              accion=self._accion(r))
             self.db.execute("UPDATE push_reminders SET sent_at = ? WHERE id = ?", (iso(now()), r["id"]))
         return len(due)
+
+    # ---- silencio nocturno ----
+    def _espera_silencio(self, r):
+        """None = avisar ya. Una fecha = esperar hasta el final del silencio. False = descartarlo (un hábito de
+        ayer no se recuerda a la mañana siguiente). La medicación, la agenda y el fin del foco suenan siempre."""
+        task_id = r["task_id"] or ""
+        if not task_id or task_id == FOCO_ID or task_id.startswith(EVENT_PREFIX):
+            return None
+        row = self.db.one("SELECT doc FROM modulos WHERE owner_id = ? AND kind = 'avisos' AND id = 'ajustes'", (r["user_id"],))
+        if not row:
+            return None
+        ajustes = json.loads(row["doc"])
+        if ajustes.get("silencio") is not True:
+            return None
+        zona = huso(ajustes.get("tz"))
+        if zona is None:
+            return None
+        local = now().astimezone(zona)
+        fin = fin_silencio(local, ajustes.get("desde"), ajustes.get("hasta"))
+        if fin is None:
+            return None
+        if task_id.startswith(HABIT_PREFIX):
+            parts = task_id.split(":")
+            row = self.db.one("SELECT doc FROM modulos WHERE owner_id = ? AND kind = 'habits' AND id = ?", (r["user_id"], parts[1]))
+            if not row or json.loads(row["doc"]).get("med") is True:
+                return None  # medicación, o hábito que aún no llegó al servidor: mejor avisar
+            if len(parts) == 4 and parts[2] < fin.date().isoformat():
+                return False
+        return fin.astimezone(timezone.utc)
+
+    # ---- botones de la notificación ----
+    def _clave(self, r):
+        texto = f"{r['id']}|{r['user_id']}|{original(r['task_id'])}"
+        return _b64url(hmac.new(self._firma, texto.encode("utf-8"), hashlib.sha256).digest())
+
+    def _destino(self, user_id, task_id):
+        """A qué se refiere el aviso: ("habito", id, día, hora), ("tarea", id), ("pensamiento", id) o None."""
+        if task_id.startswith(HABIT_PREFIX):
+            parts = task_id.split(":")
+            if len(parts) != 4 or parts[1] == "renovar":
+                return None
+            toma = parts[3].split("-")[0] if "-" in parts[3] else ""
+            return ("habito", parts[1], parts[2], f"{toma[:2]}:{toma[2:]}" if len(toma) == 4 and toma.isdigit() else "")
+        if not task_id or task_id == FOCO_ID or task_id.startswith((EVENT_PREFIX, PERSON_PREFIX, NOTE_PREFIX, PAGO_PREFIX)):
+            return None
+        base = task_id.partition(":")[0]
+        if self.db.one("SELECT 1 FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.id = ? AND p.owner_id = ?", (base, user_id)):
+            return ("tarea", base)
+        if self.db.one("SELECT 1 FROM pensadero WHERE id = ? AND owner_id = ?", (base, user_id)):
+            return ("pensamiento", base)
+        return None
+
+    def _accion(self, r):
+        if not self._firma or not self._destino(r["user_id"], r["task_id"] or ""):
+            return None
+        # «Volver a preguntar» no se da por hecha la tarea con un toque: solo posponer
+        botones = ["mas15"] if (r["task_id"] or "").endswith(":seguir") else ["hecho", "mas15"]
+        return {"id": r["id"], "clave": self._clave(r), "botones": botones}
+
+    def aviso_de_accion(self, reminder_id, clave):
+        """El aviso enviado al que pertenece la clave del botón, o None. La clave viaja cifrada dentro del push y
+        solo sirve para ese aviso y durante 24 horas: no da acceso a nada más de la cuenta."""
+        if not self._firma or isinstance(reminder_id, bool) or not isinstance(reminder_id, int) or not isinstance(clave, str):
+            return None
+        row = self.db.one("SELECT r.* FROM push_reminders r JOIN users u ON u.id = r.user_id "
+                          "WHERE r.id = ? AND u.disabled_at IS NULL", (reminder_id,))
+        if not row or not hmac.compare_digest(self._clave(row).encode(), clave.encode("utf-8")):
+            return None
+        sent = parse_dt(row["sent_at"]) if row["sent_at"] else None
+        if sent is None or now() - sent > ACCION_CADUCA:
+            return None
+        aviso = {**dict(row), "task_id": original(row["task_id"])}
+        aviso["destino"] = self._destino(row["user_id"], aviso["task_id"])
+        return aviso
+
+    def posponer(self, aviso):
+        """Vuelve a avisar en 15 minutos. Repetirlo mueve el mismo aviso, no lo duplica."""
+        return self.schedule(aviso["user_id"], aviso["title"], aviso["body"], SNOOZE_PREFIX + aviso["task_id"],
+                             int((now() + SNOOZE).timestamp() * 1000))
 
     def start_scheduler(self, interval_s=30, initial_delay_s=15):
         stop = threading.Event()

@@ -1864,6 +1864,15 @@ defineAppMethods({
           cambiosTareas = this.aplicarTareaHechaDelWidget(op) || cambiosTareas;
           continue;
         }
+        if (op && op.type === 'pensamiento_hecho') {
+          // «Hecho» en el aviso de un pensamiento con hora
+          const x = (this.state.pensadero || []).find(n => n.id === op.id);
+          if (x && !x.isResolved) {
+            x.isResolved = true;
+            x.updatedAt = new Date(Date.parse(op.at) || Date.now()).toISOString();
+          }
+          continue;
+        }
         if (op && op.type === 'pensamiento') {
           // Widget «Soltar»: entra por el mismo embudo que cualquier captura (clasificación, repetidos)
           if (String(op.text || '').trim()) this.captureThought(String(op.text), { source: 'widget', silent: true });
@@ -1881,7 +1890,7 @@ defineAppMethods({
       }
       this.saveState();
       try { nativo.ackWidgetOps(JSON.stringify(ops.map(op => op.opId))); } catch (e) {}
-      if (cambiosTareas) this.showToast('🎉 Victoria registrada desde el widget.');
+      if (cambiosTareas) this.showToast('🎉 Victoria registrada fuera de la app.');
       if (habitos || (cambiosTareas && (this.currentView === 'ahora' || this.currentView === 'hacer'))) this.render();
       if (cambios) {
         this.guardarNotas();
@@ -1900,6 +1909,16 @@ defineAppMethods({
     if (tarea.updatedAt && Date.parse(tarea.updatedAt) > cuando) return false;
     tarea.column = 'victorias';
     tarea.updatedAt = new Date(cuando).toISOString();
+    tarea.doneAt = tarea.updatedAt;
+    // Repetir al terminar, como en marcarHecha
+    const copia = tarea.repeat ? ProyectosCore.repetir(tarea, '', cuando) : null;
+    if (copia) {
+      copia.id = ProyectosCore.idRepetida(tarea.id, copia.dueAt);
+      if (!proyecto.tasks.some(t => t.id === copia.id)) {
+        proyecto.tasks.push(copia);
+        if (typeof this.sincronizarAvisosTarea === 'function') this.sincronizarAvisosTarea(null, copia);
+      }
+    }
     proyecto.lastActivity = tarea.updatedAt;
     return true;
   },
