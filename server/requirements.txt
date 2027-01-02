@@ -1,6 +1,6 @@
 # Backend único (API + IA). Versiones fijas: se actualizan a propósito (Dependabot) y se prueban antes de desplegar.
 pydantic==2.14.4
-python-dotenv==1.2.4
+python-dotenv==1.2.5
 google-genai==3.12.0
 anthropic==2.23.0
 bcrypt==5.1.0
